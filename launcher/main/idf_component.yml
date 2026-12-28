@@ -1,0 +1,9 @@
+## USB drive mode (usbdrive.c) uses Espressif's TinyUSB wrapper.
+## 1.7.x keeps the tinyusb_msc_storage_* API that ESP-IDF 5.3's own example uses
+## (examples/peripherals/usb/device/tusb_msc).
+dependencies:
+  espressif/esp_tinyusb:
+    version: "~1.7.6"
+    rules:
+      - if: "target in [esp32s2, esp32s3]"
+      - if: "idf_version >=5.0"

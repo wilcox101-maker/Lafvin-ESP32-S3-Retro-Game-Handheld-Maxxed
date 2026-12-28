@@ -19,6 +19,7 @@
 #include <esp_timer.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
+#include <driver/rtc_io.h>
 #else
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_mutex.h>
@@ -437,6 +438,12 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
 
     // Do this very early, may be needed to enable serial console
     platform_init();
+
+#if defined(ESP_PLATFORM) && defined(RG_SLEEP_HOLD_BACKLIGHT_OFF) && defined(RG_GPIO_LCD_BCKL)
+    // Undo the latch rg_system_sleep() put on the backlight pin, or the screen stays dark after waking
+    gpio_deep_sleep_hold_dis();
+    gpio_hold_dis(RG_GPIO_LCD_BCKL);
+#endif
 
 #if defined(ESP_PLATFORM)
     esp_reset_reason_t r_reason = esp_reset_reason();
@@ -889,6 +896,23 @@ void rg_system_sleep(void)
     shutdown_cleanup();
     rg_task_delay(1000);
 #ifdef ESP_PLATFORM
+#ifdef RG_SLEEP_WAKE_GPIO
+    // Wake when this button pulls its pin low. ext0 keeps the RTC IO domain powered, so the RTC
+    // pull-up holds the pin high while asleep (ESP-IDF API guide, Sleep Modes, "External Wakeup (ext0)").
+    rtc_gpio_init(RG_SLEEP_WAKE_GPIO);
+    rtc_gpio_set_direction(RG_SLEEP_WAKE_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pulldown_dis(RG_SLEEP_WAKE_GPIO);
+    rtc_gpio_pullup_en(RG_SLEEP_WAKE_GPIO);
+    esp_sleep_enable_ext0_wakeup(RG_SLEEP_WAKE_GPIO, 0);
+#endif
+#if defined(RG_SLEEP_HOLD_BACKLIGHT_OFF) && defined(RG_GPIO_LCD_BCKL)
+    // A floating backlight pin may light the screen; drive it off and latch it for the sleep
+    gpio_reset_pin(RG_GPIO_LCD_BCKL);
+    gpio_set_direction(RG_GPIO_LCD_BCKL, GPIO_MODE_OUTPUT);
+    gpio_set_level(RG_GPIO_LCD_BCKL, 0);
+    gpio_hold_en(RG_GPIO_LCD_BCKL);
+    gpio_deep_sleep_hold_en();
+#endif
     esp_deep_sleep_start();
 #else
     exit(0);

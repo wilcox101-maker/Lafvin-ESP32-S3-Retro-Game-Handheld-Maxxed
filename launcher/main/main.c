@@ -14,6 +14,7 @@
 #include "browser.h"
 #include "gui.h"
 #include "webui.h"
+#include "usbdrive.h"
 #include "updater.h"
 
 static rg_app_t *app;
@@ -188,6 +189,34 @@ static rg_gui_event_t prebuild_cache_cb(rg_gui_option_t *option, rg_gui_event_t 
     }
     return RG_DIALOG_VOID;
 }
+
+static rg_gui_event_t usbdrive_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+        usbdrive_run();
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+#ifdef RG_SLEEP_WAKE_GPIO
+static rg_gui_event_t sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+        if (rg_gui_confirm(_("Sleep"), "The console sleeps until you\npress MENU.\n\nSleep now?", true))
+        {
+            rg_settings_commit();
+            rg_system_sleep();
+        }
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+#endif
 
 static void retro_loop(void)
 {
@@ -432,6 +461,11 @@ static void options_handler(rg_gui_option_t *dest)
 static void about_handler(rg_gui_option_t *dest)
 {
     *dest++ = (rg_gui_option_t){0, _("Build CRC cache"), NULL, RG_DIALOG_FLAG_NORMAL, &prebuild_cache_cb};
+    #ifdef RG_SLEEP_WAKE_GPIO
+    *dest++ = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
+    #endif
+    if (usbdrive_available())
+        *dest++ = (rg_gui_option_t){0, _("USB drive mode"), NULL, RG_DIALOG_FLAG_NORMAL, &usbdrive_cb};
     #if defined(RG_ENABLE_NETWORKING) && RG_UPDATER_ENABLE
     *dest++ = (rg_gui_option_t){0, _("Check for updates"), NULL, RG_DIALOG_FLAG_NORMAL, &updater_cb};
     #endif

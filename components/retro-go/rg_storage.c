@@ -225,6 +225,40 @@ void rg_storage_deinit(void)
     disk_mounted = false;
 }
 
+#if defined(RG_STORAGE_SDSPI_HOST) || defined(RG_STORAGE_SDMMC_HOST)
+#include <diskio_impl.h>
+#include <diskio_sdmmc.h>
+#endif
+
+// Unmounts the FAT filesystem but leaves the card initialised, and returns it, so that something
+// other than the filesystem can own the card (USB drive mode). There is no way back: restart afterwards.
+void *rg_storage_release_sdcard(void)
+{
+#if defined(RG_STORAGE_SDSPI_HOST) || defined(RG_STORAGE_SDMMC_HOST)
+    if (!disk_mounted || !card_handle)
+        return NULL;
+
+    rg_storage_commit();
+
+    BYTE pdrv = ff_diskio_get_pdrv_card(card_handle);
+    if (pdrv == 0xFF)
+        return NULL;
+
+    char drv[3] = {(char)('0' + pdrv), ':', 0};
+    f_mount(NULL, drv, 0);
+    ff_diskio_unregister(pdrv);
+    esp_vfs_fat_unregister_path(RG_STORAGE_ROOT);
+    disk_mounted = false;
+
+    sdmmc_card_t *card = card_handle;
+    card_handle = NULL;
+    RG_LOGI("Storage released, card stays powered.");
+    return card;
+#else
+    return NULL;
+#endif
+}
+
 bool rg_storage_ready(void)
 {
     return disk_mounted;

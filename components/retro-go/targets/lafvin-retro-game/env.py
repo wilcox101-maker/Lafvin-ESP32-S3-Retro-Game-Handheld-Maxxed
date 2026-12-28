@@ -1,0 +1,17 @@
+# This file is injected late into rg_tool.py, you can run arbitrary python code here
+# For example override python variables or set environment variables with os.putenv
+
+# Espressif chip in the device
+IDF_TARGET = "esp32s3"
+# .fw file format, if supported by the device
+FW_FORMAT = "none"
+# Default apps to build when none is specified (comment to build all)
+# DEFAULT_APPS = "launcher prboom-go"
+
+# The stock partition sizes come from 4 MB devices. This kit has 16 MB of flash,
+# so every app gets room to grow (the launcher carries the USB drive mode here).
+PROJECT_APPS['launcher'][2]   = 2 * 1048576
+PROJECT_APPS['retro-core'][2] = 2 * 1048576
+PROJECT_APPS['prboom-go'][2]  = 1 * 1048576
+PROJECT_APPS['gwenesis'][2]   = 2 * 1048576
+PROJECT_APPS['fmsx'][2]       = 1 * 1048576
