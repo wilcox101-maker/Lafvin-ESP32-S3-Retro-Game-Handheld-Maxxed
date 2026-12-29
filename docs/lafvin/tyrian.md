@@ -5,8 +5,8 @@ game: no emulator is involved. The engine is [OpenTyrian](https://github.com/ope
 version written from the game's own source code. It shares the `prboom-go` app with Doom, so it needs no partition of
 its own and can be installed with a normal update from the card.
 
-> **Status: runs on the kit.** First figure from the owner's kit (2026-12-29, image 1.46-lafvin.16): full speed, 35
-> pictures a second, with the processor 52% busy. Picture, sound and saving have no result from the kit yet. Bench row
+> **Status: runs on the kit.** On the owner's kit (2026-12-29, image 1.46-lafvin.16) it "looks good" and plays at full
+> speed, 35 pictures a second, with the processor 52% busy. Sound and saving have no result from the kit yet. Bench row
 > 116 in [`bench-sheet.md`](bench-sheet.md).
 
 ![Tyrian's demo and the menu that the MENU button opens, from the PC and chip emulator tests](images/tyrian.png)

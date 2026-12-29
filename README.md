@@ -32,7 +32,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
 | Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.15 it loads in 43 seconds and plays at about 72% speed. The next build is meant to be faster; not tried yet |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
-| Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Full speed. Picture and sound not reported yet |
+| Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Works at full speed. Sound and saving not reported yet |
 | Quake, run natively, from your own `pak0.pak` | No | Built, not in the image yet: it needs a new flash slot ([guide](docs/lafvin/quake.md)) | Not tried; the shareware episode plays in a chip emulator |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Not tried; plays on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
