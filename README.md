@@ -21,6 +21,9 @@ Not affiliated with LAFVIN or with the Retro-Go project. Their names say what th
 | USB gamepad mode: the console is a gamepad for a PC | MENU in the launcher |
 | Sleep, with MENU to wake; Save & Sleep inside a game; optional sleep after idle | MENU, game menu, Options |
 | Status light on the dev board's RGB LED | Options > LED options |
+| Updates from a `.img` on the card, or from this repository's releases over Wi-Fi | MENU in the launcher |
+| Bluetooth LE game controllers (off until switched on) | Options > Bluetooth pad |
+| Bench trials: screen at 80 MHz, card in SD 1-bit mode, with a speed test | MENU > Bench |
 | Optional battery gauge (two resistors) | build option |
 | Larger memory cache, larger app partitions for the 16 MB flash | built in |
 

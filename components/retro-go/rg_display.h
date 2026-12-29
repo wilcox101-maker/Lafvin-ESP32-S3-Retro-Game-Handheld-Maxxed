@@ -100,6 +100,8 @@ typedef struct
 #include "rg_surface.h"
 
 void rg_display_init(void);
+int rg_display_get_bus_speed(bool *is_trial);
+void rg_display_set_bus_speed(int mhz, bool trial);
 void rg_display_deinit(void);
 void rg_display_write_rect(int left, int top, int width, int height, int stride, const uint16_t *buffer, uint32_t flags);
 void rg_display_clear_rect(int left, int top, int width, int height, uint16_t color_le);

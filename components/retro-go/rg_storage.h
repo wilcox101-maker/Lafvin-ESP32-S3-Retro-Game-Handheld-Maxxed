@@ -61,6 +61,8 @@ bool rg_storage_ready(void);
 void rg_storage_commit(void);
 // Returns the card as a sdmmc_card_t pointer (void here to keep esp-idf headers out of the emulators), or NULL
 void *rg_storage_release_sdcard(void);
+int rg_storage_get_card_mode(bool *failed);
+bool rg_storage_set_card_mode(int mode);
 bool rg_storage_delete(const char *path);
 bool rg_storage_exists(const char *path);
 bool rg_storage_mkdir(const char *dir);

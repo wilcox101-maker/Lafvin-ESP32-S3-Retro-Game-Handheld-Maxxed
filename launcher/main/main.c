@@ -201,6 +201,146 @@ static rg_gui_event_t usbdrive_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+// Bench menu: speed trials for the screen and the card, with a measurement. See docs/lafvin/bench-sheet.md.
+#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
+static rg_gui_event_t bench_screen_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    int mhz = rg_display_get_bus_speed(NULL);
+    if (event == RG_DIALOG_ENTER)
+    {
+        int next = mhz == 40 ? 80 : 40;
+        char message[160];
+        snprintf(message, sizeof(message), "Start again with the screen at %d MHz?\nIf the picture is wrong, switch the\nboard off and on: it comes back at %d.", next, mhz);
+        if (rg_gui_confirm("Screen speed", message, false))
+        {
+            if (next == 40)
+                rg_display_set_bus_speed(40, false);
+            else
+                rg_display_set_bus_speed(next, true);
+            rg_system_restart();
+        }
+        return RG_DIALOG_REDRAW;
+    }
+    sprintf(option->value, "%d MHz", mhz);
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t bench_card_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    static const char *names[] = {"SPI 20 MHz", "SD 1-bit 20 MHz", "SD 1-bit 40 MHz"};
+    int mode = rg_storage_get_card_mode(NULL);
+    if (event == RG_DIALOG_ENTER)
+    {
+        const rg_gui_option_t options[] = {
+            {0, names[0], NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+            {1, names[1], NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+            {2, names[2], NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+            RG_DIALOG_END,
+        };
+        intptr_t sel = rg_gui_dialog("Card mode (restarts)", options, mode);
+        if (sel >= 0 && sel <= 2 && sel != mode && rg_storage_set_card_mode(sel))
+        {
+            rg_settings_commit();
+            rg_system_restart();
+        }
+        return RG_DIALOG_REDRAW;
+    }
+    strcpy(option->value, names[mode]);
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t bench_run_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        // Screen: 20 full-screen fills, timed until the last one has left the SPI bus
+        int64_t start = rg_system_timer();
+        for (int i = 0; i < 20; i++)
+            rg_display_clear(i & 1 ? C_NAVY : C_DARK_GREEN);
+        rg_display_sync(true);
+        int frame_us = (rg_system_timer() - start) / 20;
+
+        // Card: 2 MB written to a scratch file, then read back, then removed
+        const char *path = RG_BASE_PATH_CACHE "/speedtest.tmp";
+        const size_t block = 32768, blocks = 64;
+        int write_kbs = 0, read_kbs = 0;
+        uint8_t *buffer = malloc(block);
+        rg_gui_draw_message("Testing the card...");
+        if (buffer && rg_storage_ready())
+        {
+            memset(buffer, 0x5A, block);
+            FILE *fp = fopen(path, "wb");
+            if (fp)
+            {
+                start = rg_system_timer();
+                size_t done = 0;
+                while (done < blocks && fwrite(buffer, block, 1, fp) == 1)
+                    done++;
+                fclose(fp);
+                if (done == blocks)
+                    write_kbs = (int)((int64_t)block * blocks * 1000 / (rg_system_timer() - start + 1));
+            }
+            fp = fopen(path, "rb");
+            if (fp)
+            {
+                start = rg_system_timer();
+                size_t done = 0;
+                while (done < blocks && fread(buffer, block, 1, fp) == 1)
+                    done++;
+                fclose(fp);
+                if (done == blocks)
+                    read_kbs = (int)((int64_t)block * blocks * 1000 / (rg_system_timer() - start + 1));
+            }
+            remove(path);
+        }
+        free(buffer);
+        gui_redraw();
+        char message[200];
+        snprintf(message, sizeof(message), "Screen at %d MHz:\n%d.%d ms a full frame (%d a second)\n\nCard, mode %d:\nwrite %d KB/s, read %d KB/s",
+                 rg_display_get_bus_speed(NULL), frame_us / 1000, (frame_us % 1000) / 100, frame_us ? 1000000 / frame_us : 0,
+                 rg_storage_get_card_mode(NULL), write_kbs, read_kbs);
+        rg_gui_alert("Speed test", message);
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t bench_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        const rg_gui_option_t options[] = {
+            {0, "Screen speed",   "-",  RG_DIALOG_FLAG_NORMAL, &bench_screen_cb},
+            {0, "Card mode",      "-",  RG_DIALOG_FLAG_NORMAL, &bench_card_cb},
+            {0, "Run speed test", NULL, RG_DIALOG_FLAG_NORMAL, &bench_run_cb},
+            RG_DIALOG_END,
+        };
+        rg_gui_dialog(option->label, options, 0);
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+// Called once at start: asks whether a trial speed should be kept, and reports a failed card trial
+static void bench_check_trials(void)
+{
+    bool trial = false, failed = false;
+    int mhz = rg_display_get_bus_speed(&trial);
+    rg_storage_get_card_mode(&failed);
+    if (trial)
+    {
+        char message[120];
+        snprintf(message, sizeof(message), "The screen is running at %d MHz.\nKeep this speed?", mhz);
+        if (rg_gui_confirm("Screen speed", message, false))
+            rg_display_set_bus_speed(mhz, false);
+        else
+            rg_system_restart();
+    }
+    if (failed)
+        rg_gui_alert("Card mode", "The card did not answer in SD mode.\nIt is back on SPI.");
+}
+#endif
+
 static rg_gui_event_t install_update_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     if (event == RG_DIALOG_ENTER)
@@ -490,6 +630,9 @@ static void about_handler(rg_gui_option_t *dest)
         *dest++ = (rg_gui_option_t){0, _("USB drive mode"), NULL, RG_DIALOG_FLAG_NORMAL, &usbdrive_cb};
     if (usbpad_available())
         *dest++ = (rg_gui_option_t){0, _("USB gamepad"), NULL, RG_DIALOG_FLAG_NORMAL, &usbpad_cb};
+#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
+    *dest++ = (rg_gui_option_t){0, "Bench", NULL, RG_DIALOG_FLAG_NORMAL, &bench_cb};
+#endif
     if (updater_can_install())
         *dest++ = (rg_gui_option_t){0, _("Install update from card"), NULL, RG_DIALOG_FLAG_NORMAL, &install_update_cb};
     #if defined(RG_ENABLE_NETWORKING) && RG_UPDATER_ENABLE
@@ -521,6 +664,10 @@ void app_main(void)
         rg_storage_mkdir(RG_BASE_PATH_CONFIG);
         try_migrate();
     }
+
+#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
+    bench_check_trials();
+#endif
 
 #ifdef ESP_PLATFORM
     // The launcher makes a lot of small allocations and it sometimes fills internal RAM, causing the SD Card driver to

@@ -33,6 +33,59 @@
 #endif
 
 static bool disk_mounted = false;
+
+// Bench option: the same four card wires can carry the SD protocol with one data line instead of
+// SPI (SD Physical Layer Simplified Specification, section 7.1: CS is DAT3, DI is CMD, DO is DAT0).
+// The choice lives in NVS because the settings file is on the card itself.
+static int card_mode = 0; // 0 = SPI, 1 = SD 1-bit at 20 MHz, 2 = SD 1-bit at 40 MHz
+static bool card_mode_failed = false;
+#if defined(RG_STORAGE_SDSPI_HOST) && defined(RG_STORAGE_SDMMC_TRIAL) && defined(ESP_PLATFORM)
+#include <driver/sdmmc_host.h>
+#include <nvs_flash.h>
+#include <nvs.h>
+#define HAVE_CARD_MODES 1
+
+static int card_mode_nvs(int write_mode, int write_trying)
+{
+    nvs_handle_t nvs;
+    int8_t mode = 0, trying = 0;
+    if (nvs_flash_init() != ESP_OK && nvs_flash_erase() == ESP_OK)
+        nvs_flash_init();
+    if (nvs_open("rg_storage", NVS_READWRITE, &nvs) != ESP_OK)
+        return 0;
+    if (write_mode >= 0)
+        nvs_set_i8(nvs, "mode", write_mode);
+    if (write_trying >= 0)
+        nvs_set_i8(nvs, "trying", write_trying);
+    if (write_mode >= 0 || write_trying >= 0)
+        nvs_commit(nvs);
+    nvs_get_i8(nvs, "mode", &mode);
+    nvs_get_i8(nvs, "trying", &trying);
+    nvs_close(nvs);
+    // A start that never came back from trying SD mode means it hung: do not try again
+    return trying ? -1 : mode;
+}
+#endif
+
+int rg_storage_get_card_mode(bool *failed)
+{
+    if (failed)
+        *failed = card_mode_failed;
+    return card_mode;
+}
+
+// Takes effect at the next start. Returns false where the choice does not exist.
+bool rg_storage_set_card_mode(int mode)
+{
+#ifdef HAVE_CARD_MODES
+    if (mode < 0 || mode > 2)
+        return false;
+    card_mode_nvs(mode, 0);
+    return true;
+#else
+    return false;
+#endif
+}
 #if defined(RG_STORAGE_SDSPI_HOST) || defined(RG_STORAGE_SDMMC_HOST)
 static sdmmc_card_t *card_handle = NULL;
 #endif
@@ -69,6 +122,53 @@ void rg_storage_init(void)
     int error_code = -1;
 
 #if defined(RG_STORAGE_SDSPI_HOST)
+
+#ifdef HAVE_CARD_MODES
+    int wanted = card_mode_nvs(-1, -1);
+    if (wanted < 0)
+    {
+        RG_LOGE("The last start hung in SD mode, going back to SPI.");
+        card_mode_nvs(0, 0);
+        card_mode_failed = true;
+    }
+    else if (wanted > 0)
+    {
+        RG_LOGI("Looking for SD Card using SD 1-bit mode on the SPI wires...");
+        card_mode_nvs(-1, 1);
+        // DAT3 (the SPI chip select wire) must be high when the card is reset, or it enters SPI mode
+        gpio_set_direction(RG_GPIO_SDSPI_CS, GPIO_MODE_INPUT);
+        gpio_set_pull_mode(RG_GPIO_SDSPI_CS, GPIO_PULLUP_ONLY);
+        sdmmc_host_t sd_host = SDMMC_HOST_DEFAULT();
+        sd_host.flags = SDMMC_HOST_FLAG_1BIT;
+        sd_host.max_freq_khz = wanted == 2 ? SDMMC_FREQ_HIGHSPEED : SDMMC_FREQ_DEFAULT;
+        sdmmc_slot_config_t sd_slot = SDMMC_SLOT_CONFIG_DEFAULT();
+        sd_slot.width = 1;
+        sd_slot.clk = RG_GPIO_SDSPI_CLK;
+        sd_slot.cmd = RG_GPIO_SDSPI_MOSI;
+        sd_slot.d0 = RG_GPIO_SDSPI_MISO;
+        sd_slot.d1 = sd_slot.d2 = sd_slot.d3 = -1;
+        // CMD and DAT0 need pull-ups (ESP-IDF "SD Pull-up Requirements"); the internal ones are
+        // weak, so this is part of what the bench has to show on this card module
+        sd_slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+        esp_vfs_fat_mount_config_t sd_mount = {.format_if_mount_failed = false, .max_files = 4};
+        esp_err_t sd_err = esp_vfs_fat_sdmmc_mount(RG_STORAGE_ROOT, &sd_host, &sd_slot, &sd_mount, &card_handle);
+        if (sd_err == ESP_OK)
+        {
+            card_mode_nvs(-1, 0);
+            card_mode = wanted;
+            error_code = 0;
+            goto mounted;
+        }
+        RG_LOGE("SD mode failed (0x%x), going back to SPI.", sd_err);
+        card_mode_nvs(0, 0);
+        card_mode_failed = true;
+        card_handle = NULL;
+        gpio_reset_pin(RG_GPIO_SDSPI_CS);
+        gpio_reset_pin(RG_GPIO_SDSPI_CLK);
+        gpio_reset_pin(RG_GPIO_SDSPI_MOSI);
+        gpio_reset_pin(RG_GPIO_SDSPI_MISO);
+    }
+#endif
 
     RG_LOGI("Looking for SD Card using SDSPI...");
 
@@ -182,6 +282,9 @@ void rg_storage_init(void)
 
 #endif
 
+#ifdef HAVE_CARD_MODES
+mounted:
+#endif
     disk_mounted = !error_code;
 
     if (disk_mounted)

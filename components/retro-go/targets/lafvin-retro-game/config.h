@@ -30,6 +30,7 @@
 #define RG_STORAGE_SDSPI_SPEED      SDMMC_FREQ_DEFAULT
 // The second USB-C port (ESP32-S3 native USB, GPIO19/20) can present the TF card to a PC
 #define RG_STORAGE_USB_MSC          1
+#define RG_STORAGE_SDMMC_TRIAL       1   // bench option: SD 1-bit mode on the same wires (launcher MENU > Bench)
 
 // Audio [S]: MAX98357, its SD (shutdown) pin is tied to VCC on the hub, so there is no mute pin [G]
 #define RG_AUDIO_USE_INT_DAC        0   // 0 = Disable, 1 = GPIO25, 2 = GPIO26, 3 = Both
@@ -39,6 +40,7 @@
 #define RG_SCREEN_DRIVER            0   // 0 = ILI9341 (the same driver runs the ST7789)
 #define RG_SCREEN_HOST              SPI2_HOST
 #define RG_SCREEN_SPEED             SPI_MASTER_FREQ_40M
+#define RG_SCREEN_SPEED_SELECTABLE   1   // bench option: try 80 MHz (launcher MENU > Bench)
 #define RG_SCREEN_BACKLIGHT         1
 #define RG_SCREEN_WIDTH             320
 #define RG_SCREEN_HEIGHT            240
