@@ -1,7 +1,7 @@
 #pragma once
 #include "gpsp_video.h"
 
-#if !RG_BUILD_RELEASE
+#if 1
 /* Minimum unused stack over each worker's lifetime; -1 means no worker.
  * A null FreeRTOS handle means the caller, so never query it here. */
 static void gp_worker_report(int render, int save)

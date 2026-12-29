@@ -40,7 +40,7 @@ static rg_gui_event_t music_cb(rg_gui_option_t *opt, rg_gui_event_t event)
         rg_settings_set_number(NS_APP, SETTING_MUSIC, on);
         pin_music_enable(on);
     }
-    strcpy(opt->value, !pin_has_music() ? _("No PINBALL.MID") : on ? _("On") : _("Off"));
+    strcpy(opt->value, !pin_has_music() ? _("No music file") : on ? _("On") : _("Off"));
     return RG_DIALOG_VOID;
 }
 
@@ -75,10 +75,7 @@ void pinball_main(void)
     updates[1] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
     currentUpdate = updates[0];
 
-    // The engine wants the folder with a slash on the end
-    char folder[RG_PATH_MAX];
-    snprintf(folder, sizeof(folder), "%s/", rg_dirname(app->romPath));
-    const char *error = pin_init(folder, PIN_SAMPLE_RATE);
+    const char *error = pin_init(app->romPath, PIN_SAMPLE_RATE);
     if (error)
         pin_fatal(error);
     pin_music_enable(rg_settings_get_number(NS_APP, SETTING_MUSIC, 1));

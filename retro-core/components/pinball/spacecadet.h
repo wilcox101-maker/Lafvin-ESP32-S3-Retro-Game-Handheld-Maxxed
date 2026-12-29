@@ -20,7 +20,8 @@ extern "C" {
 #define PIN_OUT_WIDTH  320
 #define PIN_OUT_HEIGHT 240
 
-// Loads the game from the folder that holds PINBALL.DAT (path ends in a slash). Returns NULL, or what went wrong.
+// Loads the game. "folder" is the table file picked (PINBALL.DAT, or Full Tilt! Pinball's CADET.DAT), or the
+// folder that holds one, ending in a slash. Returns NULL, or what went wrong.
 const char *pin_init(const char *folder, int sample_rate);
 void pin_new_game(void);
 // The START button: pause or carry on during a game, a new game once the last ball is lost

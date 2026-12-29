@@ -65,7 +65,18 @@ Too many bumps tilt the table, as on the real thing.
 
 - High scores are forgotten at power-off, and there is no save state.
 - One player only (the game's two to four player mode has no menu here).
-- Full Tilt! Pinball's `CADET.DAT` is not handled.
+- Full Tilt! Pinball's other two tables (the pirate and dragon ones) are not handled: their rules exist only inside
+  that game's own programs.
+
+## The Full Tilt! Pinball version of the table
+
+Full Tilt! Pinball (1995) holds the first version of Space Cadet. If you own it, copy `CADET.DAT` and the `SOUND`
+folder from its `CADET` folder into a folder of their own on the card, for example `roms/pin/fulltilt`, and pick
+`CADET.DAT` in the Pinball tab. The table file holds its pictures in three sizes; the kit loads only the smallest,
+which is what lets it fit (about 4.3 MB on a PC against 9.4 MB for all three). The music is the first of that game's
+three tunes (`SOUND/TABA1.MID`); the two mission tunes are not played. Checked on a PC only: a ball is launched,
+scores and drains. The differences in rules between the two versions (current SpaceCadetPinball handles more of
+them than the code this port started from) have not been gone through, and it has not run on a kit.
 
 ## Testing on a PC
 

@@ -4,11 +4,15 @@
 #define GP_PERF_WORKERS() ((void)0)
 #endif
 
-#if !RG_BUILD_RELEASE
+/* Compiled into release builds too: the lines appear when the log level is set to debug
+   (game menu, About, Debug), so a frame-time split can be read off any kit over serial. */
+#if 1
+extern volatile uint32_t gbsp_stat_render_cyc, gbsp_stat_sync_cyc, gbsp_stat_syncs;
 typedef struct {
     int64_t since, mark;
     uint32_t frames, drawn;
-    uint64_t exec, wait, display, audio;
+    uint64_t exec, wait, display, audio, mix;
+    uint32_t pages0;
     uint64_t drawn_exec, skipped_exec;
     uint32_t frame_exec, max_exec;
     int policy, cap;
@@ -59,8 +63,25 @@ static void gp_perf_end(bool drawn, int skip)
             (unsigned)(display / 1000), (unsigned)((display % 1000) / 10),
             (unsigned)(audio / 1000), (unsigned)((audio % 1000) / 10),
             gp_perf.policy, gp_perf.cap);
+    {   /* where an average frame's time went. "cpu" is what is left of exec: translated code, sound
+           chip and I/O emulation, and the per-line snapshots handed to the picture renderer. */
+        const uint32_t mhz = (uint32_t)rg_system_get_cpu_speed();
+        uint32_t render = mhz ? gbsp_stat_render_cyc / mhz / n : 0, held = mhz ? gbsp_stat_sync_cyc / mhz / n : 0;
+        uint32_t card = gamepak_page_us / n, exec = (uint32_t)(gp_perf.exec / n);
+        uint32_t cpu = exec > held + card ? exec - held - card : 0;
+        RG_LOGD("split: per frame cpu %u.%02u ms, held up by picture %u.%02u ms (%u waits), card %u.%02u ms (%u pages), "
+                "sound out and pacing %u.%02u ms; core 1 picture %u.%02u ms per frame, %u.%02u per drawn frame",
+                (unsigned)(cpu / 1000), (unsigned)((cpu % 1000) / 10), (unsigned)(held / 1000), (unsigned)((held % 1000) / 10),
+                (unsigned)gbsp_stat_syncs, (unsigned)(card / 1000), (unsigned)((card % 1000) / 10),
+                (unsigned)(gamepak_page_loads - gp_perf.pages0),
+                (unsigned)(audio / 1000), (unsigned)((audio % 1000) / 10), (unsigned)(render / 1000), (unsigned)((render % 1000) / 10),
+                (unsigned)(gp_perf.drawn ? render * n / gp_perf.drawn / 1000 : 0),
+                (unsigned)(gp_perf.drawn ? (render * n / gp_perf.drawn % 1000) / 10 : 0));
+        gbsp_stat_render_cyc = gbsp_stat_sync_cyc = gbsp_stat_syncs = 0;
+        gamepak_page_us = 0;
+    }
     GP_PERF_WORKERS();
-    gp_perf = (gbsp_perf_t){.since=now};
+    gp_perf = (gbsp_perf_t){.since=now, .pages0=gamepak_page_loads};
 }
 #define GP_PERF_BEGIN() gp_perf_begin()
 #define GP_PERF_STAGE(name) gp_perf_stage(&gp_perf.name)
