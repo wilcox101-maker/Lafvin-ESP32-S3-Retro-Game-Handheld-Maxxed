@@ -1392,6 +1392,44 @@ int rg_system_get_cpu_speed(void)
     return 0;
 }
 
+// The one list of full system names, for the launcher's headers and the menus in games.
+// Names it doesn't know (an app started without the launcher, say) come back as they are.
+const char *rg_emu_get_system_name(const char *short_name)
+{
+    static const char *const names[][2] = {
+        {"nes", "Nintendo Entertainment System"},
+        {"snes", "Super Nintendo"},
+        {"gb", "Nintendo Game Boy"},
+        {"gbc", "Nintendo Game Boy Color"},
+        {"gba", "Nintendo Game Boy Advance"},
+        {"gw", "Nintendo Game & Watch"},
+        {"sg1", "Sega SG-1000"},
+        {"sms", "Sega Master System"},
+        {"gg", "Sega Game Gear"},
+        {"md", "Sega Mega Drive"},
+        {"col", "Coleco ColecoVision"},
+        {"pce", "NEC PC Engine"},
+        {"arc", "Arcade"},
+        {"pin", "Pinball"},
+        {"upb", "Ultimate Pinball"},
+        {"lnx", "Atari Lynx"},
+        {"a26", "Atari 2600"},
+        {"ngp", "Neo Geo Pocket Color"},
+        {"doom", "DOOM"},
+        {"quake", "Quake"},
+        {"c64", "Commodore 64"},
+        {"msx", "MSX"},
+        {"tyrian", "Tyrian"},
+        {"apps", "Bootstrap"},
+    };
+    for (size_t i = 0; short_name && i < RG_COUNT(names); ++i)
+    {
+        if (strcmp(names[i][0], short_name) == 0)
+            return names[i][1];
+    }
+    return short_name;
+}
+
 char *rg_emu_get_path(rg_path_type_t pathType, const char *filename)
 {
     char *buffer = malloc(RG_PATH_MAX + 1);
