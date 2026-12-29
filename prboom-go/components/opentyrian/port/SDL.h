@@ -44,6 +44,7 @@ void tyr_delay(Uint32 ms);
 enum { SDL_LOG_CATEGORY_APPLICATION };
 void tyr_log(int level, const char *format, ...) __attribute__((format(printf, 2, 3)));
 void tyr_fatal(const char *message);
+void tyr_kit_words(char *text, size_t size);
 #define SDL_LogDebug(category, ...) tyr_log(4, __VA_ARGS__)
 #define SDL_Log(...) tyr_log(3, __VA_ARGS__)
 #define SDL_LogWarn(category, ...) tyr_log(2, __VA_ARGS__)
