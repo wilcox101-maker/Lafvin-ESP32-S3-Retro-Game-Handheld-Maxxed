@@ -1,5 +1,6 @@
 #include "rg_system.h"
 #include "rg_gui.h"
+#include "rg_btpad.h"
 
 #include <cJSON.h>
 #include <math.h>
@@ -2015,6 +2016,137 @@ static rg_gui_event_t wifi_cb(rg_gui_option_t *option, rg_gui_event_t event)
 }
 #endif
 
+#ifdef RG_BTPAD_AVAILABLE
+static rg_gui_event_t btpad_enable_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT || event == RG_DIALOG_ENTER)
+    {
+        rg_btpad_set_enabled(!rg_btpad_get_enabled());
+        rg_settings_commit();
+        return RG_DIALOG_REDRAW;
+    }
+    strcpy(option->value, rg_btpad_get_enabled() ? _("On") : _("Off"));
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_status_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    snprintf(option->value, 32, "%.31s", rg_btpad_get_status()); // option values hold 32 chars here
+    return RG_DIALOG_VOID;
+}
+
+// Asks for each key in turn and remembers which pad button was pressed for it
+static void btpad_learn_buttons(void)
+{
+    for (int key = 0; key < RG_BTPAD_NUM_KEYS; key++)
+    {
+        rg_gui_draw_message("On the pad, press the button for\n%s\n(B on the handheld skips it)", rg_btpad_key_names[key]);
+        while (rg_btpad_read_buttons() || (rg_input_read_gamepad() & RG_KEY_B))
+        {
+            rg_task_delay(20); // wait until everything is let go
+            rg_system_tick(0);
+        }
+        uint32_t buttons = 0;
+        while (rg_btpad_get_state() == RG_BTPAD_READY && !(buttons = rg_btpad_read_buttons()))
+        {
+            // The handheld's own B, not one coming from the pad through the old assignment
+            if ((rg_input_read_gamepad() & RG_KEY_B) && !rg_btpad_read())
+                break;
+            rg_task_delay(20);
+            rg_system_tick(0);
+        }
+        if (rg_btpad_get_state() != RG_BTPAD_READY)
+        {
+            rg_gui_alert(_("Bluetooth pad"), "The pad went away.");
+            return;
+        }
+        if (buttons)
+            rg_btpad_set_button(key, __builtin_ctz(buttons) + 1);
+    }
+    rg_settings_commit();
+    rg_gui_alert(_("Bluetooth pad"), "Buttons saved. The direction pad\nand left stick need no setting up.");
+}
+
+static rg_gui_event_t btpad_learn_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        if (rg_btpad_get_state() == RG_BTPAD_READY)
+            btpad_learn_buttons();
+        else
+            rg_gui_alert(_("Bluetooth pad"), "Connect a pad first.");
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_pair_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_btpad_device_t devices[8];
+        rg_gui_option_t options[9];
+        char labels[8][48];
+        rg_gui_draw_message("Put the pad in pairing mode.\nSearching for 8 seconds...");
+        int count = rg_btpad_scan(devices, 8, 8);
+        if (count < 0)
+            rg_gui_alert(_("Bluetooth pad"), "Switch Bluetooth pad on first.");
+        else if (count == 0)
+            rg_gui_alert(_("Bluetooth pad"), "No Bluetooth LE pad found.\nPads that only speak the older\nBluetooth Classic cannot work.");
+        else
+        {
+            for (int i = 0; i < count; i++)
+            {
+                snprintf(labels[i], sizeof(labels[i]), "%.31s (%d dBm)", devices[i].name, devices[i].rssi);
+                options[i] = (rg_gui_option_t){i, labels[i], NULL, RG_DIALOG_FLAG_NORMAL, NULL};
+            }
+            options[count] = (rg_gui_option_t)RG_DIALOG_END;
+            intptr_t sel = rg_gui_dialog("Pair which pad?", options, 0);
+            if (sel >= 0 && sel < count)
+            {
+                rg_gui_draw_message("Pairing with\n%s...", devices[sel].name);
+                if (rg_btpad_pair(&devices[sel], 30))
+                    btpad_learn_buttons();
+                else
+                    rg_gui_alert("Pairing failed", rg_btpad_get_status());
+            }
+        }
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_forget_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        if (rg_gui_confirm(_("Bluetooth pad"), "Forget the paired pad?", false))
+            rg_btpad_forget();
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        const rg_gui_option_t options[] = {
+            {0, _("Bluetooth pad"),  "-",  RG_DIALOG_FLAG_NORMAL,  &btpad_enable_cb},
+            {0, "Pair a pad",        NULL, RG_DIALOG_FLAG_NORMAL,  &btpad_pair_cb},
+            {0, "Set up buttons",    NULL, RG_DIALOG_FLAG_NORMAL,  &btpad_learn_cb},
+            {0, "Forget the pad",    NULL, RG_DIALOG_FLAG_NORMAL,  &btpad_forget_cb},
+            RG_DIALOG_SEPARATOR,
+            {0, "Status",            "-",  RG_DIALOG_FLAG_MESSAGE, &btpad_status_cb},
+            RG_DIALOG_END,
+        };
+        rg_gui_dialog(option->label, options, 0);
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+#endif
+
 static rg_gui_event_t app_options_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     if (event == RG_DIALOG_ENTER)
@@ -2057,6 +2189,9 @@ void rg_gui_options_menu(void)
         #endif
         #ifdef RG_ENABLE_NETWORKING
         {0, _("Wi-Fi options"), NULL, RG_DIALOG_FLAG_NORMAL, &wifi_cb},
+        #endif
+        #ifdef RG_BTPAD_AVAILABLE
+        {0, _("Bluetooth pad"), NULL, RG_DIALOG_FLAG_NORMAL, &btpad_cb},
         #endif
         {0, _("Launcher options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
         RG_DIALOG_END,

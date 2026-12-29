@@ -1,5 +1,6 @@
 #include "rg_system.h"
 #include "rg_input.h"
+#include "rg_btpad.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -228,6 +229,7 @@ static void input_task(void *arg)
     {
         if (rg_input_read_gamepad_raw(&state))
         {
+            state |= rg_btpad_read(); // Bluetooth pad buttons join the built-in ones
             for (int i = 0; i < RG_KEY_COUNT; ++i)
             {
                 uint32_t val = ((debounce[i] << 1) | ((state >> i) & 1));

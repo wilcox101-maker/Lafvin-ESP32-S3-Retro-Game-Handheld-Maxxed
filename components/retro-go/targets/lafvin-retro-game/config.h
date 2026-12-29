@@ -120,3 +120,7 @@
 #define RG_GPIO_SND_I2S_BCK         9
 #define RG_GPIO_SND_I2S_WS          10
 #define RG_GPIO_SND_I2S_DATA        3
+
+// Bluetooth LE game controllers (HID over GATT). Off until switched on in Options.
+// The ESP32-S3 radio has no Bluetooth Classic (Espressif ESP32-S3 datasheet, section 1.1).
+#define RG_BLE_GAMEPAD              1
