@@ -48,6 +48,26 @@ static rg_gui_event_t toggle_tabs_cb(rg_gui_option_t *option, rg_gui_event_t eve
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t layout_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    static const char *const names[LAYOUT_COUNT] = {"Classic", "Side wheel", "Terminal"};
+    int layout = gui.layout;
+    if (event == RG_DIALOG_PREV)
+        layout = (layout + LAYOUT_COUNT - 1) % LAYOUT_COUNT;
+    if (event == RG_DIALOG_NEXT)
+        layout = (layout + 1) % LAYOUT_COUNT;
+    if (layout != gui.layout)
+    {
+        gui.layout = layout;
+        gui.layout_lines = 0;
+        gui_save_config();
+        gui_redraw();
+        return RG_DIALOG_REDRAW;
+    }
+    strcpy(option->value, names[gui.layout % LAYOUT_COUNT]);
+    return RG_DIALOG_VOID;
+}
+
 static rg_gui_event_t scroll_mode_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     const char *modes[SCROLL_MODE_COUNT] = {_("Center"), _("Paging")};
@@ -606,6 +626,7 @@ void event_handler(int event, void *arg)
 static void options_handler(rg_gui_option_t *dest)
 {
     const rg_gui_option_t options[] = {
+        {0, "Layout",          "-", RG_DIALOG_FLAG_NORMAL, &layout_cb},
         {0, _("Color theme"),  "-", RG_DIALOG_FLAG_NORMAL, &color_theme_cb},
         {0, _("Preview"),      "-", RG_DIALOG_FLAG_NORMAL, &show_preview_cb},
         {0, _("Scroll mode"),  "-", RG_DIALOG_FLAG_NORMAL, &scroll_mode_cb},

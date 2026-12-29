@@ -1417,12 +1417,11 @@ static rg_gui_event_t volume_update_cb(rg_gui_option_t *option, rg_gui_event_t e
     int level = rg_audio_get_volume();
     int prev_level = level;
 
+    // 1% steps (upstream: 5%). Holding the key repeats, so the whole range is still quick to cross.
     if (event == RG_DIALOG_PREV)
-        level -= 5;
+        level -= 1;
     if (event == RG_DIALOG_NEXT)
-        level += 5;
-
-    level -= (level % 5);
+        level += 1;
 
     if (level != prev_level)
         rg_audio_set_volume(level);

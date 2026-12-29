@@ -4,6 +4,13 @@
 #include <stdbool.h>
 
 typedef enum {
+    LAYOUT_CLASSIC,
+    LAYOUT_WHEEL,    // titles turn on the left, one large cover on the right
+    LAYOUT_TERMINAL, // ASCII bulletin board, eight colours
+    LAYOUT_COUNT,
+} layout_t;
+
+typedef enum {
     START_SCREEN_AUTO,
     START_SCREEN_CAROUSEL,
     START_SCREEN_BROWSER,
@@ -127,6 +134,8 @@ typedef struct {
     int start_screen;
     int show_preview;
     int scroll_mode;
+    int layout;       // LAYOUT_*
+    int layout_lines; // list rows the current layout shows
     int width;
     int height;
     theme_t themes[4];
