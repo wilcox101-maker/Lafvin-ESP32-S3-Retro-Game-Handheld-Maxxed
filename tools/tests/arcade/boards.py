@@ -369,9 +369,10 @@ def mcs48(lines):
     return out
 
 
-@board("dkong", "dkongo", "dkongj")
-def dkong(rom, rng, flip):
+@board("dkong", "dkongo", "dkongj", "dkongjr")
+def dkong(rom, rng, flip, name="dkong"):
     # Regions: 0 program, 1 sound program (8035) and tune ROM, 3 characters, 4 sprites, 5 PROMs
+    jr = name == "dkongjr"
     bank = rng.randrange(2)
     a = Asm()
     a.db(0xF3), a.ld_sp(0x6C00), a.jp("start")
@@ -391,11 +392,36 @@ def dkong(rom, rng, flip):
     a.poke(0x7C00, rng.randrange(256))        # Sound command
     for bit in (3, 4, 5):                     # What the 8035 sees on P2.5, T1 and T0
         a.poke(0x7D00 + bit, rng.randrange(2))
+    if jr:                                    # The character bank, and what the 8035 sees on P2.6 and P2.4
+        a.poke(0x7C80, rng.randrange(2)), a.poke(0x7C81, rng.randrange(2)), a.poke(0x7D06, rng.randrange(2))
     a.poke(0x7D80, 1)                         # Its interrupt line
     a.poke(0x7D84, 1)
     a.label("loop"), a.jr("loop")
     code = a.done()
     rom[0][:len(code)] = code
+    if jr:
+        # The board's decoder scatters each program ROM's four quarters; the files hold them the other way round
+        place = ((0x00, 0x08, 0x30, 0x38), (0x20, 0x48, 0x10, 0x58), (0x40, 0x28, 0x50, 0x18))
+        for file, pieces in enumerate(place):
+            for n, at in enumerate(pieces):
+                start = 0x6000 + file * 0x2000 + n * 0x800
+                rom[0][start:start + 0x800] = rom[0][at * 0x100:at * 0x100 + 0x800]
+        # Its 8035 has nothing outside but the command: that, the two test pins and three bits of P2 set the pitch
+        rom[1][:0x100] = mcs48([
+            (None, (0x04, "start")),
+            (None, 0x03), (None, (0xBE, 0x01, 0x15, 0x93)),
+            (None, 0x07), (None, (0x04, "timer")),
+            ("start", 0x10), (None, (0xBE, 0x00, 0xBF, 0x00, 0xBD, 40)),
+            ("wait", (0xEF, "wait", 0xED, "wait")),
+            (None, (0x23, 0xFF, 0x3A, 0x80, 0x53, 0x0F, 0xAA)),       # P2 all high; movx a,@r0; r2 = low half
+            (None, (0x26, "t0_low", 0xFA, 0x03, 0x04, 0xAA)),
+            ("t0_low", (0x56, "t1_high", 0xFA, 0x03, 0x02, 0xAA)),
+            ("t1_high", (0x0A, 0x53, 0x70, 0x47, 0x6A, 0xAA)),        # in a,p2; bits 4 to 6; add
+            (None, (0x05, 0x00, 0xFE, 0x6A, 0x03, 0x08, 0x37, 0x17, 0xAB, 0x62, 0x55, 0x25)),
+            ("idle", (0x04, "idle")),
+            ("timer", 0x60), (None, (0xFB, 0x62, 0xFC, 0x37, 0xAC, 0x39, 0x93)),
+        ])
+        return
     # The 8035 waits 50 ms, then adds up everything it can see: the command, a byte of the tune ROM, its two test
     # pins, P2.5, and whether the interrupt came. The sum sets the pitch of a square wave from its timer interrupt.
     program = mcs48([
