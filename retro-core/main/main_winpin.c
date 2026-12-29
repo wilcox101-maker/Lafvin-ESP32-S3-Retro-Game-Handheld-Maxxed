@@ -12,18 +12,19 @@
 
 #define UPB_WIDTH 320
 #define UPB_HEIGHT 240
-#define UPB_ADDRESS_SPACE (16 << 20)   // the table's own memory: most of it lives in the swap file on the card
+#define UPB_ADDRESS_SPACE (20 << 20)   // the table's own memory: most of it lives in the swap file on the card
 #define UPB_RESIDENT_MOST (4 << 20)    // how much of it is kept in the kit's memory at most
 #define UPB_RESIDENT_LEAST (2 << 20)
 #define UPB_LEFT_FREE (640 << 10)      // memory left for menus, screenshots and the card
 #define UPB_PIECE 25000                // instructions between looks at the buttons: about 50 ms on the kit
 #define UPB_LOADING_AFTER 500000       // microseconds without a new picture before it counts as loading
+#define UPB_SLOW_FPS 30                // pictures a second when the kit can't keep up with WINPIN_FPS; the game keeps its speed
 #define UPB_SWAP_FILE RG_BASE_PATH_CACHE "/winpin.swp"
 
 static rg_app_t *app;
 static rg_surface_t *updates[2];
 static rg_surface_t *currentUpdate;
-static rg_audio_sample_t mixbuffer[WINPIN_RATE / 60 + 8];
+static rg_audio_sample_t mixbuffer[WINPIN_RATE / UPB_SLOW_FPS + 8];
 static uint8_t rows[2][2048];
 static uint32_t resident;
 static char settingsFile[RG_PATH_MAX];
@@ -40,6 +41,29 @@ static const struct { uint32_t button; int key; } keymap[] = {
     {RG_KEY_RIGHT, 0x35},  // /: nudge from the right
     {RG_KEY_UP, 0x39},     // space: nudge up
 };
+
+// Picks the pictures a second by how long the last second's took: 30 after two seconds over the time there is, 60
+// again after five in which even twice the work of a picture would have fitted
+static int pick_fps(int fps, int busy)
+{
+    static int total, pictures, slow, fast;
+    total += busy;
+    if (++pictures < fps)
+        return fps;
+    int average = total / pictures;
+    total = pictures = 0;
+    slow = fps == WINPIN_FPS && average > 1000000 / WINPIN_FPS ? slow + 1 : 0;
+    fast = fps != WINPIN_FPS && average < 1000000 / WINPIN_FPS * 4 / 5 ? fast + 1 : 0;
+    if (slow < 2 && fast < 5)
+        return fps;
+    fps = slow ? UPB_SLOW_FPS : WINPIN_FPS;
+    slow = fast = 0;
+    if (!winpin_rate(fps))
+        return WINPIN_FPS;
+    RG_LOGI("A picture took %d us: %d pictures a second from now on", average, fps);
+    rg_system_set_tick_rate(fps);
+    return fps;
+}
 
 static void fatal(const char *message)
 {
@@ -152,7 +176,7 @@ void winpin_main(void)
     rg_system_set_tick_rate(WINPIN_FPS);
     app->frameskip = 0;
 
-    const float samplesPerFrame = WINPIN_RATE / (float)WINPIN_FPS;
+    int fps = WINPIN_FPS;
     float sampleDebt = 0;
     int skipFrames = 0;
     uint32_t held = 0;
@@ -253,13 +277,15 @@ void winpin_main(void)
             currentUpdate = updates[currentUpdate == updates[0]];
         }
 
-        sampleDebt += samplesPerFrame;
+        sampleDebt += WINPIN_RATE / (float)fps;
         int count = (int)sampleDebt;
         sampleDebt -= count;
         winpin_audio((int16_t *)mixbuffer, count);
 
-        rg_system_tick(rg_system_timer() - startTime);
+        int busy = rg_system_timer() - startTime;
+        rg_system_tick(busy);
         rg_audio_submit(mixbuffer, count);
+        fps = pick_fps(fps, busy);
 
         if (skipFrames == 0)
         {
