@@ -253,12 +253,6 @@ typedef struct
 		int16_t *buffer_ptr;
 		size_t pos, len;
 	} audio;
-
-	struct {
-		// Fix for Fushigi no Dungeon - Fuurai no Shiren GB2 and Donkey Kong
-		// This hack simply constrains the window top position
-		int window_offset;
-	} compat;
 } gb_t;
 
 extern gb_cart_t cart;

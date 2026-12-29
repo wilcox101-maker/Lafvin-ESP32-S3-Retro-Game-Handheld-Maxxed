@@ -24,7 +24,12 @@ typedef struct
 #define CYCLES GB.cycles
 
 static byte BUF[0x100];
-static int WX, WY;
+static int WX;
+// The window has its own line counter. It starts once LY has matched WY in a frame and then counts
+// only the lines on which the window was actually drawn, so a window that is switched off for part
+// of the frame carries on from where it stopped (Pan Docs, "Window": https://gbdev.io/pandocs/Window.html)
+static int WL;
+static bool WY_hit;
 static bool pal_dirty;
 
 
@@ -473,7 +478,8 @@ void gb_lcd_reset(bool hard)
 	memset(BUF, 0, sizeof(BUF));
 
 	WX = 0;
-	WY = R_WY;
+	WL = 0;
+	WY_hit = false;
 
 	gb_lcd_pal_dirty();
 
@@ -539,7 +545,8 @@ void gb_lcd_lcdc_change(byte b)
 		R_LY = 0;
 		stat_change(2);
 		CYCLES = 40;  // Correct value seems to be 38
-		WY = R_WY;
+		WL = 0;
+		WY_hit = false;
 	}
 }
 
@@ -632,6 +639,21 @@ static inline void sync_palette(void)
 */
 static inline void lcd_renderline()
 {
+	int SL = R_LY;
+
+	// The window bookkeeping runs on every line, also on frames that are not drawn
+	if (R_WY == SL)
+		WY_hit = true;
+
+	WX = R_WX - 7;
+	if (!WY_hit || WX < -7 || WX > 160 || !(R_LCDC & 0x20))
+		WX = 160;
+
+	int WV = WL & 7;
+	int WT = (WL >> 3) & 31;
+	if (WX < 160)
+		WL++;
+
 	if (!host.video.enabled || !host.video.buffer)
 		return;
 
@@ -640,26 +662,12 @@ static inline void lcd_renderline()
 	int BG[64];
 	gb_vs_t VS[10];
 
-	int SL = R_LY;
 	int SX = R_SCX;
 	int SY = (R_SCY + SL) & 0xff;
 	int S = SX >> 3;
 	int T = SY >> 3;
 	int U = SX & 7;
 	int V = SY & 7;
-
-	WX = R_WX - 7;
-	if (WY>SL || WY<0 || WY>143 || WX<-7 || WX>160 || !(R_LCDC&0x20))
-		WX = 160;
-	int WV = (SL - WY) & 7;
-	int WT = (SL - WY) >> 3;
-
-	// Fix for Fushigi no Dungeon - Fuurai no Shiren GB2 and Donkey Kong
-	// This is a hack, the real problem is elsewhere
-	if (GB.compat.window_offset && (R_LCDC & 0x20))
-	{
-		WT %= GB.compat.window_offset;
-	}
 
 	int NS = spr_enum(VS);
 	tilebuf(S, T, WT, WND, BG);
@@ -784,7 +792,8 @@ void gb_lcd_emulate(int cycles)
 			}
 			if (R_LY == 0)
 			{
-				WY = R_WY;
+				WL = 0;
+				WY_hit = false;
 				stat_change(2); /* -> search */
 				CYCLES += 40;
 				break;

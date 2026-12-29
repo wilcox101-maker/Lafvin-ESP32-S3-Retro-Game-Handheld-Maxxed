@@ -385,22 +385,6 @@ int gnuboy_load_rom(const byte *data, size_t size)
 	MESSAGE_INFO("Cart loaded: name='%s', hw=%s, mbc=%s, romsize=%dK, ramsize=%dK, colorize=%d\n",
 		cart.name, hw_types[hw.hwtype], mbc_names[cart.mbc], cart.romsize * 16, cart.ramsize * 8, cart.colorize);
 
-	// Apply game-specific hacks
-	if (memcmp(cart.name, "SIREN GB2 ", 10) == 0 || memcmp(cart.name, "DONKEY KONG", 12) == 0)
-	{
-		MESSAGE_INFO("HACK: Window offset hack enabled (12)\n");
-		hw.compat.window_offset = 12;
-	}
-	else if (memcmp(cart.name, "RES EVIL GD", 11) == 0 || memcmp(cart.name, "BIOHAZARDGDB", 12) == 0)
-	{
-		MESSAGE_INFO("HACK: Window offset hack enabled (10)\n");
-		hw.compat.window_offset = 10;
-	}
-	else
-	{
-		hw.compat.window_offset = 0;
-	}
-
 	return 0;
 }
 
