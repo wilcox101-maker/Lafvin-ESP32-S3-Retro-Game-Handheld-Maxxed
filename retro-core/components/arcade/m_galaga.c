@@ -1,14 +1,15 @@
-// Namco Galaga board: Galaga, Dig Dug. Three Z80s that share one memory map.
+// Namco Galaga board: Galaga, Dig Dug, Xevious. Three Z80s that share one memory map.
 // Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
-// Board facts: MAME src/mame/namco/galaga.cpp, galaga_v.cpp, digdug.cpp, namco06.cpp, starfield_05xx.cpp and
-// devices/machine/er2055.cpp (BSD-3-Clause; Nicola Salmoria, Aaron Giles, Mike Harris, Robert Hildinger and others).
-// The 51xx and 53xx input chips are written here from how MAME's notes describe what they answer; their own
-// programs are not used. The 54xx explosion noise chip is not there yet: see README.md.
+// Board facts: MAME src/mame/namco/galaga.cpp, galaga_v.cpp, digdug.cpp, xevious.cpp, namco06.cpp, starfield_05xx.cpp
+// and devices/machine/er2055.cpp (BSD-3-Clause; Nicola Salmoria, Aaron Giles, Mike Harris, Robert Hildinger and
+// others). The 50xx, 51xx and 53xx chips are written here from how MAME's notes describe what they answer (50xx:
+// the score table in MAME 0.106's namcoio.c); their own programs are not used. The 54xx explosion noise chip is not
+// there yet: see README.md.
 #include <string.h>
 #include "arcade.h"
 
-enum { R_MAIN, R_SUB, R_SUB2, R_CHARS, R_SPRITES, R_PROM, R_SOUND, R_BG };
-enum { V_GALAGA, V_DIGDUG };
+enum { R_MAIN, R_SUB, R_SUB2, R_CHARS, R_SPRITES, R_PROM, R_SOUND, R_BG }; // Xevious: R_BG also holds the map ROMs
+enum { V_GALAGA, V_DIGDUG, V_XEVIOUS };
 enum { BLACK = 96, MAX_STARS = 136 };
 
 typedef struct
@@ -33,7 +34,21 @@ typedef struct
     wsg_t wsg;
 } state_t;
 
+// Xevious has its own memory layout: kept behind the shared part, so that Galaga's save states stay as they were
+typedef struct
+{
+    state_t base;
+    uint8_t share[0x800], ram[3][0x800]; // The last 128 bytes of each ram are the sprites
+    uint8_t video[0x2000];               // Foreground colours, background colours, foreground, background
+    uint16_t scroll[4];                  // Background x, foreground x, background y, foreground y
+    uint8_t flip, bs[2];
+    // 50xx: keeps the score; the game checks at start that it adds up
+    int32_t score[2], high, first_bonus, next_bonus[2], interval;
+    uint8_t player, fetch, fetch_mode, score_count;
+} xstate_t;
+
 #define S    ((state_t *)arc.state)
+#define X    ((xstate_t *)arc.state)
 #define MAIN (&arc.cpu[0])
 #define SUB  (&arc.cpu[1])
 #define SUB2 (&arc.cpu[2])
@@ -41,7 +56,8 @@ typedef struct
 static arc_gfx_t chars, sprites, bg_tiles;
 static uint8_t char_lut[256], sprite_lut[256], bg_lut[256];
 static uint32_t pressed;
-static bool digdug;
+static bool digdug, xevious;
+static uint8_t x_bg_lut[512], x_sprite_lut[512];
 static struct { uint16_t index; uint8_t set, colour; } *star_table; // The 256 places in the 05xx's sequence that light up
 
 // ---- 51xx ----
@@ -59,7 +75,7 @@ static uint8_t buttons_port(void) // Active low
 static uint8_t stick_port(void)
 {
     uint8_t v = 0xFF;
-    if (digdug)
+    if (digdug || xevious)
     {
         if (pressed & ARC_UP) v &= ~0x01;
         if (pressed & ARC_DOWN) v &= ~0x04;
@@ -86,7 +102,11 @@ static void n51_write(uint8_t data)
     }
     switch (data)
     {
-    case 1: s->coin_args = 4, s->credits = 0; break; // Coinage follows
+    case 1: // Coinage follows. Xevious sends two more values first and never asks for direction numbers
+        s->coin_args = xevious ? 6 : 4, s->credits = 0;
+        if (xevious)
+            s->remap = 1;
+        break;
     case 2: s->mode = 1, s->in_count = 0; break;     // Count credits, watch the start buttons
     case 3: s->remap = 0; break;
     case 4: s->remap = 1; break;                     // Report the stick as a direction number
@@ -143,6 +163,66 @@ static uint8_t n51_read(void)
     return (s->credits / 10) << 4 | s->credits % 10;
 }
 
+// ---- 50xx ----
+
+static void n50_write(uint8_t data)
+{
+    // Points for commands 80-BF and E0-EF, in fives where MAME 0.106's notes give a value seen in a game; the
+    // others it marks as guesses are left at nothing
+    static const uint16_t points[5][16] = {
+        {5, 10, 0, 20, 0, 0, 0, 50, 60, 70, 0, 0, 0, 200, 0, 0},
+        {0, 100, 0, 200, 0, 300, 400, 500, 600, 700, 800, 900, 0, 0, 0, 0},
+        {500, 1000, 1500, 2000, 0, 3000, 4000, 5000, 6000, 7000, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 0, 0, 100, 120, 140, 0, 0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0, 90, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+    xstate_t *x = X;
+    if (x->fetch)
+    {
+        static const int32_t scale[3] = {1, 100, 10000};
+        int32_t *v = x->fetch_mode == 0x20 ? &x->first_bonus : x->fetch_mode == 0x30 ? &x->interval : &x->high;
+        if (x->fetch == 3)
+            *v = 0;
+        *v += ((data >> 4) * 10 + (data & 15)) * scale[--x->fetch];
+        x->next_bonus[0] = x->next_bonus[1] = x->first_bonus;
+    }
+    else if (data == 0x10)
+        x->score[0] = x->score[1] = 0, x->score_count = 0;
+    else if (data == 0x20 || data == 0x30 || data == 0x50)
+        x->fetch = 3, x->fetch_mode = data;
+    else if (data == 0x60 || data == 0x68)
+        x->player = data >> 3 & 1;
+    else if (data >= 0x80 && data < 0xC0)
+        x->score[x->player] += points[(data >> 4) - 8][data & 15];
+    else if (data >= 0xE0 && data < 0xF0)
+        x->score[x->player] += points[4][data & 15];
+}
+
+static uint8_t n50_read(void) // The score as four bytes of decimal digits, with flags in the first
+{
+    xstate_t *x = X;
+    int32_t score = x->score[x->player];
+    switch (x->score_count++ & 3)
+    {
+    case 0:
+    {
+        uint8_t flags = 0;
+        if (score >= x->high)
+            x->high = score, flags |= 0x80;
+        if (score >= x->next_bonus[x->player])
+        {
+            if (x->next_bonus[x->player] == x->first_bonus)
+                x->next_bonus[x->player] = x->interval, flags |= 0x40;
+            else
+                x->next_bonus[x->player] += x->interval, flags |= 0x20;
+        }
+        return (score / 1000000) % 10 | flags;
+    }
+    case 1: return (score / 100000) % 10 << 4 | (score / 10000) % 10;
+    case 2: return (score / 1000) % 10 << 4 | (score / 100) % 10;
+    default: return (score / 10) % 10 << 4 | score % 10;
+    }
+}
+
 // ---- 06xx ----
 
 static inline uint32_t now(void) { return S->granted - MAIN->r.cycles; }
@@ -160,6 +240,8 @@ static void io_control(uint8_t data)
             s->in_count = 0;
         if ((data & 0x12) == 0x12)
             s->dip_count = 0;
+        if ((data & 0x14) == 0x14 && xevious)
+            X->score_count = 0;
     }
     // The main CPU's time slice was planned without this: end it here
     s->granted -= MAIN->r.cycles;
@@ -222,11 +304,39 @@ static void earom_control(uint8_t data)
     }
 }
 
+// The landscape: 2A and 2B give a 2 x 2 block of tiles for each spot, 2C the block's tiles and colours
+static uint8_t map_read(int which)
+{
+    const uint8_t *rom2a = arc.rom[R_BG] + 0x2000, *rom2b = rom2a + 0x1000, *rom2c = rom2a + 0x3000;
+    const uint8_t *bs = X->bs;
+    int at = (bs[1] & 0x7E) << 6 | (bs[0] & 0xFE) >> 1;
+    int block = ((at & 1) ? (rom2a[at >> 1] & 0xF0) << 4 : (rom2a[at >> 1] & 0x0F) << 8) | rom2b[at];
+    int cell = (block & 0x1FF) << 2 | (bs[1] & 1) << 1 | (bs[0] & 1);
+    if (block & 0x400)
+        cell ^= 1;
+    if (block & 0x200)
+        cell ^= 2;
+    if (which)
+        return rom2c[cell | 0x800];
+    uint8_t v = rom2c[cell];
+    v = (v & 0x3F) | (v & 0x40) << 1 | (v & 0x80) >> 1;
+    if (block & 0x400)
+        v ^= 0x40;
+    if (block & 0x200)
+        v ^= 0x80;
+    return v;
+}
+
 static uint8_t rd(uint16_t a)
 {
     state_t *s = S;
     if (a >= 0x6800 && a < 0x6808 && !digdug)
-        return ((arc.dip[1] >> (a & 7)) & 1) | ((arc.dip[0] >> (a & 7)) & 1) << 1;
+    {
+        uint8_t b = arc.dip[1];
+        if (xevious) // The second button sits among the switches
+            b = (b & ~0x01) | 0x10 | !(pressed & ARC_FIRE2);
+        return ((b >> (a & 7)) & 1) | ((arc.dip[0] >> (a & 7)) & 1) << 1;
+    }
     if (a >= 0x7000 && a < 0x7100)
     {
         if (!(s->io_control & 0x10))
@@ -236,12 +346,16 @@ static uint8_t rd(uint16_t a)
             v &= n51_read();
         if ((s->io_control & 2) && digdug)
             v &= arc.dip[s->dip_count++ & 1];
+        if ((s->io_control & 4) && xevious)
+            v &= n50_read();
         return v;
     }
     if (a == 0x7100)
         return s->io_control;
     if (digdug && a >= 0xB800 && a < 0xB840)
         return s->earom_data;
+    if (xevious && a >= 0xF000)
+        return map_read(a & 1);
     return 0;
 }
 
@@ -274,9 +388,24 @@ static void wr(uint16_t a, uint8_t d)
     {
         if (!(s->io_control & 0x10) && (s->io_control & 1))
             n51_write(d);
+        if (!(s->io_control & 0x10) && (s->io_control & 4) && xevious)
+            n50_write(d);
     }
     else if (a == 0x7100)
         io_control(d);
+    else if (xevious)
+    {
+        if (a >= 0xD000 && a < 0xD080)
+        {
+            int reg = (a >> 4) & 7, v = d | (a & 1) << 8;
+            if (reg < 4)
+                X->scroll[reg] = v;
+            else if (reg == 7)
+                X->flip = v & 1;
+        }
+        else if (a >= 0xF000)
+            X->bs[a & 1] = d;
+    }
     else if (a >= 0xA000 && a < 0xA008)
         s->video_latch = (s->video_latch & ~(1 << (a & 7))) | (d & 1) << (a & 7);
     else if (digdug && a >= 0xB800 && a < 0xB840)
@@ -288,6 +417,55 @@ static void wr(uint16_t a, uint8_t d)
 static uint16_t star_step(uint16_t v) // 16-bit shift register, taps 16, 13, 11 and 6
 {
     return (v >> 1) | (uint16_t)((v ^ (v >> 3) ^ (v >> 5) ^ (v >> 10)) << 15);
+}
+
+static bool init_xevious(void)
+{
+    static const arc_gfx_layout_t fg_layout = {
+        8, 8, 1, 512, {0}, {0, 1, 2, 3, 4, 5, 6, 7}, {0, 8, 16, 24, 32, 40, 48, 56}, 64};
+    static const arc_gfx_layout_t bg_layout = {
+        8, 8, 2, 512, {0, 0x1000 * 8}, {0, 1, 2, 3, 4, 5, 6, 7}, {0, 8, 16, 24, 32, 40, 48, 56}, 64};
+    static const arc_gfx_layout_t sprite_layout = {
+        16, 16, 3, 320, {0x5000 * 8 + 4, 0, 4},
+        {0, 1, 2, 3, 64, 65, 66, 67, 128, 129, 130, 131, 192, 193, 194, 195},
+        {0, 8, 16, 24, 32, 40, 48, 56, 256, 264, 272, 280, 288, 296, 304, 312}, 512};
+    const uint8_t *prom = arc.rom[R_PROM];
+    uint8_t *spr = arc.rom[R_SPRITES];
+    for (int i = 0; i < 0x2000; i++) // The third plane of the second sprite set is in the upper halves of 4R's bytes
+        spr[0x7000 + i] = spr[0x5000 + i] >> 4;
+    memset(spr + 0x9000, 0, 0x1000);
+    if (!arc_decode_gfx(&chars, arc.rom[R_CHARS], &fg_layout) || !arc_decode_gfx(&bg_tiles, arc.rom[R_BG], &bg_layout) ||
+        !arc_decode_gfx(&sprites, spr, &sprite_layout))
+        return false;
+    for (int i = 0; i < 128; i++) // Three PROMs of four bits: 2.2k, 1k, 470 and 220 ohm
+    {
+        int rgb = 0;
+        for (int gun = 0; gun < 3; gun++)
+        {
+            uint8_t v = prom[gun * 0x100 + i];
+            rgb = rgb << 8 | (0x0E * (v & 1) + 0x1F * (v >> 1 & 1) + 0x43 * (v >> 2 & 1) + 0x8F * (v >> 3 & 1));
+        }
+        arc.palette[i] = rgb;
+    }
+    arc.palette[128] = 0; // What sprites and letters use for "nothing here"
+    for (int i = 0; i < 512; i++)
+    {
+        uint8_t c = (prom[0x300 + i] & 0x0F) | (prom[0x500 + i] & 0x0F) << 4;
+        x_bg_lut[i] = c > 128 ? 128 : c;
+        c = (prom[0x700 + i] & 0x0F) | (prom[0x900 + i] & 0x0F) << 4;
+        x_sprite_lut[i] = (c & 0x80) ? c & 0x7F : 128;
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        z80_t *c = &arc.cpu[i];
+        c->read = rd, c->write = wr;
+        z80_map(c, 0x0000, 0x3FFF, arc.rom[i], NULL);
+        z80_map(c, 0x7800, 0x7FFF, X->share, X->share);
+        for (int k = 0; k < 3; k++)
+            z80_map(c, 0x8000 + k * 0x1000, 0x87FF + k * 0x1000, X->ram[k], X->ram[k]);
+        z80_map(c, 0xB000, 0xCFFF, X->video, X->video);
+    }
+    return true;
 }
 
 static bool init(void)
@@ -302,6 +480,9 @@ static bool init(void)
         {0, 8, 16, 24, 32, 40, 48, 56, 256, 264, 272, 280, 288, 296, 304, 312}, 512};
     const uint8_t *prom = arc.rom[R_PROM];
     digdug = arc.game->variant == V_DIGDUG;
+    xevious = arc.game->variant == V_XEVIOUS;
+    if (xevious)
+        return init_xevious();
     sprite_layout.count = digdug ? 256 : 128;
     if (!digdug) // In Galaga's flipped set (the second half of the ROM) the two bytes of each row are the other way round
         for (int i = 0x800; i < 0x1000; i += 16)
@@ -410,7 +591,7 @@ static void ARC_HOT frame(uint32_t buttons)
             if (s->latch & 2)
                 z80_irq(SUB, true);
         }
-        else if (line == 0 && !digdug)
+        else if (line == 0 && !digdug && !xevious)
         {
             s->star_speed = s->video_latch & 7;
             s->star_sets = (s->video_latch >> 3) & 3;
@@ -428,7 +609,7 @@ static void ARC_HOT frame(uint32_t buttons)
         }
         line = line == 263 ? 0 : line + 1;
     } while (line != 224);
-    if (!digdug)
+    if (!digdug && !xevious)
         star_frame();
 }
 
@@ -507,6 +688,77 @@ static void render(uint8_t *fb, int pitch)
         }
 }
 
+// One of Xevious's two 64 x 32 tile layers, placed as MAME's tilemap code places them
+static void draw_layer(uint8_t *fb, int pitch, bool fg, int dx, int dy, int dx_flipped, int dy_flipped)
+{
+    static const arc_clip_t full = {0, 0, 287, 223};
+    const xstate_t *s = X;
+    const uint8_t *code = s->video + (fg ? 0x1000 : 0x1800), *attr = code - 0x1000;
+    bool flip = s->flip;
+    int sx = s->scroll[fg], sy = s->scroll[2 + fg];
+    for (int row = 0; row < 32; row++)
+    {
+        int y = (flip ? sy - row * 8 + dy_flipped : row * 8 + dy - sy) & 255;
+        if (y > 248)
+            y -= 256;
+        if (y > 223)
+            continue;
+        for (int col = 0; col < 64; col++)
+        {
+            int x = (flip ? sx - col * 8 + dx_flipped : col * 8 + dx - sx) & 511;
+            if (x > 504)
+                x -= 512;
+            if (x > 287)
+                continue;
+            int i = row * 64 + col, a = attr[i];
+            bool flipx = (a >> 6 & 1) ^ flip, flipy = (a >> 7) ^ flip;
+            if (fg)
+            {
+                // The second half of the character ROM is the first half mirrored, for the flipped screen
+                uint8_t pens[2] = {128, (a & 3) << 4 | (a & 0x3C) >> 2};
+                arc_draw_mask(fb, pitch, &full, &chars, code[i] | flip << 8, pens, 128, flipx ^ flip, flipy, x, y);
+            }
+            else
+            {
+                int colour = (a & 0x3C) >> 2 | (code[i] & 0x80) >> 3 | (a & 3) << 5;
+                arc_draw(fb, pitch, &full, &bg_tiles, code[i] | (a & 1) << 8, x_bg_lut + colour * 4, flipx, flipy, x, y);
+            }
+        }
+    }
+}
+
+static void render_xevious(uint8_t *fb, int pitch)
+{
+    static const arc_clip_t full = {0, 0, 287, 223};
+    const xstate_t *s = X;
+    const uint8_t *obj = s->ram[2] + 0x780, *pos = s->ram[0] + 0x780, *attr = s->ram[1] + 0x780;
+    draw_layer(fb, pitch, false, -20, -16, -35, -24);
+    for (int o = 0; o < 0x80; o += 2)
+    {
+        if (obj[o + 1] & 0x40)
+            continue;
+        int code = (attr[o] & 0x80) ? (obj[o] & 0x3F) + 0x100 : obj[o];
+        const uint8_t *pens = x_sprite_lut + (obj[o + 1] & 0x7F) % 64 * 8;
+        bool flipx = (attr[o] >> 2 & 1) ^ s->flip, flipy = (attr[o] >> 3 & 1) ^ s->flip;
+        bool wide = attr[o] & 1, tall = attr[o] >> 1 & 1;
+        int x = pos[o + 1] - 40 + 0x100 * (attr[o + 1] & 1), y = 28 * 8 - pos[o] - 1;
+        if (tall)
+            code &= wide ? ~3 : ~2;
+        else if (wide)
+            code &= ~1;
+        if (!wide && !tall)
+        {
+            arc_draw_mask(fb, pitch, &full, &sprites, code, pens, 128, flipx, flipy, x, y);
+            continue;
+        }
+        for (int j = !tall; j < 2; j++) // The row with the higher codes sits at y, the other above it
+            for (int i = 0; i <= wide; i++)
+                arc_draw_mask(fb, pitch, &full, &sprites, code + (tall ? j * 2 : 0) + i, pens, 128, flipx, flipy,
+                              x + ((i ^ flipx) ? 16 : 0), (j ^ flipy) ? y : y - 16);
+    }
+    draw_layer(fb, pitch, true, -32, -18, -40, -30);
+}
+
 static void audio(int16_t *out, int count)
 {
     int32_t mix[count];
@@ -535,6 +787,16 @@ static const arc_dip_t digdug_dips[] = {
      .reset = reset, .frame = frame, .render = render, .audio = audio, .dips = dip_list, .dip_default = {a, b}}
 static const arc_board_t galaga_board = BOARD(galaga_dips, 0xF7, 0x97);
 static const arc_board_t digdug_board = BOARD(digdug_dips, 0x99, 0x24);
+
+static const arc_dip_t xevious_dips[] = {
+    {"Lives", "1|2|3|5", 0, 0x60, {0x40, 0x20, 0x60, 0x00}},
+    {"Difficulty", "Easy|Normal|Hard|Hardest", 1, 0x60, {0x40, 0x60, 0x20, 0x00}},
+    {0},
+};
+static const arc_board_t xevious_board = {
+    .width = 288, .height = 224, .rotate = 90, .fps = 60.606f, .state_size = sizeof(xstate_t), .init = init,
+    .reset = reset, .frame = frame, .render = render_xevious, .audio = audio, .dips = xevious_dips,
+    .dip_default = {0xFF, 0xFF}};
 
 #define GALAGA(name, m1, c1, m2, c2, m3, c3, m4, c4, s1, d1, s2, d2, ch, sp1, sp2)                               \
     static const arc_rom_t name##_roms[] = {                                                                     \
@@ -586,3 +848,22 @@ const arc_game_t arc_galagamw = {"galagamw", "galaga", "Galaga (Midway)", &galag
 const arc_game_t arc_digdug = {"digdug", NULL, "Dig Dug", &digdug_board, V_DIGDUG, digdug_roms, SIZES(0x4000, 0x2000)};
 const arc_game_t arc_digdug1 = {"digdug1", "digdug", "Dig Dug (rev 1)", &digdug_board, V_DIGDUG, digdug1_roms, SIZES(0x4000, 0x2000)};
 const arc_game_t arc_digdugat = {"digdugat", "digdug", "Dig Dug (Atari)", &digdug_board, V_DIGDUG, digdugat_roms, SIZES(0x4000, 0x2000)};
+
+static const arc_rom_t xevious_roms[] = {
+    {"xvi_1.3p", 0x09964dda, R_MAIN, 0x0000, 0x1000},   {"xvi_2.3m", 0x60ecce84, R_MAIN, 0x1000, 0x1000},
+    {"xvi_3.2m", 0x79754b7d, R_MAIN, 0x2000, 0x1000},   {"xvi_4.2l", 0xc7d4bbf0, R_MAIN, 0x3000, 0x1000},
+    {"xvi_5.3f", 0xc85b703f, R_SUB, 0x0000, 0x1000},    {"xvi_6.3j", 0xe18cdaad, R_SUB, 0x1000, 0x1000},
+    {"xvi_7.2c", 0xdd35cf1c, R_SUB2, 0x0000, 0x1000},   {"xvi_12.3b", 0x088c8b26, R_CHARS, 0x0000, 0x1000},
+    {"xvi_13.3c", 0xde60ba25, R_BG, 0x0000, 0x1000},    {"xvi_14.3d", 0x535cdbbc, R_BG, 0x1000, 0x1000},
+    {"xvi_9.2a", 0x57ed9879, R_BG, 0x2000, 0x1000},     {"xvi_10.2b", 0xae3ba9e5, R_BG, 0x3000, 0x2000},
+    {"xvi_11.2c", 0x31e244dd, R_BG, 0x5000, 0x1000},    {"xvi_15.4m", 0xdc2c0ecb, R_SPRITES, 0x0000, 0x2000},
+    {"xvi_17.4p", 0xdfb587ce, R_SPRITES, 0x2000, 0x2000}, {"xvi_16.4n", 0x605ca889, R_SPRITES, 0x4000, 0x1000},
+    {"xvi_18.4r", 0x02417d19, R_SPRITES, 0x5000, 0x2000}, {"xvi-8.6a", 0x5cc2727f, R_PROM, 0x000, 0x100},
+    {"xvi-9.6d", 0x5c8796cc, R_PROM, 0x100, 0x100},     {"xvi-10.6e", 0x3cb60975, R_PROM, 0x200, 0x100},
+    {"xvi-7.4h", 0x22d98032, R_PROM, 0x300, 0x200},     {"xvi-6.4f", 0x3a7599f0, R_PROM, 0x500, 0x200},
+    {"xvi-4.3l", 0xfd8b9d91, R_PROM, 0x700, 0x200},     {"xvi-5.3m", 0xbf906d82, R_PROM, 0x900, 0x200},
+    {"xvi-2.7n", 0x550f06bc, R_SOUND, 0, 0x100},        {0}};
+const arc_game_t arc_xevious = {
+    "xevious", NULL, "Xevious", &xevious_board, V_XEVIOUS, xevious_roms,
+    {[R_MAIN] = 0x4000, [R_SUB] = 0x4000, [R_SUB2] = 0x4000, [R_CHARS] = 0x1000, [R_SPRITES] = 0xA000,
+     [R_PROM] = 0xB00, [R_SOUND] = 0x100, [R_BG] = 0x6000}};

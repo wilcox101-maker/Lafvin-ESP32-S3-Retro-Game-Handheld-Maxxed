@@ -34,6 +34,7 @@ looks in its parent's zip for files it lacks.
 | `galagao.zip`, `galagamw.zip` | Galaga (Namco older, Midway) | | |
 | `digdug.zip` | Dig Dug (rev 2) | | |
 | `digdug1.zip`, `digdugat.zip` | Dig Dug (rev 1, Atari) | | |
+| `xevious.zip` | Xevious (Namco) | | |
 | `frogger.zip` | Frogger (Konami) | | `m_frogger.c` |
 | `froggers1.zip`, `froggers2.zip` | Frogger (Sega, sets 1 and 2) | | |
 | `scramble.zip` | Scramble (Konami) | | `m_scramble.c` |
@@ -78,7 +79,7 @@ Galaxian, Moon Cresta, Jump Bug.
 |---|---|
 | D-pad | Stick |
 | A | Fire (pump in Dig Dug, jump in Donkey Kong and Ponpoko, smoke screen in Rally-X, shoot in Eyes, Mr. TNT, Lizard Wizard and Van-Van Car) |
-| B | Second button (the loop in 1942) |
+| B | Second button (the loop in 1942, the bomb in Xevious) |
 | SELECT | Insert a coin |
 | START | One-player start |
 | MENU | Save, load, reset, quit |
@@ -105,8 +106,11 @@ normal way round: their 288 x 224 picture is shown as it is.
 
 ## Known gaps
 
-- **Galaga has no explosion noise.** It comes from a Namco 54xx chip whose program is not described anywhere public
-  beyond its command list. Tunes and the shot sound are there.
+- **Galaga and Xevious have no explosion noise.** It comes from a Namco 54xx chip whose program is not described
+  anywhere public beyond its command list. Tunes and the shot sounds are there.
+- **Xevious's score chip** (Namco 50xx, which also answers the game's check at start) is written from the table of
+  points in MAME 0.106's notes. The owner's set starts and scores with it on a PC; point values those notes mark as
+  guesses count as nothing, so a score could come out low if the game uses one of them.
 - **Dig Dug high scores** are kept in a save state only, not across power-off.
 - The coin and control chips of the Galaga board (Namco 51xx and 53xx) are written from what MAME's notes say they
   answer, not from the chips' own programs. MAME could not be used to check them with test files.

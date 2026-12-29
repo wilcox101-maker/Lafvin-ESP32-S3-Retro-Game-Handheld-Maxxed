@@ -12,6 +12,7 @@ extern const arc_game_t arc_1942, arc_1942a, arc_1942b;
 extern const arc_game_t arc_pbaction;
 extern const arc_game_t arc_dkong, arc_dkongo, arc_dkongj, arc_dkongjr;
 extern const arc_game_t arc_rallyx, arc_nrallyx;
+extern const arc_game_t arc_xevious;
 
 const arc_game_t *const arc_game_list[] = {
     &arc_pacman, &arc_puckman, &arc_mspacman, &arc_mspacmab,
@@ -23,5 +24,5 @@ const arc_game_t *const arc_game_list[] = {
     &arc_1942, &arc_1942a, &arc_1942b,
     &arc_pbaction,
     &arc_dkong, &arc_dkongo, &arc_dkongj, &arc_dkongjr,
-    &arc_rallyx, &arc_nrallyx, NULL,
+    &arc_rallyx, &arc_nrallyx, &arc_xevious, NULL,
 };

@@ -9,7 +9,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `zip.c` | Finds a set's files in its zip by checksum or name (PKWARE APPNOTE 4.3; inflate from miniz) |
 | `sound.c` | Namco 3-voice wavetable sound; AY-3-8910; SN76496 |
 | `m_pacman.c` | Namco Pac-Man board, with the games other makers ran on it (Crush Roller, Eyes, Ponpoko and others) |
-| `m_galaga.c` | Namco Galaga board, also Dig Dug |
+| `m_galaga.c` | Namco Galaga board, also Dig Dug and Xevious (with the 50xx score chip) |
 | `m_frogger.c` | Konami Frogger board |
 | `m_scramble.c` | Konami Scramble board in its three layouts (Scramble, Super Cobra, Turtles) and the games on them; Namco Galaxian, Moon Cresta and Jump Bug, with the Galaxian sound circuit |
 | `m_1942.c` | Capcom 1942 board |
@@ -47,6 +47,8 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
 - `src/devices/machine/i8255.cpp`: Curt Coder; `src/emu/tilemap.cpp`: Aaron Giles; `src/emu/video/resnet.cpp`:
   Couriersud (how MAME flips a tile layer and turns resistor values into colours)
 - `src/devices/machine/er2055.cpp`: Aaron Giles
+- `src/mame/namco/xevious.cpp`: Nicola Salmoria; the 50xx's table of points: the notes in MAME 0.106's
+  `src/machine/namcoio.c`
 - `src/mame/namco/rallyx.cpp`, `rallyx_v.cpp`: Nicola Salmoria; `src/devices/sound/disc_dev.hxx`: Derrick
   Renaud, Couriersud (the 74LS624 formula in Donkey Kong Junior's sounds)
 - What the 51xx and 53xx answer: the description in MAME 0.126's `src/mame/machine/namcoio.c`
