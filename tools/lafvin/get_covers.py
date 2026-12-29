@@ -51,7 +51,16 @@ SYSTEMS = {
     "doom": ("wad zip", "doom", ["DOOM"], 0),
     "msx": ("rom mx1 mx2 dsk", "msx msx1 msx2", ["Microsoft - MSX", "Microsoft - MSX2"], 0),
     "arc": ("zip", "mame fbneo arcade", ["MAME", "FBNeo - Arcade Games"], 0),
+    "c64": ("d64 prg t64 tap crt g64 x64", "c64", ["Commodore - 64"], 0),
+    "quake": ("pak", "quake", ["Quake"], 0),
+    "tyrian": ("hdt", "dos", ["DOS"], 0),
+    "pin": ("dat", "pinball", [], 0),  # no library has these two tabs: use --names
+    "upb": ("exe", "pinball", [], 0),
 }
+# Games whose file has a fixed name -> the title of the picture
+FIXED = {("quake", "quake"): "Quake (v1.06)", ("tyrian", "tyrian"): "Tyrian"}
+# Files in the pin folder that are tables; the others hold fonts and the like (applications.c, scan_folder_cb)
+TABLES = {"pinball.dat", "cadet.dat", "dragon.dat", "pirates.dat"}
 # Arcade sets are named by short codes; these are the titles of the ones this firmware plays
 ARCADE = {
     "puckman": "Puck Man", "pacman": "Pac-Man (Midway)", "mspacman": "Ms. Pac-Man", "mspacmab": "Ms. Pac-Man",
@@ -290,6 +299,10 @@ def main(argv=None):
         if not os.path.isdir(folder):
             continue
         games = list_games(folder, endings.split(), problems)
+        if system == "pin":
+            games = [g for g in games if os.path.basename(g).lower() in TABLES]
+        elif system == "upb":  # a table has its sounds next to it
+            games = [g for g in games if os.path.isfile(g[:-4] + ".BNK") or os.path.isfile(g[:-4] + ".bnk")]
         art_in, art_out = (os.path.join(base, "romart", system) for base in (args.card, args.out))
         count = {"games": len(games), "had": 0, "local": 0, "server": 0, "none": 0}
         todo = []
@@ -314,13 +327,14 @@ def main(argv=None):
                 path, stem = job
                 hand = by_hand.get((system, os.path.basename(path).lower()))
                 known = next((crcs[c] for c in game_crcs(path, header) if c in crcs), None) if crcs else None
-                title = ARCADE.get(stem.lower(), stem) if system == "arc" else known or stem.replace("_", " ")
+                title = ARCADE.get(stem.lower(), stem) if system == "arc" else \
+                    FIXED.get((system, stem.lower())) or known or stem.replace("_", " ")
                 if hand and os.path.isfile(hand):
                     fits = [(Art(stem, hand, True), "by hand")]
                 elif hand:
                     fits = index.find([("by hand", hand)], hand)
                 else:
-                    fits = index.find([("file name", stem)] + ([("title", title)] if system == "arc" else []) + ([("checksum", known)] if known else []), title)
+                    fits = index.find([("file name", stem)] + ([("title", title)] if system == "arc" or (system, stem.lower()) in FIXED else []) + ([("checksum", known)] if known else []), title)
                 errors = []
                 for art, how in fits[:8]:
                     try:
