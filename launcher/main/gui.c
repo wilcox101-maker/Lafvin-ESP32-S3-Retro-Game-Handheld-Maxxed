@@ -815,6 +815,176 @@ void gui_redraw(void)
     rg_display_submit(gui.surface, 0);
 }
 
+static void format_time(char *out, size_t size, int seconds)
+{
+    if (seconds >= 3600)
+        snprintf(out, size, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    else
+        snprintf(out, size, "%d:%02d", seconds / 60, seconds % 60);
+}
+
+// Breaks a line at its spaces, so that it fits the width. Only words wider than that are cut.
+static void wrap_words(char *out, size_t size, const char *text, int width, uint32_t flags)
+{
+    char *line = out, *space = NULL;
+    snprintf(out, size, "%s", text);
+    for (char *ptr = out; *ptr; ptr++)
+    {
+        if (*ptr != ' ')
+            continue;
+        *ptr = 0;
+        const bool fits = rg_gui_draw_text(0, 0, 0, line, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width <= width;
+        *ptr = ' ';
+        if (!fits && space)
+        {
+            *space = '\n';
+            line = space + 1;
+        }
+        space = ptr;
+    }
+    if (space && space >= line && rg_gui_draw_text(0, 0, 0, line, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width > width)
+        *space = '\n';
+}
+
+static void player_terminal(const gui_player_t *p, const char *times)
+{
+    const rg_color_t black = C_BLACK, grey = RGB565(120, 120, 120), white = C_WHITE, magenta = RGB565(255, 85, 255);
+    const rg_color_t cyan = RGB565(85, 255, 255), yellow = RGB565(255, 255, 85), green = RGB565(85, 255, 85);
+    const int user_font = rg_gui_use_font(1);
+    const rg_rect_t cell = rg_gui_draw_text(0, 0, 0, "M", 0, 0, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING | RG_TEXT_DUMMY_DRAW);
+    const int cw = RG_MAX(cell.width, 1), ch = cell.height + 1;
+    const int cols = RG_MIN(gui.width / cw, 90) - 2;
+    char buffer[128], rule[96];
+    int x, y = 4;
+
+    rg_gui_draw_rect(0, 0, gui.width, gui.height, 0, 0, black);
+    memset(rule, '-', cols);
+    rule[cols] = 0;
+    x = term_text(cw, y, "MUSIC", magenta, black);
+    snprintf(buffer, sizeof(buffer), "  %02d/%d", p->track, p->tracks);
+    x = term_text(x, y, buffer, yellow, black);
+    term_text(x, y, p->paused ? "  PAUSED" : "  PLAYING", p->paused ? yellow : green, black);
+    y += ch;
+    term_text(cw, y, rule, grey, black);
+    y += ch * 2;
+    wrap_words(buffer, sizeof(buffer), p->title, cols * cw, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING);
+    y += rg_gui_draw_text(cw, y, cols * cw, buffer, white, black, RG_TEXT_MULTILINE | RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING).height + 4;
+    if (p->artist[0])
+        rg_gui_draw_text(cw, y, cols * cw, p->artist, cyan, black, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING);
+
+    const int inner = cols - 2;
+    y = gui.height - ch * 8;
+    const int full = p->duration > 0 ? RG_MIN(inner, (int)((int64_t)inner * p->position / p->duration)) : 0;
+    buffer[0] = '[';
+    for (int i = 0; i < inner; i++)
+        buffer[i + 1] = i < full ? '#' : '.';
+    strcpy(buffer + inner + 1, "]");
+    term_text(cw, y, buffer, magenta, black);
+    y += ch;
+    x = term_text(cw, y, times, yellow, black);
+    snprintf(buffer, sizeof(buffer), "  volume %d%%", p->volume);
+    term_text(x, y, buffer, cyan, black);
+    y += ch;
+    term_text(cw, y, p->details, grey, black);
+
+    y = gui.height - ch * 4;
+    term_text(cw, y, rule, grey, black);
+    term_text(cw, y + ch, "A:pause  B:stop  UP/DOWN:volume", grey, black);
+    term_text(cw, y + ch * 2, "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
+    rg_gui_use_font(user_font);
+}
+
+// The music player's screen, in the chosen look
+void gui_draw_player(const gui_player_t *p)
+{
+    char times[32], buffer[128];
+    format_time(times, sizeof(times), p->position);
+    if (p->duration > 0)
+    {
+        size_t len = strlen(times);
+        snprintf(times + len, sizeof(times) - len, " / ");
+        format_time(times + len + 3, sizeof(times) - len - 3, p->duration);
+    }
+
+    rg_display_sync(true);
+    rg_gui_set_surface(gui.surface);
+    if (gui.layout == LAYOUT_TERMINAL)
+    {
+        player_terminal(p, times);
+    }
+    else
+    {
+        const int W = gui.width, H = gui.height;
+        const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+        const int top = 5 + HEADER_HEIGHT + 8, foot = line * 2 + 8, box_x = 10, box_w = W - 20, box_h = H - foot - 6 - top;
+        rg_color_t card, frame, ink, dim, accent, groove, head;
+
+        if (gui.layout == LAYOUT_NEON)
+        {
+            card = RGB565(20, 8, 48), frame = RGB565(90, 250, 255), ink = C_WHITE, dim = RGB565(214, 180, 255);
+            accent = RGB565(255, 40, 180), groove = RGB565(60, 30, 100), head = RGB565(90, 250, 255);
+            neon_backdrop(0, H - foot);
+            rg_gui_draw_rect(0, H - foot, W, foot, 0, 0, card);
+            rg_gui_draw_rect(box_x + 3, top + 3, box_w, box_h, 0, 0, accent);
+        }
+        else if (gui.layout == LAYOUT_WHEEL)
+        {
+            card = RGB565(244, 241, 234), frame = card, ink = RGB565(28, 28, 28), dim = RGB565(110, 110, 110);
+            accent = RGB565(255, 204, 51), groove = RGB565(205, 200, 190), head = accent;
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, RGB565(28, 28, 28));
+        }
+        else
+        {
+            card = C_BLACK, frame = C_DIM_GRAY, ink = C_WHITE, dim = C_GRAY, accent = C_FOREST_GREEN, groove = C_DIM_GRAY, head = C_WHITE;
+            gui_draw_background(p->tab, 4);
+        }
+
+        const rg_image_t *logo = tab_logo(p->tab);
+        const int head_x = logo ? box_x + LOGO_WIDTH + 8 : box_x;
+        if (logo)
+            rg_gui_draw_image(box_x, 5, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
+        rg_gui_draw_text(head_x, 5, 0, p->paused ? _("Paused") : _("Playing"), head, C_TRANSPARENT, RG_TEXT_BIGGER);
+        snprintf(buffer, sizeof(buffer), "%d / %d", p->track, p->tracks);
+        rg_gui_draw_text(head_x + 2, 5 + line * 2, 0, buffer, head, C_TRANSPARENT, 0);
+
+        rg_gui_draw_rect(box_x, top, box_w, box_h, 1, frame, card);
+        const int x = box_x + 8, w = box_w - 16;
+        int y = top + 6;
+        const bool wide = rg_gui_draw_text(0, 0, 0, p->title, 0, 0, RG_TEXT_BIGGER | RG_TEXT_DUMMY_DRAW).width > w;
+        wrap_words(buffer, sizeof(buffer), p->title, wide ? w : 9999, 0);
+        y += rg_gui_draw_text(x, y, w, buffer, ink, card, wide ? RG_TEXT_MULTILINE : RG_TEXT_BIGGER).height + 2;
+        if (p->artist[0])
+            rg_gui_draw_text(x, y, w, p->artist, dim, card, 0);
+
+        // From the bottom of the card up: volume, times, progress
+        y = top + box_h - line - 5;
+        snprintf(buffer, sizeof(buffer), _("Volume %d%%"), p->volume);
+        rg_gui_draw_text(x, y, w / 2, buffer, dim, card, 0);
+        rg_gui_draw_text(x + w / 2, y, w - w / 2, p->details, dim, card, RG_TEXT_ALIGN_RIGHT);
+        y -= line + 2;
+        rg_gui_draw_text(x, y, w, times, ink, card, 0);
+        y -= 10;
+        rg_gui_draw_rect(x, y, w, 7, 0, 0, groove);
+        if (p->duration > 0)
+        {
+            const int full = RG_MIN(w, (int)((int64_t)w * p->position / p->duration));
+            if (full > 0)
+                rg_gui_draw_rect(x, y, full, 7, 0, 0, accent);
+            rg_gui_draw_rect(RG_MIN(x + full, x + w - 3), y - 2, 3, 11, 0, 0, ink);
+        }
+
+        const rg_color_t hint = gui.layout == LAYOUT_WHEEL ? RGB565(160, 160, 160) : dim;
+        rg_gui_draw_text(box_x, H - foot + 3, box_w, "A pause  B stop  UP/DOWN volume", hint, C_TRANSPARENT, 0);
+        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, "LEFT/RIGHT track, hold to seek  SELECT dark", hint, C_TRANSPARENT, 0);
+    }
+    rg_gui_set_surface(NULL);
+#ifdef RG_GUI_DUMP_FRAMES
+    static int frame_number = 0;
+    dump_frame("player", frame_number++);
+#endif
+    rg_display_submit(gui.surface, 0);
+}
+
 // Screen saver for the game list: nothing stays in one place, and it wears the chosen look.
 // Any key ends it; the key does nothing else. Auto sleep still counts from the last key.
 void gui_screensaver(void)

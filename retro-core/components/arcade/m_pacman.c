@@ -18,7 +18,11 @@ typedef struct
     uint8_t prot_off, prot_offset, prot_count; // Crush Roller's protection chip
     uint8_t bank;                              // Pengo: 1 second half of the palette, 2 of the colour table, 4 of the graphics
                                                // Jr. Pac-Man: 1 and 2 the same, 8 maze over the sprites, 16 characters, 32 sprites
-    uint8_t scroll;                            // Jr. Pac-Man: how far the maze has moved
+    union
+    {
+        uint8_t scroll;                        // Jr. Pac-Man: how far the maze has moved
+        uint8_t plain;                         // Ms. Pac-Man: 1 while the added board is off and the Pac-Man program shows
+    };
     wsg_t wsg;
     ay_t ay;
     sn_t sn[2];
@@ -300,8 +304,8 @@ static int swap_addr(int i, const uint8_t *order, int n)
     return a;
 }
 
-// The Ms. Pac-Man daughterboard: three scrambled ROMs laid over the Pac-Man program.
-// The bootlegs run the unscrambled result from plain ROMs, so the board's on/off trap is not needed.
+// The Ms. Pac-Man daughterboard: three scrambled ROMs laid over the Pac-Man program. The Pac-Man program as it was
+// is kept at 4000 of the region, for while the board is off.
 static bool mspacman_decode(void)
 {
     static const uint8_t o12[] = {11, 3, 7, 9, 10, 8, 6, 5, 4, 2, 1, 0};
@@ -318,6 +322,7 @@ static bool mspacman_decode(void)
     if (!src)
         return false;
     memcpy(src, rom + 0x8000, 0x4000);
+    memcpy(rom + 0x4000, rom, 0x4000);
     for (int i = 0; i < 0x1000; i++)
         rom[0x3000 + i] = swap_bits(src[0x3000 + swap_addr(i, o12, 12)]);
     for (int i = 0; i < 0x800; i++)
@@ -328,11 +333,56 @@ static bool mspacman_decode(void)
         rom[0x9800 + i] = rom[0x1800 + i];
     }
     memcpy(rom + 0xA000, rom + 0x2000, 0x1000);
-    memcpy(rom + 0xB000, src + 0x3000, 0x1000); // Not reached by the program
+    memcpy(rom + 0xB000, rom + 0x7000, 0x1000);
     for (size_t i = 0; i < sizeof(patches) / sizeof(patches[0]); i++)
         memcpy(rom + patches[i][0], rom + patches[i][1], 8);
     free(src);
     return true;
+}
+
+// A read or a write at one of these places turns the added board off, or on at 3ff8 (MAME mspacman_map). The start-up
+// test depends on it: going through the ROMs from 0000 up it passes 0038, so it adds up the Pac-Man program, and
+// carries on in Ms. Pac-Man's once it reaches 3ff8.
+static uint8_t ms_mapped; // What the memory map shows now; S->plain is what it should show
+
+static void ms_map(void)
+{
+    const uint8_t *rom = arc.rom[R_CPU];
+    ms_mapped = S->plain;
+    z80_map(CPU, 0x0000, 0x3FFF, ms_mapped ? rom + 0x4000 : rom, NULL);
+    z80_map(CPU, 0x8000, 0xBFFF, ms_mapped ? rom + 0x4000 : rom + 0x8000, NULL);
+    static const uint16_t watched[] = {0x0000, 0x1400, 0x2000, 0x3C00, 0x8000, 0x9400}; // The pages these places are in
+    for (size_t i = 0; i < sizeof(watched) / sizeof(watched[0]); i++)
+        z80_map(CPU, watched[i], watched[i], NULL, NULL);
+}
+
+static void ms_touch(uint16_t a)
+{
+    switch (a >> 3)
+    {
+    case 0x0038 >> 3: case 0x03B0 >> 3: case 0x1600 >> 3: case 0x2120 >> 3:
+    case 0x3FF0 >> 3: case 0x8000 >> 3: case 0x97F0 >> 3: S->plain = 1; break;
+    case 0x3FF8 >> 3: S->plain = 0; break;
+    default: return;
+    }
+    if (S->plain != ms_mapped)
+        ms_map();
+}
+
+static uint8_t ms_rd(uint16_t a)
+{
+    if (a & 0x4000)
+        return rd(a);
+    ms_touch(a);
+    return arc.rom[R_CPU][S->plain ? 0x4000 | (a & 0x3FFF) : a];
+}
+
+static void ms_wr(uint16_t a, uint8_t d)
+{
+    if (a & 0x4000)
+        wr(a, d);
+    else
+        ms_touch(a);
 }
 
 static void map(void)
@@ -370,6 +420,11 @@ static void map(void)
             z80_map(CPU, base + 0x800, base + 0xFFF, S->ram, S->ram);
         else
             z80_map(CPU, base + 0xC00, base + 0xFFF, S->ram + 0x400, S->ram + 0x400);
+    }
+    if (variant == V_MSPACMAN)
+    {
+        CPU->read = ms_rd, CPU->write = ms_wr;
+        ms_map();
     }
 }
 
@@ -430,6 +485,8 @@ static void ARC_HOT frame(uint32_t buttons)
     else if (coin_frames)
         coin_frames--;
     before = pressed = buttons;
+    if (arc.game->variant == V_MSPACMAN && ms_mapped != S->plain) // After a reset or a loaded state
+        ms_map();
     if (S->irq_mask)
     {
         if (SANRITSU(arc.game->variant))

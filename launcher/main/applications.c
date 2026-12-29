@@ -706,7 +706,9 @@ static void application(const char *desc, const char *name, const char *exts, co
 void applications_init(void)
 {
     application("Nintendo Entertainment System", "nes", "nes fc fds nsf zip", "retro-core", 16);
+#ifndef RG_PUBLIC_BUILD // see docs/lafvin/licences.md
     application("Super Nintendo", "snes", "smc sfc zip", "retro-core", 0);
+#endif
     application("Nintendo Gameboy", "gb", "gb gbc zip", "retro-core", 0);
     application("Nintendo Gameboy Color", "gbc", "gbc gb zip", "retro-core", 0);
     application("Nintendo Gameboy Advance", "gba", "gba zip", "gbsp", 0);
@@ -728,7 +730,12 @@ void applications_init(void)
     // application("Atari 2600", "a26", "a26 zip", "stella-go", 0);
     // application("Neo Geo Pocket Color", "ngp", "ngp ngc zip", "ngpocket-go", 0);
     application("DOOM", "doom", "wad zip", "prboom-go", 0);
+#if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
+    application("Commodore 64", "c64", "d64 prg t64 tap crt g64 x64", "prboom-go", 0); // shares Doom's app
+#endif
+#ifndef RG_PUBLIC_BUILD
     application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
+#endif
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     // Tyrian runs in Doom's app: the folder holds the game's own files; tyrian.hdt is the one to pick
     application("Tyrian", "tyrian", "hdt", "prboom-go", 0);

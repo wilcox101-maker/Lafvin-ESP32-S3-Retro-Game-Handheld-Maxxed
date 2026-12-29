@@ -95,6 +95,7 @@ bool rg_input_key_is_pressed(rg_key_t mask);
 bool rg_input_wait_for_key(rg_key_t mask, bool pressed, int timeout_ms);
 uint32_t rg_input_read_gamepad(void);
 int64_t rg_input_get_last_activity(void);
+void rg_input_reset_last_activity(void); // counts as a key press for auto sleep, for example while music plays
 rg_battery_t rg_input_read_battery(void);
 bool rg_input_read_gamepad_raw(uint32_t *out);
 bool rg_input_read_battery_raw(rg_battery_t *out);

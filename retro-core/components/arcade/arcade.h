@@ -81,7 +81,7 @@ typedef struct arc_board_s
     void (*reset)(void);
     void (*frame)(uint32_t buttons);                // Run one video frame
     void (*render)(uint8_t *fb, int pitch);         // Palette indexes, width x height
-    void (*audio)(int16_t *out, int count);         // Mono, called once per frame after frame()
+    void (*audio)(int16_t *out, int count);         // Mono, once per frame after frame(), at MAME's level
     void (*restored)(void);                         // Optional: rebuild pointers after a state load
     const arc_dip_t *dips;                          // Ends with a NULL name
     uint8_t dip_default[3];
@@ -114,6 +114,8 @@ void arc_reset(void);
 size_t arc_state_size(void);
 void arc_state_save(void *out);
 bool arc_state_load(const void *in, size_t size);
+int arc_level(const arc_game_t *game);    // The game's own gain in dB (level.c)
+void arc_audio(int16_t *out, int count); // The board's sound with that gain
 
 // Reading sets from zips: arc_zip_load is an arc_loader_t that looks for <dir>/<set>.zip
 void arc_zip_dir(const char *dir);

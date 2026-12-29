@@ -2,7 +2,11 @@
 #include <rg_system.h>
 #include <stdio.h>
 #include "gbsp_frameskip_controller.h"
-#include "gbsp_perf.h" /* GP_LOGD */
+#include "gpsp_log.h"
+/* Not gbsp_perf.h: main.c includes it after gbsp_worker_stats.h, or its "stacks:" line drops out */
+#ifndef GP_LOGD
+#define GP_LOGD(x, ...) rg_system_log(RG_LOG_DEBUG, RG_LOG_TAG, x, ## __VA_ARGS__)
+#endif
 
 #if defined(GBSP_SELFTEST) && GBSP_SELFTEST_SKIP >= 0 /* a fixed level, so that runs can be compared */
 #define GP_FRAMESKIP_START GBSP_SELFTEST_SKIP
