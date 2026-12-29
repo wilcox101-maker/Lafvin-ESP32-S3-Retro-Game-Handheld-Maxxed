@@ -375,18 +375,11 @@ void rg_gui_copy_buffer(int left, int top, int width, int height, int stride, co
 static size_t get_glyph(uint32_t *output, const rg_font_t *font, int points, int c)
 {
     // Some glyphs are always zero width
-    if (!font)
+    if (!font || c == '\r' || c == '\n' || c == 0) // || c < 8 || c > 0xFFFF)
         return 0;
 
     if (points <= 0)
         points = font->height;
-
-    if (c == '\r' || c == '\n' || c == 0) // || c < 8 || c > 0xFFFF)
-    {
-        if (output) // fonts of one fixed width still draw it
-            memset(output, 0, points * 4);
-        return 0;
-    }
 
     const uint8_t *ptr = font->data;
     const rg_font_glyph_t *glyph = (rg_font_glyph_t *)ptr;
@@ -477,7 +470,7 @@ rg_rect_t rg_gui_draw_text(int x_pos, int y_pos, int width, const char *text, //
         for (const char *ptr = text; *ptr;)
         {
             int chr = rg_utf8_decode(&ptr);
-            line_width += monospace ?: get_glyph(NULL, font, font_height, chr);
+            line_width += chr == '\n' ? 0 : monospace ?: get_glyph(NULL, font, font_height, chr);
 
             if (chr == '\n' || *ptr == 0)
             {
@@ -512,7 +505,7 @@ rg_rect_t rg_gui_draw_text(int x_pos, int y_pos, int width, const char *text, //
         if (flags & (RG_TEXT_ALIGN_RIGHT|RG_TEXT_ALIGN_CENTER))
         {
             // Find the current line's text width
-            const char *line = ptr;
+            const char *line = *ptr == '\n' ? ptr + 1 : ptr; // a line break belongs to the line after it
             while (x_offset < draw_width && *line && *line != '\n')
             {
                 int chr = rg_utf8_decode(&line);
@@ -538,8 +531,9 @@ rg_rect_t rg_gui_draw_text(int x_pos, int y_pos, int width, const char *text, //
         {
             uint32_t bitmap[font_height];
             const char *prev_ptr = ptr;
-            int glyph_width = get_glyph(bitmap, font, font_height, rg_utf8_decode(&ptr));
-            int width = monospace ?: glyph_width;
+            int chr = rg_utf8_decode(&ptr);
+            int glyph_width = get_glyph(bitmap, font, font_height, chr);
+            int width = chr == '\n' ? 0 : monospace ?: glyph_width;
 
             if (draw_width - x_offset < width) // Do not truncate glyphs
             {

@@ -313,6 +313,22 @@ fail:
     return false;
 }
 
+#ifdef RG_ENABLE_NETWORKING
+static esp_err_t http_event_handler(esp_http_client_event_t *event)
+{
+    rg_http_req_t *req = event->user_data;
+    if (event->event_id != HTTP_EVENT_ON_HEADER || !event->header_key || !event->header_value)
+        return ESP_OK;
+    if (strcasecmp(event->header_key, "Content-Type") == 0)
+        snprintf(req->content_type, sizeof(req->content_type), "%s", event->header_value);
+    else if (strcasecmp(event->header_key, "icy-metaint") == 0)
+        req->icy_interval = atoi(event->header_value);
+    else if (strcasecmp(event->header_key, "icy-name") == 0)
+        snprintf(req->icy_name, sizeof(req->icy_name), "%s", event->header_value);
+    return ESP_OK;
+}
+#endif
+
 rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
 {
     RG_ASSERT_ARG(url != NULL);
@@ -331,6 +347,8 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
         .buffer_size_tx = 1024,
         .method = req->config.post_data ? HTTP_METHOD_POST : HTTP_METHOD_GET,
         .timeout_ms = req->config.timeout_ms,
+        .event_handler = http_event_handler,
+        .user_data = req,
     });
 
     if (!req->client)
@@ -338,6 +356,9 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
         RG_LOGE("Error creating client");
         goto fail;
     }
+
+    if (req->config.icy_metadata)
+        esp_http_client_set_header(req->client, "Icy-MetaData", "1");
 
 try_again:
     if (esp_http_client_open(req->client, req->config.post_len) != ESP_OK)
@@ -362,7 +383,7 @@ try_again:
     req->content_length = esp_http_client_get_content_length(req->client);
 
     // We must handle redirections manually because we're not using esp_http_client_perform
-    if (req->status_code == 301 || req->status_code == 302)
+    if (req->status_code == 301 || req->status_code == 302 || req->status_code == 303 || req->status_code == 307 || req->status_code == 308)
     {
         if (req->redirections < req->config.max_redirections)
         {

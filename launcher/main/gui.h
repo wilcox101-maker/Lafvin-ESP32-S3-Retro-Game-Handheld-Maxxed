@@ -158,6 +158,8 @@ typedef struct {
     int position, duration; // seconds, duration 0 = unknown
     int volume;          // percent
     bool paused;
+    const char *status;  // instead of "Playing", or NULL
+    bool is_radio;       // there is no place in it to go to
 } gui_player_t;
 
 extern retro_gui_t gui;

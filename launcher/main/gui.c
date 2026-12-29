@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <rg_system.h>
 #include <string.h>
 #include <stdlib.h>
@@ -871,10 +872,14 @@ static void player_terminal(const gui_player_t *p, const char *times)
     rg_gui_draw_rect(0, 0, gui.width, gui.height, 0, 0, black);
     memset(rule, '-', cols);
     rule[cols] = 0;
-    x = term_text(cw, y, "MUSIC", magenta, black);
+    x = term_text(cw, y, p->is_radio ? "RADIO" : "MUSIC", magenta, black);
     snprintf(buffer, sizeof(buffer), "  %02d/%d", p->track, p->tracks);
     x = term_text(x, y, buffer, yellow, black);
-    term_text(x, y, p->paused ? "  PAUSED" : "  PLAYING", p->paused ? yellow : green, black);
+    x = term_text(x, y, "  ", yellow, black);
+    snprintf(buffer, sizeof(buffer), "%s", p->paused ? "PAUSED" : p->status ? p->status : "PLAYING");
+    for (char *c = buffer; *c; c++)
+        *c = toupper((unsigned char)*c);
+    term_text(x, y, buffer, p->paused || p->status ? yellow : green, black);
     y += ch;
     term_text(cw, y, rule, grey, black);
     y += ch * 2;
@@ -890,7 +895,8 @@ static void player_terminal(const gui_player_t *p, const char *times)
     for (int i = 0; i < inner; i++)
         buffer[i + 1] = i < full ? '#' : '.';
     strcpy(buffer + inner + 1, "]");
-    term_text(cw, y, buffer, magenta, black);
+    if (!p->is_radio)
+        term_text(cw, y, buffer, magenta, black);
     y += ch;
     x = term_text(cw, y, times, yellow, black);
     snprintf(buffer, sizeof(buffer), "  volume %d%%", p->volume);
@@ -901,7 +907,7 @@ static void player_terminal(const gui_player_t *p, const char *times)
     y = gui.height - ch * 4;
     term_text(cw, y, rule, grey, black);
     term_text(cw, y + ch, "A:pause  B:stop  UP/DOWN:volume", grey, black);
-    term_text(cw, y + ch * 2, "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
+    term_text(cw, y + ch * 2, p->is_radio ? "LEFT/RIGHT:station  SEL:dark" : "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
     rg_gui_use_font(user_font);
 }
 
@@ -954,7 +960,7 @@ void gui_draw_player(const gui_player_t *p)
         const int head_x = logo ? box_x + LOGO_WIDTH + 8 : box_x;
         if (logo)
             rg_gui_draw_image(box_x, 5, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
-        rg_gui_draw_text(head_x, 5, 0, p->paused ? _("Paused") : _("Playing"), head, C_TRANSPARENT, RG_TEXT_BIGGER);
+        rg_gui_draw_text(head_x, 5, 0, p->paused ? _("Paused") : p->status ? p->status : _("Playing"), head, C_TRANSPARENT, RG_TEXT_BIGGER);
         snprintf(buffer, sizeof(buffer), "%d / %d", p->track, p->tracks);
         rg_gui_draw_text(head_x + 2, 5 + line * 2, 0, buffer, head, C_TRANSPARENT, 0);
 
@@ -975,7 +981,8 @@ void gui_draw_player(const gui_player_t *p)
         y -= line + 2;
         rg_gui_draw_text(x, y, w, times, ink, card, 0);
         y -= 10;
-        rg_gui_draw_rect(x, y, w, 7, 0, 0, groove);
+        if (!p->is_radio)
+            rg_gui_draw_rect(x, y, w, 7, 0, 0, groove);
         if (p->duration > 0)
         {
             const int full = RG_MIN(w, (int)((int64_t)w * p->position / p->duration));
@@ -986,7 +993,7 @@ void gui_draw_player(const gui_player_t *p)
 
         const rg_color_t hint = gui.layout == LAYOUT_WHEEL ? RGB565(160, 160, 160) : dim;
         rg_gui_draw_text(box_x, H - foot + 3, box_w, "A pause  B stop  UP/DOWN volume", hint, C_TRANSPARENT, 0);
-        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, "LEFT/RIGHT track, hold to seek  SELECT dark", hint, C_TRANSPARENT, 0);
+        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, p->is_radio ? "LEFT/RIGHT station  SELECT dark" : "LEFT/RIGHT track, hold to seek  SELECT dark", hint, C_TRANSPARENT, 0);
     }
     rg_gui_set_surface(NULL);
 #ifdef RG_GUI_DUMP_FRAMES
