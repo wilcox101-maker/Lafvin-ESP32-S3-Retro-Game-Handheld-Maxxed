@@ -246,7 +246,7 @@ static void play(tab_t *tab, int index)
         else if (at_end && player.head == LOAD(player.tail))
             change = 2; // played to the end
         else
-            rg_task_delay(5);
+            rg_task_delay(10); // one tick: less would not let anything else run
 
         if (stop)
             break;
@@ -306,7 +306,7 @@ static void play(tab_t *tab, int index)
 
     STORE(player.quit, true);
     while (!LOAD(player.finished))
-        rg_task_delay(5);
+        rg_task_delay(10); // one tick: less would not let anything else run
     if (dark)
         rg_display_set_dark(false);
     mp3file_close(mp3);
