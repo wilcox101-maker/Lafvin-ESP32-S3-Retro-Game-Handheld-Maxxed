@@ -6,7 +6,12 @@
 #include <arcade.h>
 #include <stdlib.h>
 #ifdef ESP_PLATFORM
+#include <esp_idf_version.h>
+#if ESP_IDF_VERSION_MAJOR < 5
+#include <soc/soc_memory_layout.h> // esp_ptr_internal, before it moved
+#else
 #include <esp_memory_utils.h>
+#endif
 #endif
 
 static rg_app_t *app;
