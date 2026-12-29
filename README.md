@@ -25,12 +25,14 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 |---|---|---|---|
 | NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | SNES tried: full speed in Super Mario World |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
-| Arcade tab, 27 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man plays. Most others have no result yet |
+| Arcade tab, 49 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Time Pilot and Xevious play at full speed. Most others have no result yet |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
+| Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
+| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.13 it loaded in 8 minutes and played at about 19% speed. A faster version is built, not tried yet |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
-| Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | Neon grid works |
-| Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in Neon grid |
+| Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
+| Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
 | Install an update from the card | No | Yes, MENU in the launcher | Works |
 | Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases (none published yet) | No result yet |
