@@ -996,7 +996,7 @@ void gui_draw_player(const gui_player_t *p)
     rg_display_submit(gui.surface, 0);
 }
 
-// Name, time and place in the film, over the lower edge of the picture
+// Name, time and place in the film, over the lower edge of the picture. A duration below 0 leaves the time and place out.
 void gui_draw_video_bar(rg_surface_t *picture, const char *title, const char *note, int position, int duration)
 {
     static const rg_color_t colours[LAYOUT_COUNT][3] = { // back, text, bar
@@ -1018,8 +1018,16 @@ void gui_draw_video_bar(rg_surface_t *picture, const char *title, const char *no
     }
     rg_gui_set_surface(picture);
     const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
-    const int W = picture->width, y = picture->height - line * 2 - 14;
-    rg_gui_draw_rect(0, y, W, line * 2 + 14, 0, 0, c[0]);
+    const int W = picture->width, bar = duration < 0 ? 0 : line + 10, y = picture->height - line - 4 - bar;
+    rg_gui_draw_rect(0, y, W, picture->height - y, 0, 0, c[0]);
+    if (duration < 0)
+    {
+        const int note_width = rg_gui_draw_text(0, 0, 0, note, 0, 0, RG_TEXT_DUMMY_DRAW).width;
+        rg_gui_draw_text(6, y + 2, W - 18 - note_width, title, c[1], c[0], 0);
+        rg_gui_draw_text(W - 6 - note_width, y + 2, note_width, note, c[1], c[0], 0);
+        rg_gui_set_surface(NULL);
+        return;
+    }
     rg_gui_draw_text(6, y + 2, W - 12, title, c[1], c[0], 0);
     rg_gui_draw_text(6, y + 2 + line, W / 2, times, c[1], c[0], 0);
     rg_gui_draw_text(W / 2, y + 2 + line, W / 2 - 6, note, c[1], c[0], RG_TEXT_ALIGN_RIGHT);

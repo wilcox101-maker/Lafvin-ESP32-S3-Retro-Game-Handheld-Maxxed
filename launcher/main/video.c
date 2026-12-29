@@ -153,7 +153,6 @@ static void release(slot_t *slot)
 static void show(slot_t *slot)
 {
 #ifdef RG_GUI_DUMP_FRAMES // development aid for the SDL2 build, like the launcher's pages
-    void gui_dump_surface(const char *prefix, const rg_surface_t *surface);
     gui_dump_surface("video", slot->surface);
 #endif
     rg_display_submit(slot->surface, 0);
