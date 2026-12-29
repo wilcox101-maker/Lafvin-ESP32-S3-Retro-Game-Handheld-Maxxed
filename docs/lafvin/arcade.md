@@ -46,6 +46,9 @@ looks in its parent's zip for files it lacks.
 | `scobra.zip` | Super Cobra (Konami) | | |
 | `armorcar.zip` | Armored Car (set 1) | | |
 | `moonwar.zip` | Moon War | | |
+| `rescue.zip` | Rescue (Stern) | | |
+| `minefld.zip` | Minefield (Stern) | | |
+| `superbon.zip` | Agent Super Bond (encrypted set) | colours are a stand-in, see below | |
 | `tazmania.zip` | Tazz-Mania (set 1) | | |
 | `losttomb.zip` | Lost Tomb (easy) | | |
 | `anteater.zip` | Anteater | | |
@@ -76,6 +79,7 @@ looks in its parent's zip for files it lacks.
 | `tactcian.zip` | Tactician (Konami, Sega licence, set 1) | | |
 | `commsega.zip` | Commando (Sega; not Capcom's game of that name) | | |
 | `invaders.zip` | Space Invaders (Midway) | | `m_invaders.c` |
+| `phoenix.zip` | Phoenix (Amstar) | | `m_phoenix.c` |
 | `higemaru.zip` | Pirate Ship Higemaru (Capcom) | | `m_higemaru.c` |
 | `vulgus.zip` | Vulgus (Capcom) | | `m_vulgus.c` |
 | `ckong.zip` | Crazy Kong (Kyoei / Falcon) | | `m_cclimber.c` |
@@ -90,7 +94,7 @@ Pac-Man board: Crush Roller, Eyes, Mr. TNT, Lizard Wizard; Pac-Man Plus, Ponpoko
 
 ![Eight games on the Pac-Man board](images/arcade-pacman-board.png)
 
-Scramble board: Scramble, The End, Super Cobra, Armored Car, Moon War, Tazz-Mania; Lost Tomb, Anteater, Turtles, Amidar.
+Scramble board: Scramble, The End, Super Cobra, Armored Car, Moon War, Rescue, Minefield, Agent Super Bond, Tazz-Mania; Lost Tomb, Anteater, Turtles, Amidar.
 
 ![Eight games on the Scramble board](images/arcade-scramble-board.png)
 
@@ -112,6 +116,8 @@ Galaxian, Moon Cresta, Jump Bug.
 
 **Scramble** and **Super Cobra**: A fires, B drops bombs. **Armored Car**: the D-pad drives, A fires. **Moon War**
 had a knob and four buttons: left and right turn the ship, A fires, B is thrust, up is the shield, down is hyperflip.
+**Rescue** and **Minefield** had two sticks, like Lost Tomb: the D-pad flies or drives, and while B is held the D-pad
+fires in that direction instead; A drops the bomb. **Agent Super Bond**: A fires, B is "hold".
 **Lost Tomb** had two sticks: the D-pad walks, and while
 B is held the D-pad shoots in that direction instead; A is the whip. On these Konami boards, do not hold START while
 the game starts up: the board's self-test takes that as a fault and stops at the grid picture.
@@ -140,6 +146,9 @@ walks, A and B are its two buttons.
 
 **Exed Exes** and **Savage Bees**: the stick flies, A fires, B is the crusher that clears the enemy's shots.
 
+**Phoenix**: left, right, A fires, B is the shield. Only the Amstar set `phoenix` is listed; the copies and later
+versions are not checked.
+
 **Space Invaders**: left, right and A to fire. Its black and white picture is shown through the coloured film the
 cabinet had on the glass (green for the bases and the bottom line, red for the saucer's row); the *Colour film*
 switch takes it off. The game's seven sounds come from circuits, not a sound chip, and are worked out part by
@@ -162,14 +171,21 @@ and Commando (Sega) 224 x 256.
   The boards added later (Scramble and Galaxian families, Rally-X and Jungler families, Bomb Jack, Time Pilot,
   Pooyan, Mr. Do!, Lady Bug, Space Invaders, Higemaru, Vulgus) now run their own frame and picture loops from
   flash, which frees 11.4 KB and leaves 10.4 KB spare. Two later boards were measured on a kit, both with the build
-  just before this change: Time Pilot at full speed but 99% busy, Xevious at full speed and 72% busy. None has been
-  measured since, so the speed and busy figures in MENU are the things to note.
+  just before this change: Time Pilot at full speed but 99% busy, Xevious at full speed and 72% busy. With
+  the faster sound chip and character drawing Time Pilot is down to 73% busy. The others have not been measured, so
+  the speed and busy figures in MENU are the things to note.
 - **Space Invaders runs its Intel 8080 program on the Z80 core.** The two processors differ in the parity flag after
   arithmetic, in decimal adjust after a subtraction, and in the opcodes the Z80 gave new meanings. A walk through
   every instruction the program can reach (1,627 of them) found none of those, and after a played game the
   machine's memory is the same as in MAME, which has a real 8080. Other games for this board are not covered by
   that check, which is why only `invaders` is listed. Its fleet's four notes are much louder than its other
   sounds, as in MAME.
+- **Phoenix runs its Intel 8085A program on the Z80 core**, on the same grounds as Space Invaders. The owner's set was
+  played for 147 seconds by a list of button presses, here and in MAME (which has a real 8085): the board's memory,
+  stack included, and the sound commands were the same after each of 8,958 pictures. Stages that run did not reach are
+  not covered. Its first tune, an alarm the game may never play, is MAME's stand-in, as nobody has noted down the
+  real chip's; the noise's filter is MAME's guess too. The picture for a cocktail table (turned for player two) is
+  left out.
 - **Mr. Do! (Universal's own version) has a protection chip that nobody has worked out.** As in MAME, the
   program is handed the answers it checks for; MAME's notes say the game goes wrong after the EXTRA reward without
   that. The Taito version's chip is known and is followed exactly. Not played that far here.
@@ -199,6 +215,8 @@ and Commando (Sega) 224 x 256.
   from the board's own sound processor and are exact.
 - **Scramble's protection chip** (also in The End) is MAME's working model of it, not the chip's known logic.
 - **The Scramble board's sound has no tone filters** either, and its level is set to match MAME's.
+- **Agent Super Bond's colours are not the cabinet's**: its colour PROM was never read out, and MAME borrows Super
+  Cobra's and marks the game's colours wrong. The same stand-in is used here.
 - **AY-3-8910 volume steps** follow MAME's tables (measured pin voltages, not the data sheet's even 3 dB steps),
   with one curve for a plain load, one for 1942's 10k load and one for the Scramble and Frogger sound board. On a
   PC the test tone at volumes 4, 8, 12 and 15 keeps the same ratio to MAME's on every board with this chip
@@ -218,6 +236,18 @@ and Commando (Sega) 224 x 256.
   memory and sound chips); the game starts from power-on instead.
 - Speed on the kit is not measured. Galaga and Dig Dug run three Z80s; on a PC the three take about three times
   Pac-Man's time per frame.
+
+## Fast memory
+
+All of retro-core's emulators are linked into one app, so each one's static data takes internal RAM although only one
+runs at a time. When an arcade game starts, it lends the other emulators' data (78 KB when this was written, in one piece) to the heap
+(`retro-core/main/borrow.c`). The drawing buffer goes there first; on a flat monitor (Rally-X, Higemaru, Ponpoko),
+which needs no turning, one of the two screen buffers does. What does not fit goes to the PSRAM, as before. The log
+says where each buffer, program and board state landed. Leaving a game restarts the kit, and start-up code clears
+that data for the next emulator. The link stops with a message if the data is ever split or gets too small.
+
+Checked in Espressif's QEMU with made-up sets (Time Pilot, Xevious, Rally-X). The speed gain has not been measured on
+a kit: bench row 111.
 
 ## How it was checked
 
@@ -250,6 +280,11 @@ and Commando (Sega) 224 x 256.
   the extra-base tone. Each of the seven sounds (saucer, saucer hit, shot, invader hit, explosion, extra base, the
   fleet's four notes) was also set off alone by a small test program and compared with MAME's recording in steps
   of a twentieth of a second: same level and pitch throughout, by hand and not part of the automatic run.
+  For Phoenix: both players' pages of picture memory, the scrolled background, both halves of the palette and its
+  stretched brightness, the inputs, the blank bit the program waits for, and the first effect's tone and level.
+  Every sound command was also set off by a small test program and compared with MAME's recording by hand: levels
+  within 3% once steady for the two effects, pitch about 1% high at the top (MAME's timer model rounds there), noise
+  and tunes alike. The owner's set shows MAME's own title picture, pixel for pixel.
   For Konami's four games on the Rally-X video board: the memory map with the picture interrupt on NMI, the
   switches and sticks spread over four ports, both character and sprite numbering schemes, the blips, the stars,
   the narrower picture of two of them, flipped and not, and the sound board's tone and level.
@@ -260,6 +295,11 @@ and Commando (Sega) 224 x 256.
   For Jr. Pac-Man: the program un-garbled as MAME does it, the long maze at any scroll position with its column
   colours, both sets of characters and sprites, the maze over and under the sprites, flipped and not; and the
   owner's set shows MAME's title picture, colours included.
+  For Rescue and Minefield: MAME's older Scramble driver is the reference (its colour weights, stars on the upper
+  half only, square shots, shaded background that does not turn with the picture, plain sound chips); Rescue is the
+  same pixel for pixel, Minefield within 2 of 255 a colour because two columns share a shade here. The blue gun's
+  weights follow MAME 0.283, which differs from the 0.264 used for the run, so the made-up colours keep blue off.
+  For Agent Super Bond: the program un-garbled as MAME does it. The owner's three sets show MAME's own title pictures.
   For Armored Car and Moon War: the same checks as Super Cobra with their own switches and buttons. Moon War's knob
   is left alone in that run (MAME cannot be made to turn it the same way); it was tried by hand with the owner's set.
   For Crazy Kong: characters with their flips, banks and scrolled columns, the eight sprites, the big sprite at

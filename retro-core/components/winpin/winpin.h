@@ -35,6 +35,10 @@ const winpin_screen_t *winpin_screen(void);
 void winpin_keep_picture(bool keep);
 // Copies one row of the current picture (`width` bytes). False before the first picture.
 bool winpin_screen_row(int y, uint8_t *to);
+// Has the next picture drawn at half size (320x240, RGB565 with the high byte first) while the table runs; it is
+// ready when winpin_step returns 1. Only what changed since the same buffer's last picture is drawn, so give the same
+// two buffers in turn, and 0 for a picture nobody will see. Needs winpin_keep_picture(false) and a 640x480 table.
+void winpin_target(uint16_t *picture);
 void winpin_audio(int16_t *stereo, int frames);
 // DirectInput scan codes
 void winpin_key(int scancode, bool down);

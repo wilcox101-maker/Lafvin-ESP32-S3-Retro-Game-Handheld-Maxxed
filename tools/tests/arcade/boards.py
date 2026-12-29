@@ -16,6 +16,10 @@ BOARDS = {}
 KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start",
         "losttomb": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
                     "1 Player Start|Coin 1|2 Players Start",
+        "rescue": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
+                  "1 Player Start|Coin 1|2 Players Start",
+        "minefld": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
+                   "1 Player Start|Coin 1|2 Players Start",
         "moonwar": "P1 Button 3|P1 Button 4|||P1 Button 1|P1 Button 2|1 Player Start|Coin 1|2 Players Start"}
 # The AY-3-8910 volume the test tones play at: ARC_AY_VOLUME=12 checks the chip's volume steps against MAME's
 AY_VOLUME = int(os.environ.get("ARC_AY_VOLUME", "15"))
@@ -54,6 +58,9 @@ FLAT = {"ponpoko", "rallyx", "nrallyx", "higemaru"}
 # sprite, and that table also dims every other blip to 60%. Its own notes (rallyx_v.cpp) say a blip takes its colour
 # from the second half of the palette PROM unchanged, which is what the board code here shows.
 DIM_DOTS = {"rallyx", "nrallyx", "jungler", "locomotn", "tactcian", "commsega"}  # Monitor not turned: MAME's snapshot is the raster itself
+# Minefield's shaded background has 248 steps in MAME; here two columns share a step so that the picture's 256
+# colours are enough (the kit's screen cannot show the difference): its colours may be 2 of 255 apart
+SHADED = {"minefld"}
 SANRITSU = {"dremshpr", "vanvan"}
 
 
@@ -196,6 +203,37 @@ def invaders(rom, rng, flip):
     a.ld_a(0), a.db(0xD3, 5), a.ld_a(0x30), a.db(0xD3, 3)   # amplifier on, the extra-base tone (480 Hz in bursts)
     a.db(0xFB)
     a.label("loop"), a.db(0xD3, 6), a.jp("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+
+
+@board("phoenix")
+def phoenix(rom, rng, flip):
+    # Regions: 0 program, 1 and 2 graphics, 3 colour PROMs. An Intel 8085 in MAME, so only 8080 instructions, and it
+    # has no interrupts: the program watches the vertical blank bit. The second run shows the other player's page.
+    def copy(a, src, dst, size, name):
+        a.ld_hl(src), a.ld_de(dst), a.ld_bc(size), a.label(name)
+        a.db(0x7E, 0x12, 0x23, 0x13, 0x0B, 0x78, 0xB1), a._abs(0xC2, name)
+    for prom in (0, 0x100):                  # Black and white are in the palette, as in the real one
+        rom[3][prom], rom[3][prom + 1] = 0, 0xFF
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4BF0)
+    for page in (1 - flip, flip):            # Video register: page, palette half
+        a.poke(0x5000, page | flip << 1)
+        copy(a, 0x1000 + page * 0x1000, 0x4000, 0x340, "front%d" % page)
+        copy(a, 0x1400 + page * 0x1000, 0x4800, 0x340, "back%d" % page)
+    a.poke(0x5800, rng.randrange(256))
+    a.poke(0x6000, 0x0F), a.poke(0x6800, 0x08)  # Effect 1 on a steady note, everything else quiet
+    a.ld_a(0), a.ld_mem_a(0x4B80)
+    a.label("loop")
+    a.label("picture"), a.ld_a_mem(0x7800), a.db(0x17), a._abs(0xD2, "picture")  # ral: wait for bit 7 to be 1 ...
+    a.label("blank"), a.ld_a_mem(0x7800), a.db(0x17), a._abs(0xDA, "blank")      # ... and then 0
+    a.ld_hl(0x4B80), a.db(0x34, 0x7E, 0xFE, 96), a._abs(0xD2, "loop")
+    a.db(0xE6, 7, 0xFE, 4), a._abs(0xC2, "loop")
+    a.db(0x7E, 0x0F, 0x0F, 0x0F, 0xE6, 0x1F, 0x5F, 0x16, 0)
+    for port, dst in ((0x7000, 0x4100), (0x73FF, 0x4140), (0x7800, 0x4180)):
+        a.ld_hl(dst), a.db(0x19), a.ld_a_mem(port), a.db(0x77)
+    a.jp("loop")
     code = a.done()
     rom[0][:len(code)] = code
 
@@ -515,7 +553,8 @@ KONAMI = {  # Where each layout keeps things: stack, memory, picture, objects, 8
                     irq=0xA008, flip=(0xA018, 0xA010), on=(0xA000, 0xA028), dog=0xA800),
 }
 KONAMI_SETS = {"scramble": "theend", "theend": "theend", "scobra": "scobra", "armorcar": "scobra",
-               "moonwar": "scobra", "tazmania": "scobra",
+               "moonwar": "scobra", "rescue": "scobra", "minefld": "scobra", "superbon": "scobra",
+               "tazmania": "scobra",
                "losttomb": "scobra", "anteater": "scobra", "turtles": "turtles", "amidar": "turtles"}
 
 
@@ -561,6 +600,13 @@ def scramble(rom, rng, flip, name="scramble"):
     a.label("loop"), a.jr("loop")
     code = a.done()
     rom[1][:len(code)] = code
+    if name == "superbon":                   # Its first ROM is XORed by two address lines: garble the program to match
+        for i in range(0x1000):
+            rom[0][i] ^= (0x10 if i & 0x80 else 0x12) if i & 0x200 else (0x82 if i & 0x80 else 0x92)
+    if name in ("rescue", "minefld"):
+        # MAME 0.264 gives these two the older blue gun weights (0x4F, 0xA8); the code follows MAME 0.283's
+        # (0x52, 0xAD). The made-up colours keep the blue gun off so the rest of the picture compares exactly.
+        rom[4][:] = bytes(v & 0x3F for v in rom[4])
 
 
 @board("1942", "1942a", "1942b")

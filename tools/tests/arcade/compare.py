@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from boards import BOARDS, DIM_DOTS, DIPS, FLAT, KEYS
+from boards import BOARDS, DIM_DOTS, DIPS, FLAT, KEYS, SHADED
 
 HERE = Path(__file__).resolve().parent
 ARCADE = HERE.parents[2] / "retro-core/components/arcade"
@@ -137,7 +137,8 @@ def check(job):
     if len(ours) != len(theirs):
         problems.append("size: ours %d bytes, MAME %dx%d" % (len(ours), w, h))
     else:
-        bad = [i for i in range(w * h) if any(abs(ours[i * 3 + k] - theirs[i * 3 + k]) > 1 for k in range(3))]
+        near = 2 if name in SHADED else 1
+        bad = [i for i in range(w * h) if any(abs(ours[i * 3 + k] - theirs[i * 3 + k]) > near for k in range(3))]
         if name in DIM_DOTS:  # See boards.py: the same pixel at six tenths of the brightness is MAME's blip
             bad = [i for i in bad if any(abs(ours[i * 3 + k] * 6 // 10 - theirs[i * 3 + k]) > 1 for k in range(3))]
         if bad:
@@ -153,7 +154,8 @@ def check(job):
         ppm(work / "mame-upright.ppm", sw, sh, upright)
         mine = (work / "ours.up").read_bytes()
         # MAME takes this one a frame later, so counters and stars have moved: the check is for the turn itself
-        off = sum(mine[i:i + 3] != upright[i:i + 3] for i in range(0, len(mine), 3))
+        off = sum(any(abs(mine[i + k] - upright[i + k]) > (2 if name in SHADED else 0) for k in range(3))
+                  for i in range(0, min(len(mine), len(upright)), 3))
         if (sw, sh) != ((w, h) if name in FLAT else (h, w)) or off > w * h // 100:
             problems.append("the upright picture differs (%dx%d, %d pixels)" % (sw, sh, off))
     if name == "mspacman":  # MAME keeps the unscrambled program at 10000
