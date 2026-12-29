@@ -7,29 +7,92 @@ It is a fork of [Retro-Go](https://github.com/ducalex/retro-go) by ducalex, whic
 LAFVIN's [own source](https://github.com/lafvintech/LAFVIN-Retro-Game-Kit/tree/dev) is Retro-Go 1.46 with one pin file
 changed. All emulators and the launcher are Retro-Go's work. This fork adds a build made for this board.
 
-> **Status: it builds. It has not been run on the kit yet.** Every feature below is untested on hardware until the
-> bench sheet in [`docs/lafvin/bench-sheet.md`](docs/lafvin/bench-sheet.md) says otherwise. Back up the stock firmware
-> before flashing; the commands are in the board page.
+![The Neon grid look: a game list over an 80s sunset, and the Options box in the same colours](docs/lafvin/images/neon-grid.png)
+
+> **Status: it runs on the kit.** One LAFVIN kit has run it since 2026-12-29. The table below says what worked there
+> and what has no result yet; each check is a row in [`docs/lafvin/bench-sheet.md`](docs/lafvin/bench-sheet.md).
+> There is no ready-made download yet: you build the image yourself. Back up the stock firmware before flashing; the
+> commands are in the [board page](components/retro-go/targets/lafvin-retro-game/docs/README.md#build-and-flash).
 
 Not affiliated with LAFVIN or with the Retro-Go project. Their names say what this fits and where it comes from.
 
-## What it adds to the stock firmware
+## Stock firmware and this one
 
-| Feature | Where |
+"Stock" is LAFVIN's published source (commit `ca031cf`, plain Retro-Go 1.46). "On the kit" is what the owner has seen
+work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built, not reported on hardware.
+
+| | Stock | This firmware | On the kit |
+|---|---|---|---|
+| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | SNES tried: full speed in Super Mario World |
+| Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
+| Arcade tab, 27 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man plays. Most others have no result yet |
+| Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
+| Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
+| Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
+| Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | Neon grid works |
+| Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in Neon grid |
+| Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
+| Install an update from the card | No | Yes, MENU in the launcher | Works |
+| Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases (none published yet) | No result yet |
+| Status light on the dev board's RGB LED | No: it only switches a plain LED pin | Yes, Options > LED options | Works |
+| Cover pictures | Shown if on the card | The same, plus a PC tool that finds them ([guide](docs/lafvin/covers.md)) | Works |
+| Screen link | 40 MHz | 40 MHz, or 80 MHz from MENU > Bench | 80 MHz gives a clean picture on this kit |
+| TF card in SD 1-bit mode | No | Trial in MENU > Bench | The card did not answer; it went back to SPI as designed |
+| Volume steps | 5% | 1% | No result yet |
+| USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | No result yet |
+| USB gamepad for a PC | No | Yes, MENU in the launcher | No result yet |
+| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | No result yet |
+| Bluetooth LE game controllers | No | Yes, off until switched on | No result yet |
+| Battery gauge (two resistors) | No | Build option | No result yet |
+
+### Game Boy Advance
+
+The emulator is gpSP, by Exophase and later contributors. What makes it quick enough for this chip is pjcau's
+translator, which turns the game's ARM code into the ESP32-S3's own Xtensa code while it runs. Neither is this
+project's work; the [GBA guide](docs/lafvin/gba.md#where-it-comes-from) gives every source and licence.
+
+This build fits them to the kit:
+
+- OPTION is L and MENU is R. Hold both for half a second to reach the menus.
+- The picture starts scaled to fit when the screen runs at 80 MHz, and unscaled at 40 MHz.
+- Games too big for the 3 MB memory cache are read from the card in pieces as they play.
+
+Seen on the kit at 80 MHz, scaled to fit: Apotris "runs great"; Butano Fighter emulates 48 to 60 frames a second and
+draws 20 to 30; Varooom 3D runs at about 72% speed.
+
+### Screen at 80 MHz
+
+MENU > Bench > Screen speed doubles the speed of the screen link. It is optional and off by default.
+
+| | Full 320x240 picture |
 |---|---|
-| USB drive mode: the TF card appears on a PC through the port marked USB | MENU in the launcher |
-| USB gamepad mode: the console is a gamepad for a PC | MENU in the launcher |
-| Sleep, with MENU to wake; Save & Sleep inside a game; optional sleep after idle | MENU, game menu, Options |
-| Status light on the dev board's RGB LED | Options > LED options |
-| Updates from a `.img` on the card, or from this repository's releases over Wi-Fi | MENU in the launcher |
-| Bluetooth LE game controllers (off until switched on) | Options > Bluetooth pad |
-| Arcade tab: Pac-Man, Ms. Pac-Man, Pac-Man Plus, Crush Roller, Eyes, Mr. TNT, Lizard Wizard, Ponpoko, Dream Shopper, Van-Van Car, Galaga, Dig Dug, Frogger, Scramble, The End, Super Cobra, Tazz-Mania, Lost Tomb, Anteater, Turtles, Amidar, Galaxian, Moon Cresta, Jump Bug, 1942, Pinball Action, Donkey Kong from your own sets ([`docs/lafvin/arcade.md`](docs/lafvin/arcade.md)) | Launcher |
-| Pinball tab: 3D Pinball Space Cadet from your own Windows data files ([`docs/lafvin/pinball.md`](docs/lafvin/pinball.md)) | Launcher |
-| Bench trials: screen at 80 MHz, card in SD 1-bit mode, with a speed test | MENU > Bench |
-| Optional battery gauge (two resistors) | build option |
-| Game Boy Advance games (gpSP with an ARM to Xtensa translator), with OPTION and MENU as L and R: [`docs/lafvin/gba.md`](docs/lafvin/gba.md) | `roms/gba` on the card |
-| Cover pictures for your games, found by a PC tool (`tools/lafvin/get_covers.py`): [`docs/lafvin/covers.md`](docs/lafvin/covers.md) | `romart/` on the card |
-| Larger memory cache, larger app partitions for the 16 MB flash | built in |
+| 40 MHz (stock, and the default here) | about 31 ms, calculated |
+| 80 MHz | 16.5 ms, measured on the kit |
+
+On the owner's kit the picture is clean, and Super Mario World went from a little slow to full speed. Both speeds are
+beyond the ST7789V datasheet's rating, so another kit may show glitches. The first start at 80 MHz is a trial: if the
+picture is wrong, switching off and on goes back to 40 MHz.
+
+## Screenshots
+
+These are PC and emulator pictures made with this firmware's own code, not photos of the kit.
+
+| Side wheel | Terminal |
+|---|---|
+| ![Side wheel: titles turn on the left, one large cover on the right](docs/lafvin/images/side-wheel.png) | ![Terminal: the game list as an eight-colour text screen](docs/lafvin/images/terminal.png) |
+
+![Icons drawn for the added systems: Advance, Arcade and Pinball](docs/lafvin/images/console-icons-large.png)
+
+| Space Cadet pinball | The Full Tilt! version |
+|---|---|
+| ![Space Cadet table at the kit's 320x240](docs/lafvin/images/pinball-space-cadet.png) | ![The Full Tilt! version of the table](docs/lafvin/images/pinball-full-tilt.png) |
+
+![Game Boy Advance homebrew: Apotris, Butano Fighter and Varooom 3D](docs/lafvin/images/gba-homebrew.png)
+
+![Arcade games on the Scramble board](docs/lafvin/images/arcade-scramble-board.png)
+
+More: [looks and screen saver](docs/lafvin/looks.md), [arcade](docs/lafvin/arcade.md), [pinball](docs/lafvin/pinball.md),
+[Game Boy Advance](docs/lafvin/gba.md). Games shown belong to their owners; none are included here.
 
 Everything about the board, the pins, the sources behind each change, and how to build and flash is in
 [`components/retro-go/targets/lafvin-retro-game/docs/README.md`](components/retro-go/targets/lafvin-retro-game/docs/README.md).
@@ -45,4 +108,6 @@ Needs ESP-IDF 5.3 (built with v5.3.2).
 
 GPL-2.0, the same as Retro-Go: see [`COPYING`](COPYING). Retro-Go is by ducalex and its contributors; each emulator
 keeps its own authors and licence, listed in Retro-Go's README. The LAFVIN board build is by `wilcox101-maker`.
-ROMs and BIOS files are not included and never will be.
+The arcade boards follow [MAME](https://github.com/mamedev/mame)'s drivers, Game Boy Advance is
+gpSP with pjcau's Xtensa translator, and pinball is Andrey Muzychenko's Space Cadet decompilation; the guides give each
+source and licence. ROMs and BIOS files are not included and never will be.
