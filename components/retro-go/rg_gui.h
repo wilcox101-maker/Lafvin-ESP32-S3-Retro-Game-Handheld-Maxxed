@@ -110,7 +110,7 @@ bool rg_gui_set_language_id(int index);
 void rg_gui_set_surface(rg_surface_t *surface);
 bool rg_gui_set_font(int index);
 int rg_gui_use_font(int index);
-enum { RG_LOOK_CLASSIC, RG_LOOK_WHEEL, RG_LOOK_TERMINAL, RG_LOOK_COUNT };
+enum { RG_LOOK_CLASSIC, RG_LOOK_WHEEL, RG_LOOK_TERMINAL, RG_LOOK_NEON, RG_LOOK_COUNT };
 int rg_gui_get_look(void);
 void rg_gui_set_look(int look);
 bool rg_gui_set_theme(const char *name);

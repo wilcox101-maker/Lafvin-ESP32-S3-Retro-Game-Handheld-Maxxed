@@ -377,7 +377,7 @@ void gui_scroll_list(tab_t *tab, scroll_whence_t mode, int arg)
     }
 }
 
-// ---- Extra layouts. Both draw the whole page into gui.surface, which gui_redraw sends in one go. ----
+// ---- Extra layouts. Each draws the whole page into gui.surface, which gui_redraw sends in one go. ----
 
 #define RGB565(r, g, b) ((rg_color_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
@@ -549,6 +549,116 @@ static void draw_terminal(tab_t *tab)
     rg_gui_use_font(user_font);
 }
 
+// One pixel wide line straight into the page (the grid floor needs slanted lines)
+static void neon_line(int x0, int y0, int x1, int y1, rg_color_t color)
+{
+    int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    for (;;)
+    {
+        if (x0 >= 0 && x0 < gui.surface->width && y0 >= 0 && y0 < gui.surface->height)
+            ((uint16_t *)((uint8_t *)gui.surface->data + y0 * gui.surface->stride))[x0] = color;
+        if (x0 == x1 && y0 == y1)
+            break;
+        int e2 = 2 * err;
+        if (e2 >= dy)
+            err += dy, x0 += sx;
+        if (e2 <= dx)
+            err += dx, y0 += sy;
+    }
+}
+
+// Neon grid: an 80's sunset over a grid floor, titles in cyan and pink
+static void draw_neon(tab_t *tab)
+{
+    const rg_color_t night = RGB565(10, 2, 28), pink = RGB565(255, 40, 180), cyan = RGB565(90, 250, 255);
+    const rg_color_t lilac = RGB565(214, 180, 255), rose = RGB565(255, 150, 230), panel = RGB565(20, 8, 48);
+    const listbox_t *list = &tab->listbox;
+    const int W = gui.width, H = gui.height;
+    const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+    const int foot = line + 4, horizon = H * 150 / 240;
+    char buffer[96];
+
+    // Sky: deep purple getting lighter towards the horizon
+    for (int y = 0; y < horizon; y += 2)
+    {
+        int t = y * 255 / horizon;
+        rg_gui_draw_rect(0, y, W, 2, 0, 0, RGB565(16 + t * 50 / 255, 6 + t * 4 / 255, 40 + t * 50 / 255));
+    }
+    // Sun: yellow to pink, with gaps in its lower part
+    const int cx = W * 250 / 320, r = H * 52 / 240, cy = horizon - r * 32 / 52;
+    for (int y = cy - r; y <= cy; y++)
+    {
+        int d = cy - y, half = 0;
+        while ((half + 1) * (half + 1) + d * d <= r * r)
+            half++;
+        if (d < r * 22 / 52 && d % 7 >= 5)
+            continue;
+        int t = (r - d) * 255 / r;
+        rg_gui_draw_rect(cx - half, y, half * 2 + 1, 1, 0, 0, RGB565(255, 220 - t * 170 / 255, 60 + t * 90 / 255));
+    }
+    // Floor
+    rg_gui_draw_rect(0, horizon, W, H - horizon, 0, 0, night);
+    const int depth = H - foot - horizon;
+    for (int i = 1; i <= 8; i++)
+        rg_gui_draw_rect(0, horizon + depth * i * i / 64, W, 1, 0, 0, pink);
+    for (int i = -12; i <= 12; i++)
+        neon_line(W / 2 + i * W / 40, horizon, W / 2 + i * W * 3 / 16, H - foot, pink);
+    rg_gui_draw_rect(0, horizon, W, 1, 0, 0, cyan);
+
+    // System name with a pink shadow, then its description and the count
+    rg_gui_draw_text(9, 5, W - 12, tab->name, pink, C_TRANSPARENT, RG_TEXT_BIGGER);
+    rg_gui_draw_text(8, 4, W - 12, tab->name, cyan, C_TRANSPARENT, RG_TEXT_BIGGER);
+    int y = 4 + line * 2 + 2;
+    snprintf(buffer, sizeof(buffer), "%.40s  %d/%d", tab->desc, list->length ? list->cursor + 1 : 0, list->length);
+    rg_gui_draw_text(10, y, W - 20, buffer, rose, C_TRANSPARENT, 0);
+    y += line + 6;
+
+    // Titles on the left; the chosen one on a pink bar
+    const int list_w = W * 196 / 320, step = line + 2;
+    rg_gui_draw_rect(0, horizon, list_w + 8, depth, 0, 0, night); // keeps titles readable below the horizon
+    rg_gui_draw_rect(list_w + 8, horizon, 1, depth, 0, 0, cyan);
+    int rows = (H - foot - 4 - y) / step;
+    rows = RG_MAX(rows, 1);
+    gui.layout_lines = rows;
+    int first = list->cursor - rows / 2;
+    first = RG_MIN(first, list->length - rows);
+    first = RG_MAX(first, 0);
+    for (int i = 0; i < rows; i++, y += step)
+    {
+        int idx = first + i;
+        if (idx >= list->length)
+            continue;
+        if (idx == list->cursor)
+        {
+            rg_gui_draw_rect(4, y - 1, list_w, step, 0, 0, pink);
+            rg_gui_draw_text(8, y, list_w - 8, list->items[idx].text, C_WHITE, pink, 0);
+        }
+        else
+            rg_gui_draw_text(8, y, list_w - 8, list->items[idx].text, (idx & 1) ? lilac : cyan, C_TRANSPARENT, 0);
+    }
+
+    // The game's cover or save picture stands in front of the sun
+    if (tab->preview && tab->preview->width > 0 && tab->preview->height > 0)
+    {
+        const int box_x = list_w + 12, box_w = W - box_x - 8, box_y = 4 + line * 3 + 8, box_h = H - foot - 10 - box_y;
+        int w = box_w, h = tab->preview->height * box_w / tab->preview->width;
+        if (h > box_h)
+        {
+            h = box_h;
+            w = tab->preview->width * box_h / tab->preview->height;
+        }
+        int x = box_x + (box_w - w) / 2, py = box_y + (box_h - h) / 2;
+        rg_gui_draw_rect(x + 3, py + 3, w, h, 0, 0, pink);
+        rg_gui_draw_rect(x - 1, py - 1, w + 2, h + 2, 1, cyan, C_NONE);
+        rg_gui_draw_image(x, py, w, h, true, tab->preview);
+    }
+
+    rg_gui_draw_rect(0, H - foot, W, foot, 0, 0, panel);
+    rg_gui_draw_rect(0, H - foot, W, 1, 0, 0, cyan);
+    rg_gui_draw_text(6, H - foot + 3, W - 12, "A play  SEL/START system  MENU", rose, panel, 0);
+    rg_gui_draw_icons();
+}
+
 void gui_redraw(void)
 {
     rg_display_sync(true);
@@ -566,6 +676,10 @@ void gui_redraw(void)
     else if (gui.browse && gui.layout == LAYOUT_TERMINAL)
     {
         draw_terminal(tab);
+    }
+    else if (gui.browse && gui.layout == LAYOUT_NEON)
+    {
+        draw_neon(tab);
     }
     else if (gui.browse)
     {

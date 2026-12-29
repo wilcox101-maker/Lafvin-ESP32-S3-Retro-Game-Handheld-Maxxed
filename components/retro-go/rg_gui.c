@@ -147,7 +147,7 @@ bool rg_gui_set_language_id(int index)
 
 #define LOOK_RGB(r, g, b) ((rg_color_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
-// The launcher's two extra layouts carry their colours and font into every menu of every app
+// The launcher's extra layouts carry their colours and font into every menu of every app
 static void apply_look(void)
 {
     if (gui.look == RG_LOOK_WHEEL)
@@ -172,6 +172,17 @@ static void apply_look(void)
         gui.style.scrollbar = LOOK_RGB(255, 85, 255);
         gui.style.item_highlight = LOOK_RGB(255, 85, 255);
         rg_gui_use_font(1); // the fixed 8 pixel font, 12 pixels tall
+    }
+    else if (gui.look == RG_LOOK_NEON) // 80's neon grid: cyan and hot pink on deep purple
+    {
+        gui.style.box_background = LOOK_RGB(20, 8, 48);
+        gui.style.box_header = LOOK_RGB(90, 250, 255);
+        gui.style.box_border = LOOK_RGB(90, 250, 255);
+        gui.style.item_standard = LOOK_RGB(214, 180, 255);
+        gui.style.item_disabled = LOOK_RGB(110, 90, 140);
+        gui.style.item_message = LOOK_RGB(255, 150, 230);
+        gui.style.scrollbar = LOOK_RGB(255, 40, 180);
+        gui.style.item_highlight = LOOK_RGB(255, 40, 180);
     }
 }
 

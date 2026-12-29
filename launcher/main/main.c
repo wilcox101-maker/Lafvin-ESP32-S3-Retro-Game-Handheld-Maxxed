@@ -50,7 +50,7 @@ static rg_gui_event_t toggle_tabs_cb(rg_gui_option_t *option, rg_gui_event_t eve
 
 static rg_gui_event_t layout_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
-    static const char *const names[LAYOUT_COUNT] = {"Classic", "Side wheel", "Terminal"};
+    static const char *const names[LAYOUT_COUNT] = {"Classic", "Side wheel", "Terminal", "Neon grid"};
     int layout = gui.layout;
     if (event == RG_DIALOG_PREV)
         layout = (layout + LAYOUT_COUNT - 1) % LAYOUT_COUNT;
