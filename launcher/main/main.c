@@ -402,6 +402,21 @@ static rg_gui_event_t sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
 }
 #endif
 
+static rg_gui_event_t shutdown_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+        if (rg_gui_confirm("Shut down", "Saves settings and releases the\ncard. Only RESET or power\nstarts the console again.\n\nShut down now?", true))
+        {
+            gui_save_config();
+            rg_system_shutdown();
+        }
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
 static void retro_loop(void)
 {
     tab_t *tab = NULL;
@@ -655,6 +670,7 @@ static void about_handler(rg_gui_option_t *dest)
     #ifdef RG_SLEEP_WAKE_GPIO
     *dest++ = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
     #endif
+    *dest++ = (rg_gui_option_t){0, "Shut down", NULL, RG_DIALOG_FLAG_NORMAL, &shutdown_cb};
     if (usbdrive_available())
         *dest++ = (rg_gui_option_t){0, _("USB drive mode"), NULL, RG_DIALOG_FLAG_NORMAL, &usbdrive_cb};
     if (usbpad_available())
