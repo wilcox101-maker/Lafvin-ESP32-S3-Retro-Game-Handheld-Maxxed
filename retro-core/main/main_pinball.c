@@ -49,8 +49,8 @@ void pinball_main(void)
     };
     app = rg_system_reinit(PIN_SAMPLE_RATE, &handlers, NULL);
 
-    updates[0] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_FAST);
-    updates[1] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_FAST);
+    updates[0] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
+    updates[1] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
     currentUpdate = updates[0];
 
     // The engine wants the folder with a slash on the end
