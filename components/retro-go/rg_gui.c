@@ -229,6 +229,19 @@ const char *rg_gui_get_theme_name(void)
     return gui.theme_name[0] ? gui.theme_name : NULL;
 }
 
+int rg_gui_use_font(int index)
+{
+    // Switches the drawing font without saving it as the user's choice. Returns the font that was in use.
+    int previous = gui.font_index;
+    if (index >= 0 && index < RG_FONT_MAX)
+    {
+        gui.font = fonts[index];
+        gui.font_index = index;
+        gui.font_height = (index < 3) ? (8 + index * 4) : gui.font->height;
+    }
+    return previous;
+}
+
 bool rg_gui_set_font(int index)
 {
     if (index < 0 || index > RG_FONT_MAX - 1)
