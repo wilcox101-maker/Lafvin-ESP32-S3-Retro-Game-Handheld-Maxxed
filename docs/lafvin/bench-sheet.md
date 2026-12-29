@@ -50,4 +50,4 @@ Use a TF card whose contents are backed up for rows 6-9.
 | 47 | A GBA game of 8 MB or more: play ten minutes, note pauses | Plays; short pauses when new areas load; count them | 3 MB ROM cache in 32 KB pages (`gbsp` log line "does not fit in the cache") | | |
 | 48 | Save in a game, switch off and on; save state and load it | Both come back | gpSP save code, Retro-Go save states | | |
 | 49 | Options > Emulator options > Fast CPU: Off, restart the game | Runs, far slower (others measured about 13) | interpreter fallback | | |
-| 50 | Row 44 with MENU > Bench > screen at 80 MHz | Speed figure noted; picture still clean | ST7789V write cycle, rows 23 to 25 | | |
+| 50 | Row 44 with MENU > Bench > screen at 80 MHz | GBA now starts scaled to fit (unless a scaling was picked by hand); speed noted; picture still clean | ST7789V write cycle, row 27 | | |

@@ -420,10 +420,22 @@ void app_main(void)
             .options = &options_handler,
         },
     });
-    /* Unscaled 240x160 by default: a full "fit" picture is 320x213, which a 40 MHz SPI panel cannot
-     * take 60 times a second (docs/lafvin/gba.md). The player can still pick another scaling. */
-    if (rg_settings_get_number(NS_APP, "DispScaling", -1) < 0)
-        rg_display_set_scaling(RG_DISPLAY_SCALING_OFF);
+    /* Scaling the player has not chosen follows the screen link. At 40 MHz SPI a "fit" picture
+     * (320x213) takes 27 ms, too long for 60 a second, so GBA starts unscaled (240x160, 15.4 ms).
+     * With the 80 MHz setting kept (MENU > Bench) fit takes 13.6 ms and becomes the default.
+     * docs/lafvin/gba.md. "ScalingAuto" remembers what was set here, so a player's own pick stays. */
+    {
+        bool trial = false;
+        int mhz = rg_display_get_bus_speed(&trial);
+        int want = (mhz >= 80 && !trial) ? RG_DISPLAY_SCALING_FIT : RG_DISPLAY_SCALING_OFF;
+        int cur = rg_settings_get_number(NS_APP, "DispScaling", -1);
+        if (cur < 0 || cur == rg_settings_get_number(NS_APP, "ScalingAuto", -1))
+        {
+            if (cur != want)
+                rg_display_set_scaling(want);
+            rg_settings_set_number(NS_APP, "ScalingAuto", want);
+        }
+    }
     gbsp_settings_load();
     gp_frameskip_start();
     gp_save_alloc();

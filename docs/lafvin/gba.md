@@ -31,8 +31,10 @@ translator) gives Pokemon Emerald 56 to 62 and Golden Sun 35 to 50.
 
 - *The screen link.* ST7789 on SPI at 40 MHz carries 5 MB a second. A 240x160 picture is 76.8 KB, so 15.4 ms: about
   60 a second at best, with nothing to spare. Stretched to fit (320x213) it is 136 KB, 27 ms: at most about 37.
-  So GBA starts unscaled (Options > Scaling: Off); the frameskip then drops pictures, not game speed. The 80 MHz
-  trial in MENU > Bench would halve both times.
+  So at 40 MHz GBA starts unscaled (Options > Scaling: Off); the frameskip then drops pictures, not game speed.
+  At 80 MHz both times halve (7.7 and 13.6 ms), so once the 80 MHz setting is kept in MENU > Bench, GBA starts
+  scaled to fit instead. A scaling the player picks by hand is left alone. The owner tried 80 MHz on the kit on
+  2026-12-29 and found the picture good in a short look; row 27 is the full check.
 - *The card.* After the translator's code caches (3 MB) and the emulator's own memory, 3 MB of the 8 MB PSRAM is
   left to hold the game. Games up to about 3 MB sit in memory whole. Larger ones are read from the card in 32 KB
   pieces as play reaches them, so expect short pauses when a game enters new ground, worse on a slow card.
