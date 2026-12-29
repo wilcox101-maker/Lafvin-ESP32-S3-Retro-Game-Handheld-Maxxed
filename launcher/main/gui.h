@@ -149,6 +149,17 @@ typedef struct {
     rg_surface_t *surface;
 } retro_gui_t;
 
+typedef struct {
+    tab_t *tab;
+    const char *title;
+    const char *artist;  // may be empty
+    const char *details; // sample rate and so on
+    int track, tracks;   // from 1
+    int position, duration; // seconds, duration 0 = unknown
+    int volume;          // percent
+    bool paused;
+} gui_player_t;
+
 extern retro_gui_t gui;
 extern const binfile_t *builtin_images[];
 
@@ -174,6 +185,7 @@ void gui_save_config(void);
 void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
+void gui_draw_player(const gui_player_t *player);
 void gui_set_preview(tab_t *tab, rg_image_t *preview);
 void gui_load_preview(tab_t *tab);
 void gui_draw_background(tab_t *tab, int shade);
