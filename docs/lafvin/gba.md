@@ -16,6 +16,20 @@ One panic on a game menu pick in Butano Fighter on the first image; its text was
 repeat. That image's log showed 2.4 KB of the GBA task's 20 KB stack left after the plain menus, so the stack is
 now 28 KB (10.7 KB left after save and both resets). Best-supported cause, not a proven one.
 
+### A game that hangs: check the file first
+
+One of the owner's games (a European release, 8 MB on the cartridge) hung with looping sound whenever Start
+skipped its opening. The emulator was sound; the file was 4,194,304 bytes, half the game. Traced in QEMU: the
+game's own sound code looks tunes up in a table at file offset 0x46E0B8, the emulator answers past the end of
+the file with the same filler a real console gives with no cartridge chip there, and the game's music routine
+follows that for ever. Checked on the way and found intact: the ROM pages held in memory (compared with the file
+every 15 frames, `GBATEST_ROMSUM=1`), with the real and the built-in BIOS, the translator and the interpreter.
+Sources: the No-Intro list in the libretro-database project (size and CRC32 of every release) and the Game Boy
+hardware database entry for that cartridge (a 64 Mbit ROM chip).
+
+`tools/lafvin/check_romset.py <roms folder> <folder of No-Intro .dat lists>` compares every game on a card with
+those lists and reports files that are cut short, altered or unlisted. It reads only.
+
 Not tried yet: the owner's own games, Scaling Off for comparison, saves across a power cycle, long play.
 
 ## Where it comes from

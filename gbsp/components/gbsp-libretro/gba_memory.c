@@ -3723,3 +3723,49 @@ void gpsp_bios_init(const char *path)
     RG_LOGI("BIOS: built-in");
   }
 }
+
+/* Test aid (tools/lafvin/gba_qemu.sh, GBATEST_ROMSUM=1): compares every cached ROM page with the
+ * game file and checks that the read map points at it. Returns the number of bad pages and
+ * describes the first one. Not called in a normal build. */
+int gamepak_selfcheck(char *msg, size_t len)
+{
+  static u8 *tmp;
+  int bad = 0;
+  if (!gamepak_file_large || !gamepak_buffer_count) return 0;
+  if (!tmp) tmp = malloc(32 * 1024);
+  if (!tmp) return -1;
+  for (u32 e = 0; e < 32 * gamepak_buffer_count; e++) {
+    s32 phy = gamepak_blk_queue[e].phy_rom;
+    if (phy < 0) continue;
+    u8 *page = &gamepak_buffers[e / 32][32 * 1024 * (e % 32)];
+    u8 *mapped = memory_map_read[(0x8000000 / (32 * 1024)) + phy];
+    if (!gp_rom_read_at(gamepak_file_large, tmp, 32 * 1024, phy * (32 * 1024), gamepak_disk_size)) return -2;
+    u32 off = 0;
+    while (off < 32 * 1024 && tmp[off] == page[off]) off++;
+    if (off < 32 * 1024 || (mapped && mapped != page)) {
+      if (!bad++)
+        snprintf(msg, len, "entry %u phy %d page %p mapped %p first bad byte %u: have %02x %02x %02x %02x want %02x %02x %02x %02x",
+                 (unsigned)e, (int)phy, page, mapped, (unsigned)off, page[off & 0x7ffc], page[(off & 0x7ffc) + 1],
+                 page[(off & 0x7ffc) + 2], page[(off & 0x7ffc) + 3], tmp[off & 0x7ffc], tmp[(off & 0x7ffc) + 1],
+                 tmp[(off & 0x7ffc) + 2], tmp[(off & 0x7ffc) + 3]);
+    }
+  }
+  for (u32 phy = 0; phy < (gamepak_size >> 15); phy++) {
+    u8 *mapped = memory_map_read[(0x8000000 / (32 * 1024)) + phy];
+    if (!mapped) continue;
+    if (!gp_rom_read_at(gamepak_file_large, tmp, 32 * 1024, phy * (32 * 1024), gamepak_disk_size)) return -2;
+    u32 off = 0;
+    while (off < 32 * 1024 && tmp[off] == mapped[off]) off++;
+    if (off < 32 * 1024) {
+      int slot = -1;
+      for (u32 b = 0; b < gamepak_buffer_count; b++)
+        if (mapped >= gamepak_buffers[b] && mapped < gamepak_buffers[b] + gamepak_buffer_blocksize)
+          slot = b * 32 + (mapped - gamepak_buffers[b]) / (32 * 1024);
+      if (!bad++)
+        snprintf(msg, len, "map phy %u -> %p slot %d (slot holds phy %d) first bad byte %u size %x count %u",
+                 (unsigned)phy, mapped, slot, slot >= 0 ? gamepak_blk_queue[slot].phy_rom : -9, (unsigned)off,
+                 (unsigned)gamepak_size, (unsigned)gamepak_buffer_count);
+    }
+  }
+  return bad;
+}
