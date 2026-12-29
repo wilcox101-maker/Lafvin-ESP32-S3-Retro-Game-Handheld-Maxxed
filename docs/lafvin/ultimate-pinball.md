@@ -171,7 +171,9 @@ the ESP32-S3 does in software, and now always takes the exact source sample (the
 
 Checked on the PC: 3 million random instruction sequences on random registers and memory, with and without a swap
 file, gave the same registers, flags, floating point and memory as the old core; 800,000 instructions of Space Ranger
-in step with Unicorn (QEMU) gave the same result as the old core; all 40 tables, 3,800 frames with 4 MB in memory,
+in step with Unicorn (QEMU) gave the same result as the old core; 100,000 random sequences run as the kit's own
+machine code (Espressif's QEMU) gave the same registers, flags and memory as the PC. There a typical mix of moves,
+additions, compares and pushes took 35 ESP32-S3 instructions for each x86 instruction, against 155 with the old core; all 40 tables, 3,800 frames with 4 MB in memory,
 gave the same pictures and the same number of instructions. **Not measured on a kit yet**: the estimate is a load of
 about a minute and play at about half speed. What is left for full speed is the shared engine's ball physics,
 collisions, sound decoding and draw list (54% of the work in play), as native routines.
