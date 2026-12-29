@@ -45,6 +45,7 @@ static struct
     const rg_audio_driver_t *driver;
     rg_mutex_t *lock;
     int sampleRate;
+    int largestSubmit;
     int filter;
     int volume;
     bool muted;
@@ -221,6 +222,23 @@ void rg_audio_set_mute(bool mute)
 int rg_audio_get_sample_rate(void)
 {
     return audio.sampleRate;
+}
+
+int rg_audio_get_largest_submit(void)
+{
+    return audio.largestSubmit;
+}
+
+void rg_audio_set_largest_submit(int frames)
+{
+    if (frames <= audio.largestSubmit)
+        return;
+    bool muted = audio.muted;
+    audio.largestSubmit = frames;
+    rg_audio_deinit();
+    rg_audio_init(audio.sampleRate);
+    if (muted)
+        rg_audio_set_mute(true);
 }
 
 void rg_audio_set_sample_rate(int sampleRate)

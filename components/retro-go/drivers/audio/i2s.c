@@ -35,6 +35,9 @@ static struct {
 
 static bool driver_init(int device, int sample_rate)
 {
+    // One buffer is always playing, so an app's largest submission needs one more than it fills
+    int buffers = RG_MAX(DMA_BUFFER_COUNT, rg_audio_get_largest_submit() / DMA_BUFFER_LEN + 2);
+
     state.last_error = NULL;
     state.device = device;
 
@@ -48,7 +51,7 @@ static bool driver_init(int device, int sample_rate)
             .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
             .communication_format = I2S_COMM_FORMAT_STAND_MSB,
             .intr_alloc_flags = 0, // ESP_INTR_FLAG_LEVEL1
-            .dma_buf_count = DMA_BUFFER_COUNT,
+            .dma_buf_count = buffers,
             .dma_buf_len = DMA_BUFFER_LEN,
         }, 0, NULL);
         if (ret == ESP_OK)
@@ -69,7 +72,7 @@ static bool driver_init(int device, int sample_rate)
             .channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT,
             .communication_format = I2S_COMM_FORMAT_STAND_I2S,
             .intr_alloc_flags = 0, // ESP_INTR_FLAG_LEVEL1
-            .dma_buf_count = DMA_BUFFER_COUNT,
+            .dma_buf_count = buffers,
             .dma_buf_len = DMA_BUFFER_LEN,
         #if CONFIG_IDF_TARGET_ESP32
             .use_apll = true, // External DAC may care about accuracy
