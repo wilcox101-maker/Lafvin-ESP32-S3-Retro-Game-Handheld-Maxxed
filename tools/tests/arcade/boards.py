@@ -12,7 +12,9 @@ from z80asm import Asm
 BOARDS = {}
 # Switch settings to run a set with, where MAME 0.264's factory setting is not this code's (1942: 2 lives there)
 # What MAME calls the buttons that this code puts on up, down, left, right, A, B, START, SELECT and second start
-KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start"}
+KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start",
+        "losttomb": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
+                    "1 Player Start|Coin 1|2 Players Start"}
 DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "0xFF")}
 
 
@@ -194,6 +196,62 @@ def frogger(rom, rng, flip):
     code = a.done()
     rom[1][:len(code)] = code
     rom[1][:0x800] = cross01(rom[1][:0x800])
+
+
+KONAMI = {  # Where each layout keeps things: stack, memory, picture, objects, 8255s (a step apart), switches
+    "theend": dict(sp=0x4800, ram=0x4000, vram=0x4800, obj=0x5000, ppi0=0x8100, ppi1=0x8200, step=1,
+                   irq=0x6801, flip=(0x6806, 0x6807), on=(0x6803, 0x6804), dog=0x7000),
+    "scobra": dict(sp=0x8800, ram=0x8000, vram=0x8800, obj=0x9000, ppi0=0x9800, ppi1=0xA000, step=1,
+                   irq=0xA801, flip=(0xA806, 0xA807), on=(0xA803, 0xA804), dog=0xB000),
+    "turtles": dict(sp=0x8800, ram=0x8000, vram=0x9000, obj=0x9800, ppi0=0xB000, ppi1=0xB800, step=0x10,
+                    irq=0xA008, flip=(0xA018, 0xA010), on=(0xA000, 0xA028), dog=0xA800),
+}
+KONAMI_SETS = {"scramble": "theend", "theend": "theend", "scobra": "scobra", "tazmania": "scobra",
+               "losttomb": "scobra", "anteater": "scobra", "turtles": "turtles", "amidar": "turtles"}
+
+
+@board(*KONAMI_SETS)
+def scramble(rom, rng, flip, name="scramble"):
+    # Regions: 0 program, 1 sound program, 3 graphics, 4 colour PROM
+    k = KONAMI[KONAMI_SETS[name]]
+    p0, p1, st, v = k["ppi0"], k["ppi1"], k["step"], k["vram"]
+    a = Asm()
+    a.db(0xF3), a.ld_sp(k["sp"]), a.jp("start")
+    a.at(0x66)
+    handler(a, k["ram"], [(p0, v + 0x100), (p0 + st, v + 0x140), (p0 + 2 * st, v + 0x180), (p1 + 2 * st, v + 0x1C0)],
+            [(k["irq"], 0)], [(k["irq"], 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(k["ram"], 0x10)
+    a.copy(0x1000, v, 0x400)
+    a.copy(0x1400, k["obj"], 0x80)           # Scroll and colour of each column, eight sprites, eight shots
+    a.poke(p0 + 3 * st, 0x9B), a.poke(p1 + 3 * st, 0x88)   # 8255s: all inputs; A, B and low C outputs
+    for nibble in (3, 9, 6):                 # The protection chip of Scramble and The End: answers 4, then flips a bit
+        a.poke(p1 + 2 * st, nibble)
+    a.poke(p1, 93)                           # Sound command: the sound program below makes it the pitch
+    a.poke(p1 + st, 0x08), a.poke(p1 + st, 0x00)   # Interrupt the sound CPU
+    a.poke(k["flip"][0], flip), a.poke(k["flip"][1], flip)
+    a.poke(k["on"][0], 1)                    # Blue background (Turtles: its red part)
+    a.poke(k["on"][1], 1)                    # Stars (Turtles: the background's blue part)
+    a.poke(k["irq"], 1)
+    a.label("loop"), a.ld_a_mem(k["dog"]), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x8400), a.jp("start")
+    a.at(0x38)
+    a.db(0x3E, 14, 0xD3, 0x40, 0xDB, 0x80, 0x47)    # b = port A of the first AY: the command
+    a.db(0xAF, 0xD3, 0x40, 0x78, 0xD3, 0x80, 0xFB, 0xC9)   # register 0 = b; ei; ret
+    a.at(0x100)
+    a.label("start")
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.db(0x3E, reg, 0xD3, 0x40, 0x3E, v, 0xD3, 0x80)
+    for reg, v in ((7, 0x3F), (8, 0)):       # Second AY: silent
+        a.db(0x3E, reg, 0xD3, 0x10, 0x3E, v, 0xD3, 0x20)
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
 
 
 @board("1942", "1942a", "1942b")
