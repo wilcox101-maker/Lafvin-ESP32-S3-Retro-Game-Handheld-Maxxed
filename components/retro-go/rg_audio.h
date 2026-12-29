@@ -54,3 +54,9 @@ bool rg_audio_get_mute(void);
 void rg_audio_set_mute(bool mute);
 int rg_audio_get_sample_rate(void);
 void rg_audio_set_sample_rate(int sample_rate);
+// The most frames the app hands to rg_audio_submit at once. When the driver holds less than that, every call has to
+// wait for the difference to play, even when the app is late. Restarts the driver if it needs more room.
+// An app whose odd frame takes longer than the driver's sound lasts may ask for more than it submits: the driver then
+// keeps at least that much queued, at the price of as much delay.
+void rg_audio_set_largest_submit(int frames);
+int rg_audio_get_largest_submit(void);

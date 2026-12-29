@@ -23,9 +23,9 @@
 
 static rg_app_t *app;
 static rg_surface_t *updates[2];
-static rg_surface_t *currentUpdate;
+static rg_surface_t *currentUpdate; // being drawn
+static rg_surface_t *shownUpdate;   // the last one that went to the screen
 static rg_audio_sample_t mixbuffer[WINPIN_RATE / UPB_SLOW_FPS + 8];
-static uint8_t rows[2][2048];
 static uint32_t resident;
 static char settingsFile[RG_PATH_MAX];
 static uint32_t settingsSaved, settingsWait;
@@ -65,6 +65,24 @@ static int pick_fps(int fps, int busy)
     return fps;
 }
 
+// One line in the log every ten seconds of play: where the time goes, for the bench sheet
+static void note_time(int busy, int whole, bool drawn)
+{
+    static int pictures, shown, most;
+    static int64_t busySum, wholeSum;
+    pictures++;
+    shown += drawn;
+    busySum += busy;
+    wholeSum += whole;
+    most = RG_MAX(most, busy);
+    if (wholeSum < 10000000)
+        return;
+    RG_LOGI("%d pictures in %d ms, %d shown; work %d us each, %d at most; wait for the sound %d us", pictures,
+            (int)(wholeSum / 1000), shown, (int)(busySum / pictures), most, (int)((wholeSum - busySum) / pictures));
+    pictures = shown = most = 0;
+    busySum = wholeSum = 0;
+}
+
 static void fatal(const char *message)
 {
     rg_gui_alert(_("Ultimate Pinball"), message);
@@ -74,7 +92,7 @@ static void fatal(const char *message)
 static void event_handler(int event, void *arg)
 {
     if (event == RG_EVENT_REDRAW)
-        rg_display_submit(currentUpdate, 0);
+        rg_display_submit(shownUpdate, 0);
     // Every ordinary way out comes through here before the card is released: Quit, MENU while loading, sleep, shut down
     if (event == RG_EVENT_SHUTDOWN)
     {
@@ -86,7 +104,7 @@ static void event_handler(int event, void *arg)
 
 static bool screenshot_handler(const char *filename, int width, int height)
 {
-    return rg_surface_save_image_file(currentUpdate, filename, width, height);
+    return rg_surface_save_image_file(shownUpdate, filename, width, height);
 }
 
 // Figures for the bench sheet: how much of the table is in memory and how often the card was needed
@@ -111,29 +129,6 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
-// The table draws 640x480 with a palette; every four dots become one of the kit's
-static void draw_picture(uint16_t *to)
-{
-    const winpin_screen_t *s = winpin_screen();
-    const uint32_t *palette = s->palette;
-    if (s->width != UPB_WIDTH * 2 || s->height != UPB_HEIGHT * 2)
-        return;
-    for (int y = 0; y < UPB_HEIGHT; y++, to += UPB_WIDTH)
-    {
-        if (!winpin_screen_row(y * 2, rows[0]) || !winpin_screen_row(y * 2 + 1, rows[1]))
-            return;
-        const uint8_t *a = rows[0], *b = rows[1];
-        for (int x = 0; x < UPB_WIDTH; x++, a += 2, b += 2)
-        {
-            uint32_t p = palette[a[0]], q = palette[a[1]], r = palette[b[0]], t = palette[b[1]];
-            uint32_t rb = ((p & 0xFF00FF) + (q & 0xFF00FF) + (r & 0xFF00FF) + (t & 0xFF00FF)) >> 2;
-            uint32_t g = ((p & 0x00FF00) + (q & 0x00FF00) + (r & 0x00FF00) + (t & 0x00FF00)) >> 2;
-            uint32_t c = ((rb >> 8) & 0xF800) | ((g >> 5) & 0x07E0) | ((rb >> 3) & 0x001F);
-            to[x] = (c >> 8) | (c << 8);
-        }
-    }
-}
-
 void winpin_main(void)
 {
     const rg_handlers_t handlers = {
@@ -146,6 +141,10 @@ void winpin_main(void)
     updates[0] = rg_surface_create(UPB_WIDTH, UPB_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
     updates[1] = rg_surface_create(UPB_WIDTH, UPB_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
     currentUpdate = updates[0];
+    shownUpdate = updates[1];
+    memset(shownUpdate->data, 0, UPB_WIDTH * UPB_HEIGHT * 2);
+    memset(currentUpdate->data, 0, UPB_WIDTH * UPB_HEIGHT * 2);
+    rg_audio_set_largest_submit(RG_COUNT(mixbuffer));
 
     // Keep as much of the table in memory as the kit can spare; the rest waits in a file on the card
     rg_stats_t stats = rg_system_get_stats();
@@ -162,6 +161,9 @@ void winpin_main(void)
     winpin_settings_load(settingsFile);
     winpin_setting("Screen mode", "1"); // 640x480; the tables' own default is 800x600
     winpin_setting("Old screen mode", "1");
+    // The score panel, by its place in the engine's list: 3 is 600 dots wide. The tables start with 4, 800 dots, which
+    // runs over both ends of a 640-wide screen (the engine's own key for the next panel skips it there)
+    winpin_setting("Large dotpanel", "3");
 
     char folder[RG_PATH_MAX];
     snprintf(folder, sizeof folder, "%s", app->romPath);
@@ -224,6 +226,9 @@ void winpin_main(void)
         }
         held = joystick;
 
+        // The table's pictures are drawn at the kit's size while it runs
+        winpin_target(drawFrame ? currentUpdate->data : NULL);
+
         // A table loads in one long stretch between two pictures (some hundred million instructions)
         int state;
         do
@@ -271,9 +276,9 @@ void winpin_main(void)
 
         if (drawFrame)
         {
-            draw_picture(currentUpdate->data);
             slowFrame = !rg_display_sync(false);
             rg_display_submit(currentUpdate, 0);
+            shownUpdate = currentUpdate;
             currentUpdate = updates[currentUpdate == updates[0]];
         }
 
@@ -285,6 +290,7 @@ void winpin_main(void)
         int busy = rg_system_timer() - startTime;
         rg_system_tick(busy);
         rg_audio_submit(mixbuffer, count);
+        note_time(busy, rg_system_timer() - startTime, drawFrame);
         fps = pick_fps(fps, busy);
 
         if (skipFrames == 0)

@@ -1,0 +1,58 @@
+# Marks where each emulator's zero-initialised data starts and ends, for borrow.c: only one emulator runs at a time,
+# so the others' data can be lent to it. The linker keeps these blocks next to each other, after everybody else's.
+# The arcade is not listed: it is the borrower. A new emulator in retro-core goes here and in borrow.c.
+# (ESP-IDF 5.3, "Linker Script Generation": SURROUND makes _<name>_start and _<name>_end.)
+
+[mapping:emulator_nes]
+archive: libnofrendo.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_nes)
+
+[mapping:emulator_gb]
+archive: libgnuboy.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_gb)
+
+[mapping:emulator_pce]
+archive: libpce-go.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_pce)
+
+[mapping:emulator_gw]
+archive: libgw-emulator.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_gw)
+
+[mapping:emulator_lynx]
+archive: libhandy.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_lynx)
+
+[mapping:emulator_sms]
+archive: libsmsplus.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_sms)
+
+[mapping:emulator_snes]
+archive: libsnes9x.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_snes)
+
+[mapping:emulator_pinball]
+archive: libpinball.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_pinball)
+
+[mapping:emulator_winpin]
+archive: libwinpin.a
+entries:
+    * (default);
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_winpin)

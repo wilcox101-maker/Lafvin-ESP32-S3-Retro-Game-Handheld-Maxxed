@@ -35,7 +35,7 @@ void x86_watch(uint32_t addr, uint32_t len);
 // them. Every other access costs one look at the map.
 
 #define PG X86_PAGE
-enum { P_SWAPPED = 1, P_DIRTY = 2 };
+enum { P_SWAPPED = 1, P_DIRTY = 2, P_NEW = 4 };      // P_NEW: written since x86_changed last asked
 enum { NOREAD = 1, NOWRITE = 2, ABSENT = NOREAD | NOWRITE };
 #define FRAME(e) ((uint8_t *)((e) & ~(uintptr_t)3))
 #define NO_PAGE 0xFFFFFFFFu
@@ -60,7 +60,7 @@ static void fault(uint32_t page)
         if (m->state[v] & P_DIRTY)
         {
             if (fseek(m->swap, (long)v * PG, SEEK_SET) || fwrite(m->mem + (size_t)f * PG, 1, PG, m->swap) != PG) fail("swap file write failed", v * PG);
-            m->state[v] = P_SWAPPED;
+            m->state[v] = P_SWAPPED | (m->state[v] & P_NEW);
             m->page_writes++;
         }
         m->map[v] = ABSENT;
@@ -79,9 +79,9 @@ static void fault(uint32_t page)
 static __attribute__((noinline)) uint8_t *touch(uint32_t page, bool write)
 {
     if (!FRAME(x86m.map[page])) fault(page);
-    if (write) x86m.state[page] |= P_DIRTY;
+    if (write) x86m.state[page] |= P_DIRTY | P_NEW;
     uint8_t *p = FRAME(x86m.map[page]);
-    x86m.map[page] = (uintptr_t)p | (x86m.state[page] & P_DIRTY ? 0 : NOWRITE);
+    x86m.map[page] = (uintptr_t)p | ((x86m.state[page] & (P_DIRTY | P_NEW)) == (P_DIRTY | P_NEW) ? 0 : NOWRITE);
     return p;
 }
 
@@ -156,6 +156,25 @@ void *x86_ptr(uint32_t a, uint32_t n)
     if (!x86_valid(a, n) || (!x86m.flat && (a - X86_BASE) % PG + n > PG)) return 0;
     WATCH(a, n);
     return touch((a - X86_BASE) / PG, true) + (a - X86_BASE) % PG;
+}
+
+const uint8_t *x86_see(uint32_t a, uint32_t n)
+{
+    uint32_t o = a - X86_BASE;
+    if (o >= x86m.size || n > PG - o % PG) return 0;
+    WATCH(a, n);
+    return (x86m.map[o / PG] & NOREAD ? touch(o / PG, false) : FRAME(x86m.map[o / PG])) + o % PG;
+}
+
+bool x86_changed(uint32_t a)
+{
+    uint32_t page = (a - X86_BASE) / PG;
+    if (page >= x86m.size / PG) return false;
+    // Without a swap file pages start out open for writing, so there an open page counts as written
+    bool changed = (x86m.state[page] & P_NEW) || !(x86m.map[page] & NOWRITE);
+    x86m.state[page] &= ~P_NEW;
+    x86m.map[page] |= NOWRITE;          // the next write comes through touch(), which notes it
+    return changed;
 }
 
 bool x86_get16(uint32_t a, int16_t *v)
