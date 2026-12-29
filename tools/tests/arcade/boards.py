@@ -44,7 +44,11 @@ def handler(a, count, ports, before=(), after=()):
     a.db(0xD1, 0xE1, 0xF1, 0xFB, 0xC9)
 
 
-FLAT = {"ponpoko"}  # Monitor not turned: MAME's snapshot is the raster itself
+FLAT = {"ponpoko", "rallyx", "nrallyx"}
+# Rally-X's radar blips: MAME draws them a second time through its shadow table to recolour the ones that lie on a
+# sprite, and that table also dims every other blip to 60%. Its own notes (rallyx_v.cpp) say a blip takes its colour
+# from the second half of the palette PROM unchanged, which is what the board code here shows.
+DIM_DOTS = {"rallyx", "nrallyx"}  # Monitor not turned: MAME's snapshot is the raster itself
 SANRITSU = {"dremshpr", "vanvan"}
 
 
@@ -346,6 +350,44 @@ def pbaction(rom, rng, flip):
     table = code[0x201:0x203] + bytes((a.labels["timer"] & 0xFF, a.labels["timer"] >> 8))
     code[0x200:0x204] = table
     rom[1][:len(code)] = code
+
+
+@board("rallyx", "nrallyx")
+def rallyx(rom, rng, flip, name="rallyx"):
+    # Regions: 0 program, 3 characters and sprites, 4 dot shapes, 5 colour PROMs, 6 waveforms (left random)
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xA000), a.jp("start")
+    a.at(0x100)
+    a.label("irq")
+    handler(a, 0x9800, [(0xA000, 0x8540), (0xA080, 0x8580), (0xA100, 0x85C0)], [(0xA181, 0)], [(0xA181, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x9800, 0x10)
+    a.copy(0x1000, 0x8000, 0x1000)           # Radar, playfield, their colours, sprites and dots
+    a.copy(0x2000, 0xA000, 0x10)             # Dot shapes and the ninth bit of where they are
+    a.poke(0xA130, rng.randrange(256)), a.poke(0xA140, rng.randrange(256))
+    for reg, v in ((0x05, 1), (0x11, 0), (0x12, 5), (0x13, 1), (0x14, 0), (0x15, 9)):  # one voice
+        a.poke(0xA100 + reg, v)
+    a.poke(0xA183, flip), a.poke(0xA186, 1)  # flip, coin slot open
+    a.ld_a(0x0E), a.db(0xED, 0x47)           # ld i,a: vectors at 0e00
+    a.ld_a(0x40), a.db(0xD3, 0)              # out (0),a
+    a.db(0xED, 0x5E), a.poke(0xA181, 1), a.db(0xFB)  # im 2; ei
+    a.label("loop"), a.ld_mem_a(0xA080), a.jr("loop")   # watchdog
+    a.at(0xE40), a._abs(0x00, "irq")         # table entry, one byte early
+    code = a.done()
+    code = code[:0xE40] + bytes((0x00, 0x01))
+    rom[0][:len(code)] = code
+    # Sprites in the upper half and blips in the lower: where a blip lies on a sprite MAME shows the sprite's colour
+    # dimmed, and the board (by MAME's own notes) the same colour number from the palette's second half
+    for offs in range(0x14, 0x20, 2):
+        rom[0][0x1800 + offs] = rng.randrange(125, 234)
+    for offs in range(0x14, 0x20):
+        rom[0][0x1820 + offs] = rng.randrange(17, 108)
+    if name == "nrallyx":                    # Each program ROM holds two halves that sit 4 KB apart
+        for file, halves in enumerate(((0x00, 0x10), (0x08, 0x18), (0x20, 0x30), (0x28, 0x38))):
+            for n, at in enumerate(halves):
+                start = 0x4000 + file * 0x1000 + n * 0x800
+                rom[0][start:start + 0x800] = rom[0][at * 0x100:at * 0x100 + 0x800]
 
 
 def mcs48(lines):

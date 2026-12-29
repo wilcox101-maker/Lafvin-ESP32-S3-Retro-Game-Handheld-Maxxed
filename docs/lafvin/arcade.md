@@ -53,6 +53,8 @@ looks in its parent's zip for files it lacks.
 | `dkong.zip` | Donkey Kong (US set 1) | | `m_dkong.c` |
 | `dkongo.zip`, `dkongj.zip` | Donkey Kong (US set 2, Japan set 1) | `dkong.zip` for the files they share | |
 | `dkongjr.zip` | Donkey Kong Junior (US set F-2) | | |
+| `rallyx.zip` | Rally-X | | `m_rallyx.c` |
+| `nrallyx.zip` | New Rally-X | | |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -75,7 +77,7 @@ Galaxian, Moon Cresta, Jump Bug.
 | Kit | Game |
 |---|---|
 | D-pad | Stick |
-| A | Fire (pump in Dig Dug, jump in Donkey Kong and Ponpoko, shoot in Eyes, Mr. TNT, Lizard Wizard and Van-Van Car) |
+| A | Fire (pump in Dig Dug, jump in Donkey Kong and Ponpoko, smoke screen in Rally-X, shoot in Eyes, Mr. TNT, Lizard Wizard and Van-Van Car) |
 | B | Second button (the loop in 1942) |
 | SELECT | Insert a coin |
 | START | One-player start |
@@ -98,7 +100,8 @@ A game reads its switches when it starts: after changing one, use MENU > Reset.
 **Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action and Donkey Kong: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
-turns with the picture. Menus stay the normal way up.
+turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
+normal way round: their 288 x 224 picture is shown as it is.
 
 ## Known gaps
 
@@ -107,6 +110,10 @@ turns with the picture. Menus stay the normal way up.
 - **Dig Dug high scores** are kept in a save state only, not across power-off.
 - The coin and control chips of the Galaga board (Namco 51xx and 53xx) are written from what MAME's notes say they
   answer, not from the chips' own programs. MAME could not be used to check them with test files.
+- **Rally-X and New Rally-X have no crash sound.** The board makes it with a circuit of its own that MAME does not
+  describe (it plays a recording there). Music and the other sounds are there. The radar blips are brighter than
+  in MAME, which dims them as a side effect of how it draws a blip that lies on a car; here a blip has the colour
+  the palette PROM gives it, as MAME's notes on the board say it should.
 - **Donkey Kong Junior's sounds follow MAME's circuit part by part** (walk, jump, climb and fall each come from
   74LS624 oscillators): on a PC each one has MAME's pitch and level over its whole length. Not heard on a kit yet.
 - **Donkey Kong's walk, jump and stomp sounds are approximate.** The board makes them with transistor circuits, not
