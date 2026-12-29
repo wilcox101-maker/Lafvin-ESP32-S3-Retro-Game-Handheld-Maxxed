@@ -1,5 +1,6 @@
 #include "shared.h"
 #include "borrow.h"
+#include "frame_skip.h"
 #include <rg_btpad.h>
 
 #include <sys/time.h>
@@ -240,6 +241,7 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t){0, _("RTC config"),    "-", RG_DIALOG_FLAG_NORMAL, &rtc_update_cb};
     *dest++ = (rg_gui_option_t){0, _("SRAM autosave"), "-", RG_DIALOG_FLAG_NORMAL, &sram_autosave_cb};
     *dest++ = (rg_gui_option_t){0, _("Enable BIOS"),   "-", RG_DIALOG_FLAG_NORMAL, &enable_bios_cb};
+    *dest++ = (rg_gui_option_t){0, _("Frame skip"),    "-", RG_DIALOG_FLAG_NORMAL, &frame_skip_update_cb};
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
@@ -317,6 +319,8 @@ void gbc_main(void)
 
     update_rtc_time();
 
+    frame_skip_init();
+
     // Ready!
 
     uint32_t joystick_old = -1;
@@ -328,6 +332,7 @@ void gbc_main(void)
 
         if (joystick & (RG_KEY_MENU|RG_KEY_OPTION))
         {
+            frame_skip_show();
             if (joystick & RG_KEY_MENU)
             {
                 if (gnuboy_sram_dirty()) // save in case the user quits
@@ -356,6 +361,7 @@ void gbc_main(void)
         bool drawFrame = !skipFrames;
 
         video_time = audio_time = 0;
+        slowFrame = false;
 
         if (drawFrame)
         {
@@ -380,21 +386,9 @@ void gbc_main(void)
         }
 
         // Tick before submitting audio/syncing
-        rg_system_tick(rg_system_timer() - startTime - audio_time);
+        int work = rg_system_timer() - startTime - audio_time;
+        rg_system_tick(work);
 
-        if (skipFrames == 0)
-        {
-            int elapsed = rg_system_timer() - startTime;
-            if (app->frameskip > 0)
-                skipFrames = app->frameskip;
-            else if (elapsed > app->frameTime + 1500) // Allow some jitter
-                skipFrames = 1; // (elapsed / frameTime)
-            else if (drawFrame && slowFrame)
-                skipFrames = 1;
-        }
-        else if (skipFrames > 0)
-        {
-            skipFrames--;
-        }
+        skipFrames = frame_skip_next(skipFrames, work, 1000000 / app->tickRate, drawFrame, slowFrame);
     }
 }
