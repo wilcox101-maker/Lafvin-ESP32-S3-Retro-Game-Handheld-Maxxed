@@ -1,5 +1,6 @@
 #include "shared.h"
 #include "borrow.h"
+#include "arcade_pace.h"
 #include <rg_btpad.h>
 
 #include <nofrendo.h>
@@ -9,6 +10,7 @@ static int autocrop = 0;
 static int palette = 0;
 static bool slowFrame = false;
 static bool nsfPlayer = false;
+static bool halfPictures = false;
 static nes_t *nes;
 
 static rg_app_t *app;
@@ -19,6 +21,7 @@ static const char *SETTING_AUTOCROP = "autocrop";
 static const char *SETTING_OVERSCAN = "overscan";
 static const char *SETTING_PALETTE = "palette";
 static const char *SETTING_SPRITELIMIT = "spritelimit";
+static const char *SETTING_HALFPICTURES = "halfpictures";
 // --- MAIN
 
 
@@ -150,6 +153,19 @@ static rg_gui_event_t palette_update_cb(rg_gui_option_t *option, rg_gui_event_t 
 }
 
 
+static rg_gui_event_t frameskip_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        halfPictures = !halfPictures;
+        rg_settings_set_number(NS_APP, SETTING_HALFPICTURES, halfPictures);
+    }
+
+    strcpy(option->value, halfPictures ? "1" : _("Auto"));
+
+    return RG_DIALOG_VOID;
+}
+
 static void blit_screen(uint8 *bmp)
 {
     slowFrame = bmp && !rg_display_sync(false);
@@ -187,6 +203,7 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t){0, _("Overscan"),     "-", RG_DIALOG_FLAG_NORMAL, &overscan_update_cb};
     *dest++ = (rg_gui_option_t){0, _("Crop sides"),   "-", RG_DIALOG_FLAG_NORMAL, &autocrop_update_cb};
     *dest++ = (rg_gui_option_t){0, _("Sprite limit"), "-", RG_DIALOG_FLAG_NORMAL, &sprite_limit_cb};
+    *dest++ = (rg_gui_option_t){0, _("Frame skip"),   "-", RG_DIALOG_FLAG_NORMAL, &frameskip_cb};
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
@@ -205,6 +222,7 @@ void nes_main(void)
 
     overscan = rg_settings_get_number(NS_APP, SETTING_OVERSCAN, 1);
     autocrop = rg_settings_get_number(NS_APP, SETTING_AUTOCROP, 0);
+    halfPictures = rg_settings_get_number(NS_APP, SETTING_HALFPICTURES, 0);
     palette = rg_settings_get_number(NS_APP, SETTING_PALETTE, NES_PALETTE_PVM);
 
     updates[0] = rg_surface_create(NES_SCREEN_PITCH, NES_SCREEN_HEIGHT, RG_PIXEL_PAL565_BE, MEM_FAST);
@@ -265,6 +283,7 @@ void nes_main(void)
     rg_system_set_tick_rate(nes->refresh_rate);
 
     int skipFrames = 0;
+    pace_t pace = {0};
 
     while (true)
     {
@@ -272,6 +291,8 @@ void nes_main(void)
 
         if (joystick & (RG_KEY_MENU|RG_KEY_OPTION))
         {
+            if (app->frameskip < 0)
+                app->frameskip = pace.level; // The menu's top line shows it
             if (joystick & RG_KEY_MENU)
                 rg_gui_game_menu();
             else
@@ -280,6 +301,7 @@ void nes_main(void)
 
         int64_t startTime = rg_system_timer();
         bool drawFrame = !skipFrames && !nsfPlayer;
+        slowFrame = false;
         int buttons = 0;
 
         if (joystick & RG_KEY_START)  buttons |= NES_PAD_START;
@@ -301,23 +323,24 @@ void nes_main(void)
         nes_emulate(drawFrame);
 
         // Tick before submitting audio/syncing
-        rg_system_tick(rg_system_timer() - startTime);
+        int work = rg_system_timer() - startTime;
+        rg_system_tick(work);
 
         // Audio is used to pace emulation :)
         rg_audio_submit((void*)nes->apu->buffer, nes->apu->samples_per_frame);
 
-        if (skipFrames == 0)
+        float speed = rg_system_get_app_speed();
+        if (!nsfPlayer && !halfPictures && speed <= 1.f)
         {
-            int frameTime = 1000000 / (nes->refresh_rate * app->speed);
-            int elapsed = rg_system_timer() - startTime;
+            app->frameskip = -1; // Below 0 the system leaves it to us
+            skipFrames = pace_next(&pace, work, 1000000 / (nes->refresh_rate * speed), drawFrame, slowFrame);
+        }
+        else if (skipFrames == 0)
+        {
             if (nsfPlayer)
                 skipFrames = 10, nsf_draw_overlay();
-            else if (app->frameskip > 0)
-                skipFrames = app->frameskip;
-            else if (elapsed > frameTime + 1500) // Allow some jitter
-                skipFrames = 1; // (elapsed / frameTime)
-            else if (drawFrame && slowFrame)
-                skipFrames = 1;
+            else // Fast forward, or one picture in two asked for: the system's fixed step
+                skipFrames = app->frameskip = RG_MAX(app->frameskip, 1);
         }
         else if (skipFrames > 0)
         {

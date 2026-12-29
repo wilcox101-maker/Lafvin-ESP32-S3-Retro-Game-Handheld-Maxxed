@@ -3,9 +3,10 @@
 #include <stdlib.h>
 
 #include <gwenesis.h>
+#include "mix.h"
 
 #define AUDIO_SAMPLE_RATE (53267)
-#define AUDIO_BUFFER_LENGTH (AUDIO_SAMPLE_RATE / 60 + 1)
+#define AUDIO_BUFFER_LENGTH (AUDIO_SAMPLE_RATE / 50 + 1) // A PAL frame has 1057 samples, an NTSC frame 888
 
 extern unsigned char* VRAM;
 extern int zclk;
@@ -21,6 +22,9 @@ int ym2612_clock;
 
 static FILE *savestate_fp = NULL;
 static int savestate_errors = 0;
+
+static md_mix_t mixer;
+static rg_audio_frame_t mixbuffer[AUDIO_BUFFER_LENGTH / 2 + 1];
 
 static bool yfm_enabled = true;
 static bool z80_enabled = true;
@@ -211,7 +215,7 @@ void app_main(void)
     app = rg_system_init(AUDIO_SAMPLE_RATE / 2, &handlers, NULL);
 
     yfm_enabled = rg_settings_get_number(NS_APP, SETTING_YFM_EMULATION, 1);
-    sn76489_enabled = rg_settings_get_number(NS_APP, SETTING_SN76489_EMULATION, 0);
+    sn76489_enabled = rg_settings_get_number(NS_APP, SETTING_SN76489_EMULATION, 1);
     z80_enabled = rg_settings_get_number(NS_APP, SETTING_Z80_EMULATION, 1);
 
     updates[0] = rg_surface_create(320, 241, RG_PIXEL_PAL565_BE, MEM_FAST);
@@ -258,6 +262,10 @@ void app_main(void)
 
     rg_system_set_tick_rate(60);
     app->frameskip = 3;
+
+    // Sound paces the game, and one frame in four is drawn, which takes far longer than the others. Four buffers of
+    // 180 hold 27 ms, so the sound can run dry on a drawn frame; this makes it eight (as in gbsp/main/main.c)
+    rg_audio_set_largest_submit(1080);
 
     extern unsigned char gwenesis_vdp_regs[0x20];
     extern unsigned int gwenesis_vdp_status;
@@ -398,10 +406,11 @@ void app_main(void)
 
         rg_system_tick(rg_system_timer() - startTime);
 
-        if (yfm_enabled || z80_enabled) {
-            // TODO: Mix in gwenesis_sn76489_buffer
-            rg_audio_submit((void *)gwenesis_ym2612_buffer, AUDIO_BUFFER_LENGTH >> 1);
-        }
+        // A chip that is switched off makes no samples. With both off the silence still paces the game
+        int samples = yfm_enabled ? ym2612_index : sn76489_enabled ? sn76489_index : system_clock / AUDIO_FREQ_DIVISOR;
+        int count = md_mix(&mixer, yfm_enabled ? gwenesis_ym2612_buffer : NULL,
+                           sn76489_enabled ? gwenesis_sn76489_buffer : NULL, samples, (int16_t *)mixbuffer);
+        rg_audio_submit(mixbuffer, count);
 
         if (skipFrames == 0)
         {
