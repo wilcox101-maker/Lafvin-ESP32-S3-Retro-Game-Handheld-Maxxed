@@ -112,6 +112,31 @@ def pacman(rom, rng, flip, name="pacman"):
         rom[0][0x3000:] = rng.randbytes(len(rom[0]) - 0x3000)
 
 
+@board("pengo", "pengoj")
+def pengo(rom, rng, flip):
+    # Regions: 0 program, 3 graphics (two sets), 4 colour PROMs, 5 waveforms (left random)
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x8FE0), a.jp("start")
+    a.at(0x38)
+    handler(a, 0x8800, [(0x9000, 0x8100), (0x9040, 0x8140), (0x9080, 0x8180), (0x90C0, 0x81C0)],
+            [(0x9040, 0)], [(0x9040, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x8800, 0x100)
+    a.copy(0x1800, 0x8000, 0x800)
+    a.copy(0x2000, 0x8FF0, 0x10)
+    a.copy(0x2010, 0x9020, 0x10)
+    for reg, v in ((0x05, 1), (0x11, 0), (0x12, 5), (0x13, 1), (0x14, 0), (0x15, 9)):  # one voice
+        a.poke(0x9000 + reg, v)
+    banks = rng.randrange(8)                 # which half of the palette, of the colour table and of the graphics
+    a.poke(0x9041, 1), a.poke(0x9043, flip)
+    a.poke(0x9042, banks & 1), a.poke(0x9046, banks >> 1 & 1), a.poke(0x9047, banks >> 2)
+    a.db(0xED, 0x56), a.poke(0x9040, 1), a.db(0xFB)  # im 1; ei
+    a.label("loop"), a.ld_mem_a(0x9070), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+
+
 def namco(a, stack, cell, irq_latch):
     """Start of a Galaga board program: counts its interrupts in a video memory cell."""
     a.db(0xF3), a.ld_sp(stack), a.jp("start")
