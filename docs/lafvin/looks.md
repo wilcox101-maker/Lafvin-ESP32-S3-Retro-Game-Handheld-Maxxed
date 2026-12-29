@@ -26,6 +26,17 @@ Options > Theme steps through four looks with left and right. The choice covers 
 
 ![Terminal](images/terminal.png)
 
+## System names in full
+
+Every place that names a system uses its full name: the header in all four looks, the menu inside a game, Hide tabs and
+the "Scanning" message. A long name breaks at its spaces or takes a smaller font instead of being cut. Favorites and
+Recently played show the full name of the chosen game's system in the header, and only game titles in the list. All
+names come from one list, `rg_emu_get_system_name()` in `rg_system.c`. Seen on a PC only, not yet on the kit.
+
+![Before and after in Classic, Side wheel, Terminal and Neon grid](images/full-names.png)
+
+![In-game menu, Hide tabs and Favorites](images/full-names-menus.png)
+
 ## System icons
 
 Game Boy Advance, Arcade and Pinball have icons of their own, drawn for this firmware by `tools/lafvin/make_icons.py`.

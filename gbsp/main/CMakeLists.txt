@@ -9,7 +9,7 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE RG_BUILD_RELEASE=$<BOOL:${RG
 
 # GBATEST=1: the game plays itself and reports over the serial port (gbsp_selftest.h)
 set(GBATEST_PIC 600)     # GBATEST_PIC: frames between pictures
-set(GBATEST_START 0)   # GBATEST_START=1: only START, six frames in every ninety (skips opening scenes)
+set(GBATEST_START 0)   # GBATEST_START=1: only START, six frames in every ninety (skips opening scenes); 2: A through the menus, then A held and steering (a race)
 set(GBATEST_MENU 1)    # GBATEST_MENU=0: leave out the save, load and reset pass after frame 1000
 set(GBATEST_NOHLE 0)  # GBATEST_NOHLE=1: no native m4a sound mixer shortcut
 set(GBATEST_SKIP -1)   # GBATEST_SKIP=n: always leave out n frames after a drawn one (-1: automatic)

@@ -310,7 +310,11 @@ void crc_cache_prebuild(void)
         {
             retro_file_t *file = &app->files[j];
 
-            rg_gui_draw_message(_("Scanning %s %d/%d"), app->short_name, j, app->files_count);
+            char name[72]; // on lines of its own, so that the message box shows it whole
+            snprintf(name, sizeof(name), "\n%s\n", app->description);
+            if (rg_gui_draw_text(0, 0, 0, name, 0, 0, RG_TEXT_DUMMY_DRAW).width > rg_display_get_width() * 2 / 3 && strrchr(name, ' '))
+                *strrchr(name, ' ') = '\n';
+            rg_gui_draw_message(_("Scanning %s %d/%d"), name, j, app->files_count);
 
             // Give up on any button press to improve responsiveness
             if (rg_input_read_gamepad())
@@ -674,9 +678,10 @@ void application_show_file_menu(retro_file_t *file, bool advanced)
     // gui_redraw();
 }
 
-static void application(const char *desc, const char *name, const char *exts, const char *part, uint16_t crc_offset)
+static void application(const char *name, const char *exts, const char *part, uint16_t crc_offset)
 {
-    RG_ASSERT_ARG(desc && name && exts && part);
+    RG_ASSERT_ARG(name && exts && part);
+    const char *desc = rg_emu_get_system_name(name);
 
     if (!rg_system_have_app(part))
     {
@@ -705,45 +710,45 @@ static void application(const char *desc, const char *name, const char *exts, co
 
 void applications_init(void)
 {
-    application("Nintendo Entertainment System", "nes", "nes fc fds nsf zip", "retro-core", 16);
+    application("nes", "nes fc fds nsf zip", "retro-core", 16);
 #ifndef RG_PUBLIC_BUILD // see docs/lafvin/licences.md
-    application("Super Nintendo", "snes", "smc sfc zip", "retro-core", 0);
+    application("snes", "smc sfc zip", "retro-core", 0);
 #endif
-    application("Nintendo Gameboy", "gb", "gb gbc zip", "retro-core", 0);
-    application("Nintendo Gameboy Color", "gbc", "gbc gb zip", "retro-core", 0);
-    application("Nintendo Gameboy Advance", "gba", "gba zip", "gbsp", 0);
-    application("Nintendo Game & Watch", "gw", "gw", "retro-core", 0);
-    // application("Sega SG-1000", "sg1", "sms sg sg1", "retro-core", 0);
-    application("Sega Master System", "sms", "sms sg zip", "retro-core", 0);
-    application("Sega Game Gear", "gg", "gg zip", "retro-core", 0);
-    application("Sega Mega Drive", "md", "md gen bin zip", "gwenesis", 0);
-    application("Coleco ColecoVision", "col", "col rom zip", "retro-core", 0);
-    application("NEC PC Engine", "pce", "pce zip", "retro-core", 0);
-    application("Arcade", "arc", "zip", "retro-core", 0);
+    application("gb", "gb gbc zip", "retro-core", 0);
+    application("gbc", "gbc gb zip", "retro-core", 0);
+    application("gba", "gba zip", "gbsp", 0);
+    application("gw", "gw", "retro-core", 0);
+    // application("sg1", "sms sg sg1", "retro-core", 0);
+    application("sms", "sms sg zip", "retro-core", 0);
+    application("gg", "gg zip", "retro-core", 0);
+    application("md", "md gen bin zip", "gwenesis", 0);
+    application("col", "col rom zip", "retro-core", 0);
+    application("pce", "pce zip", "retro-core", 0);
+    application("arc", "zip", "retro-core", 0);
 #if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(RG_TARGET_SDL2) // the PC preview lists it too
     // Space Cadet: the folder holds the game's own files; PINBALL.DAT is the one to pick
-    application("Pinball", "pin", "dat", "retro-core", 0);
+    application("pin", "dat", "retro-core", 0);
     // Ultimate Pinball: each table is the game's own Windows program, run on an x86 interpreter
-    application("Ultimate Pinball", "upb", "exe", "retro-core", 0);
+    application("upb", "exe", "retro-core", 0);
 #endif
-    application("Atari Lynx", "lnx", "lnx zip", "retro-core", 64);
-    // application("Atari 2600", "a26", "a26 zip", "stella-go", 0);
-    // application("Neo Geo Pocket Color", "ngp", "ngp ngc zip", "ngpocket-go", 0);
-    application("DOOM", "doom", "wad zip", "prboom-go", 0);
-    application("Quake", "quake", "pak", "quake", 0);
+    application("lnx", "lnx zip", "retro-core", 64);
+    // application("a26", "a26 zip", "stella-go", 0);
+    // application("ngp", "ngp ngc zip", "ngpocket-go", 0);
+    application("doom", "wad zip", "prboom-go", 0);
+    application("quake", "pak", "quake", 0);
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
-    application("Commodore 64", "c64", "d64 prg t64 tap crt g64 x64", "prboom-go", 0); // shares Doom's app
+    application("c64", "d64 prg t64 tap crt g64 x64", "prboom-go", 0); // shares Doom's app
 #endif
 #ifndef RG_PUBLIC_BUILD
-    application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
+    application("msx", "rom mx1 mx2 dsk", "fmsx", 0);
 #endif
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     // Tyrian runs in Doom's app: the folder holds the game's own files; tyrian.hdt is the one to pick
-    application("Tyrian", "tyrian", "hdt", "prboom-go", 0);
+    application("tyrian", "hdt", "prboom-go", 0);
 #endif
 
     // Special app to bootstrap native esp32 binaries from the SD card
-    // application("Bootstrap", "apps", "bin elf", "bootstrap", 0);
+    // application("apps", "bin elf", "bootstrap", 0);
 
     if (!rg_system_get_app()->lowMemoryMode)
         crc_cache_init();

@@ -195,6 +195,20 @@ int I_GetTime(void)
     return I_GetTimeMS() * TICRATE * realtic_clock_rate / 100000;
 }
 
+// Time spent waiting for the next tic. It isn't work, so I_StartTic doesn't count it as busy.
+// Clearly below 100% means that Doom keeps up and draws a picture for each of its 35 tics a second.
+static int64_t idle_time = 0;
+static int64_t idle_since = 0;
+
+// Called over and over while there is no tic to run
+void I_WaitingForTic(void)
+{
+    int64_t now = rg_system_timer();
+    if (idle_since)
+        idle_time += now - idle_since;
+    idle_since = now;
+}
+
 void I_uSleep(unsigned long usecs)
 {
     rg_usleep(usecs);
@@ -463,8 +477,11 @@ void I_StartTic(void)
         }
     }
 
-    rg_system_tick(rg_system_timer() - last_time);
-    last_time = rg_system_timer();
+    int64_t now = rg_system_timer();
+    rg_system_tick(RG_MAX(now - last_time - idle_time, 0));
+    last_time = now;
+    idle_time = 0;
+    idle_since = 0;
     prev_joystick = joystick;
 }
 

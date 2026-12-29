@@ -13,7 +13,7 @@
    (game menu, About, Debug), so a frame-time split can be read off any kit over serial. */
 #if 1
 #ifndef XTENSA_ARCH /* interpreter-only test build (GBAJIT=0): the ROM is not paged, nothing to count */
-static uint32_t gamepak_page_us, gamepak_page_loads;
+static uint32_t gamepak_page_us, gamepak_page_loads, gamepak_page_kept;
 #endif
 extern volatile uint32_t gbsp_stat_render_cyc, gbsp_stat_sync_cyc, gbsp_stat_syncs;
 extern volatile uint32_t gbsp_stat_sync_by[4], gbsp_stat_sync_by_cyc[4];
@@ -21,7 +21,7 @@ typedef struct {
     int64_t since, mark;
     uint32_t frames, drawn;
     uint64_t exec, wait, display, audio, mix;
-    uint32_t pages0;
+    uint32_t pages0, kept0;
     uint64_t drawn_exec, skipped_exec;
     uint32_t frame_exec, max_exec;
     int policy, cap;
@@ -78,11 +78,11 @@ static void gp_perf_end(bool drawn, int skip)
         uint32_t render = mhz ? gbsp_stat_render_cyc / mhz / n : 0, held = mhz ? gbsp_stat_sync_cyc / mhz / n : 0;
         uint32_t card = gamepak_page_us / n, exec = (uint32_t)(gp_perf.exec / n);
         uint32_t cpu = exec > held + card ? exec - held - card : 0;
-        GP_LOGD("split: per frame cpu %u.%02u ms, held up by picture %u.%02u ms (%u waits), card %u.%02u ms (%u pages), "
+        GP_LOGD("split: per frame cpu %u.%02u ms, held up by picture %u.%02u ms (%u waits), card %u.%02u ms (%u pages read, %u kept), "
                 "sound out and pacing %u.%02u ms; core 1 picture %u.%02u ms per frame, %u.%02u per drawn frame",
                 (unsigned)(cpu / 1000), (unsigned)((cpu % 1000) / 10), (unsigned)(held / 1000), (unsigned)((held % 1000) / 10),
                 (unsigned)gbsp_stat_syncs, (unsigned)(card / 1000), (unsigned)((card % 1000) / 10),
-                (unsigned)(gamepak_page_loads - gp_perf.pages0),
+                (unsigned)(gamepak_page_loads - gp_perf.pages0), (unsigned)(gamepak_page_kept - gp_perf.kept0),
                 (unsigned)(audio / 1000), (unsigned)((audio % 1000) / 10), (unsigned)(render / 1000), (unsigned)((render % 1000) / 10),
                 (unsigned)(gp_perf.drawn ? render * n / gp_perf.drawn / 1000 : 0),
                 (unsigned)(gp_perf.drawn ? (render * n / gp_perf.drawn % 1000) / 10 : 0));
@@ -98,7 +98,7 @@ static void gp_perf_end(bool drawn, int skip)
         gamepak_page_us = 0;
     }
     GP_PERF_WORKERS();
-    gp_perf = (gbsp_perf_t){.since=now, .pages0=gamepak_page_loads};
+    gp_perf = (gbsp_perf_t){.since=now, .pages0=gamepak_page_loads, .kept0=gamepak_page_kept};
 }
 #define GP_PERF_BEGIN() gp_perf_begin()
 #define GP_PERF_STAGE(name) gp_perf_stage(&gp_perf.name)

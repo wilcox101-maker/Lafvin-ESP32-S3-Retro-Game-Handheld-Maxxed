@@ -8,7 +8,8 @@ kit yet**, so speed, sound quality and control feel are unknown.
 
 The app has its own slot, `quake`, 1.5 MB at 0xC90000, straight after `gbsp`; every other app keeps its place. A kit
 whose flash was laid out before this slot existed needs **one flash over USB**: the updater refuses an image with a
-different partition table (`rg_update.c`). After that, updates from the card work as before, but images from before
+different partition table (`rg_update.c`). The same flash adds `extra`, an empty 1,920 KB slot at 0xE10000 kept for
+later apps, so that those need no second one. After that, updates from the card work as before, but images from before
 the slot can then only go back on over USB.
 
 ## Your game file

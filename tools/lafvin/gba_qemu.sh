@@ -6,7 +6,7 @@
 # (QEMU's octal PSRAM model stops this firmware at start-up, so the lafvin-qemu target uses quad).
 # Settings, all optional: GBAREL=1 release build, as the kit runs; GBAJIT=0 interpreter instead of
 # the translator; GBATEST_FRAMES=n length;
-# GBATEST_PIC=n frames between pictures; GBATEST_START=1 press only START (skips opening scenes);
+# GBATEST_PIC=n frames between pictures; GBATEST_START=1 press only START (skips opening scenes), 2 start a race and drive;
 # GBATEST_MENU=0 no save/load/reset pass; GBATEST_NOHLE=1 no native sound-mixer shortcut;
 # GBATEST_SKIP=n always leave out n frames after a drawn one;
 # GBATEST_ROMSUM=1 check the game data in memory against the file every 15 frames;

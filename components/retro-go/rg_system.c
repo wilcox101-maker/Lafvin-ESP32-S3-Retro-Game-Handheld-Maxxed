@@ -88,7 +88,7 @@ static RTC_NOINIT_ATTR panic_trace_t panicTrace;
 // static RTC_NOINIT_ATTR boot_config_t bootConfig;
 static RTC_NOINIT_ATTR time_t rtcValue;
 static bool panicTraceCleared = false;
-static bool exitCalled = false;
+static volatile bool exitCalled = false; // set by one task, read by the monitor task
 static int overclockLevel, overclockMhz;
 static uint32_t indicators;
 static rg_color_t ledColor = -1;
@@ -370,7 +370,8 @@ static void system_monitor_task(void *arg)
         if (statistics.lastTick < rg_system_timer() - app.tickTimeout)
         {
             // App hasn't ticked in a while, listen for MENU presses to give feedback to the user
-            if (rg_input_wait_for_key(RG_KEY_MENU, true, 1000))
+            // On the way out the input task ends and leaves every key "pressed", and the display is already gone
+            if (rg_input_wait_for_key(RG_KEY_MENU, true, 1000) && !exitCalled)
             {
                 const char *message = "App unresponsive... Hold MENU to quit!";
                 // Drawing at this point isn't safe. But the alternative is being frozen...
@@ -379,6 +380,9 @@ static void system_monitor_task(void *arg)
                     RG_PANIC("Application terminated!"); // We're not in a nice state, don't normal exit
             }
         }
+
+        if (exitCalled) // the card may be gone by now
+            break;
 
         int seconds = (int)difftime(prevTime, rtcValue);
         if (abs(seconds) > 60)
@@ -952,7 +956,12 @@ static void idle_sleep(void)
     busy = true;
     rg_audio_set_mute(true);
     rg_gui_draw_message("No input for %d minutes.\nGoing to sleep...\n\nPress any key to stay awake.", autoSleepMinutes);
-    bool cancelled = rg_input_wait_for_key(RG_KEY_ANY, true, 8000);
+    bool cancelled = false;
+    for (int i = 0; i < 16 && !cancelled; ++i)
+    {
+        statistics.lastTick = rg_system_timer(); // waiting here isn't a frozen app
+        cancelled = rg_input_wait_for_key(RG_KEY_ANY, true, 500);
+    }
     if (!cancelled)
     {
         // A game is saved to its current slot first; saving also sets the boot flags to resume
@@ -1390,6 +1399,44 @@ int rg_system_get_cpu_speed(void)
         return CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
     #endif
     return 0;
+}
+
+// The one list of full system names, for the launcher's headers and the menus in games.
+// Names it doesn't know (an app started without the launcher, say) come back as they are.
+const char *rg_emu_get_system_name(const char *short_name)
+{
+    static const char *const names[][2] = {
+        {"nes", "Nintendo Entertainment System"},
+        {"snes", "Super Nintendo"},
+        {"gb", "Nintendo Game Boy"},
+        {"gbc", "Nintendo Game Boy Color"},
+        {"gba", "Nintendo Game Boy Advance"},
+        {"gw", "Nintendo Game & Watch"},
+        {"sg1", "Sega SG-1000"},
+        {"sms", "Sega Master System"},
+        {"gg", "Sega Game Gear"},
+        {"md", "Sega Mega Drive"},
+        {"col", "Coleco ColecoVision"},
+        {"pce", "NEC PC Engine"},
+        {"arc", "Arcade"},
+        {"pin", "Pinball"},
+        {"upb", "Ultimate Pinball"},
+        {"lnx", "Atari Lynx"},
+        {"a26", "Atari 2600"},
+        {"ngp", "Neo Geo Pocket Color"},
+        {"doom", "DOOM"},
+        {"quake", "Quake"},
+        {"c64", "Commodore 64"},
+        {"msx", "MSX"},
+        {"tyrian", "Tyrian"},
+        {"apps", "Bootstrap"},
+    };
+    for (size_t i = 0; short_name && i < RG_COUNT(names); ++i)
+    {
+        if (strcmp(names[i][0], short_name) == 0)
+            return names[i][1];
+    }
+    return short_name;
 }
 
 char *rg_emu_get_path(rg_path_type_t pathType, const char *filename)

@@ -33,6 +33,8 @@ static rg_gui_event_t toggle_tab_cb(rg_gui_option_t *option, rg_gui_event_t even
     return RG_DIALOG_VOID;
 }
 
+#define TEXT_WIDTH(text) (rg_gui_draw_text(0, 0, 0, (text), 0, 0, RG_TEXT_DUMMY_DRAW).width)
+
 static rg_gui_event_t toggle_tabs_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     if (event == RG_DIALOG_ENTER)
@@ -41,10 +43,25 @@ static rg_gui_event_t toggle_tabs_cb(rg_gui_option_t *option, rg_gui_event_t eve
         rg_gui_option_t *opt = options;
 
         for (size_t i = 0; i < gui.tabs_count; ++i)
-            *opt++ = (rg_gui_option_t){i, gui.tabs[i]->name, "...", 1, &toggle_tab_cb};
+            *opt++ = (rg_gui_option_t){i, gui.tabs[i]->desc, "...", 1, &toggle_tab_cb};
         *opt++ = (rg_gui_option_t)RG_DIALOG_END;
 
+        // The user's font, or a narrower one if a system's full name wouldn't fit beside its value
+        const int fonts[] = {-1, 5, 3}; // Vera 11, DejaVu 12
+        int user_font = -1;
+        for (size_t f = 0; f < RG_COUNT(fonts); ++f)
+        {
+            const int previous = rg_gui_use_font(fonts[f]);
+            if (f == 0)
+                user_font = previous;
+            int names = 0;
+            for (size_t i = 0; i < gui.tabs_count; ++i)
+                names = RG_MAX(names, TEXT_WIDTH(gui.tabs[i]->desc));
+            if (names + TEXT_WIDTH(": ") + RG_MAX(TEXT_WIDTH(_("Show")), TEXT_WIDTH(_("Hide"))) <= gui.width * 82 / 100 - 28)
+                break;
+        }
         rg_gui_dialog(option->label, options, 0);
+        rg_gui_use_font(user_font);
     }
     return RG_DIALOG_VOID;
 }
