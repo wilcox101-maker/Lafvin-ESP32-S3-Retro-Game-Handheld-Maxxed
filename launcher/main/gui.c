@@ -41,7 +41,7 @@ void gui_init(bool cold_boot)
         .start_screen = rg_settings_get_number(NS_APP, SETTING_START_SCREEN, START_SCREEN_AUTO),
         .show_preview = rg_settings_get_number(NS_APP, SETTING_SHOW_PREVIEW, PREVIEW_MODE_SAVE_COVER),
         .scroll_mode  = rg_settings_get_number(NS_APP, SETTING_SCROLL_MODE, SCROLL_MODE_CENTER),
-        .layout       = (int)rg_settings_get_number(NS_APP, SETTING_LAYOUT, LAYOUT_WHEEL) % LAYOUT_COUNT,
+        .layout       = rg_gui_get_look(), // kept by rg_gui so every app's menus match
         .width        = rg_display_get_width(),
         .height       = rg_display_get_height(),
     };
@@ -249,7 +249,6 @@ void gui_save_config(void)
     rg_settings_set_number(NS_APP, SETTING_START_SCREEN, gui.start_screen);
     rg_settings_set_number(NS_APP, SETTING_SHOW_PREVIEW, gui.show_preview);
     rg_settings_set_number(NS_APP, SETTING_SCROLL_MODE, gui.scroll_mode);
-    rg_settings_set_number(NS_APP, SETTING_LAYOUT, gui.layout);
     rg_settings_set_number(NS_APP, SETTING_COLOR_THEME, gui.color_theme);
     rg_settings_set_number(NS_APP, SETTING_STARTUP_MODE, gui.startup_mode);
     for (int i = 0; i < gui.tabs_count; i++)
@@ -457,11 +456,10 @@ static void draw_terminal(tab_t *tab)
 {
     const rg_color_t black = C_BLACK, grey = RGB565(120, 120, 120), white = C_WHITE, magenta = RGB565(255, 85, 255);
     const rg_color_t cyan = RGB565(85, 255, 255), yellow = RGB565(255, 255, 85), green = RGB565(85, 255, 85);
-    static const char *const banner[4] = { // 40 columns
-        " ___  ___ _____ ___  ___     ___  ___ ",
-        "| _ \\| __|_   _| _ \\/ _ \\ __/ __|/ _ \\",
-        "|   /| _|  | | |   / (_) |__| (_ | (_) |",
-        "|_|_\\|___| |_| |_|_\\\\___/    \\___|\\___/",
+    static const char *const banner[3] = { // 39 columns, every letter 4 wide with a 1 column gap
+        " __   __  ___   __   __        __   __ ",
+        "|__) |_    |   |__) /  \\  --  / _  /  \\",
+        "|  \\ |__   |   |  \\ \\__/      \\__| \\__/",
     };
     const listbox_t *list = &tab->listbox;
     // The fixed 8 pixel wide font gives 40 columns on a 320 pixel screen whatever font the user picked
@@ -474,10 +472,10 @@ static void draw_terminal(tab_t *tab)
 
     rg_gui_draw_rect(0, 0, gui.width, gui.height, 0, 0, black);
 
-    if (cols >= 40 && gui.height >= ch * 16) // the banner needs 40 columns and leaves 10 rows for games
+    if (cols >= 39 && gui.height >= ch * 15) // the banner needs 39 columns and leaves 10 rows for games
     {
-        for (int i = 0; i < 4; i++, y += ch)
-            term_text(0, y, banner[i], i < 2 ? magenta : cyan, black);
+        for (int i = 0; i < 3; i++, y += ch)
+            term_text(0, y, banner[i], i < 1 ? magenta : cyan, black);
     }
     else
     {
