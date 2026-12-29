@@ -61,7 +61,7 @@ kit's options shows it line for line with black bars, which sends fewer pixels.
 | | |
 |---|---|
 | App size, kit release build | 1,022,432 bytes |
-| Fixed internal RAM, code included | 331 of 342 KB |
+| Fixed internal RAM, code included | 315 of 342 KB |
 | Internal RAM free in play | about 30 KB, largest piece 19 KB (QEMU, with the memory the kit's drivers take added) |
 | Game stack left at the deepest point seen | 7.9 of 44 KB (QEMU) |
 
