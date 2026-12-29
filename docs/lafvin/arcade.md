@@ -79,6 +79,7 @@ looks in its parent's zip for files it lacks.
 | `tactcian.zip` | Tactician (Konami, Sega licence, set 1) | | |
 | `commsega.zip` | Commando (Sega; not Capcom's game of that name) | | |
 | `invaders.zip` | Space Invaders (Midway) | | `m_invaders.c` |
+| `phoenix.zip` | Phoenix (Amstar) | | `m_phoenix.c` |
 | `higemaru.zip` | Pirate Ship Higemaru (Capcom) | | `m_higemaru.c` |
 | `vulgus.zip` | Vulgus (Capcom) | | `m_vulgus.c` |
 | `ckong.zip` | Crazy Kong (Kyoei / Falcon) | | `m_cclimber.c` |
@@ -145,6 +146,9 @@ walks, A and B are its two buttons.
 
 **Exed Exes** and **Savage Bees**: the stick flies, A fires, B is the crusher that clears the enemy's shots.
 
+**Phoenix**: left, right, A fires, B is the shield. Only the Amstar set `phoenix` is listed; the copies and later
+versions are not checked.
+
 **Space Invaders**: left, right and A to fire. Its black and white picture is shown through the coloured film the
 cabinet had on the glass (green for the bases and the bottom line, red for the saucer's row); the *Colour film*
 switch takes it off. The game's seven sounds come from circuits, not a sound chip, and are worked out part by
@@ -167,14 +171,21 @@ and Commando (Sega) 224 x 256.
   The boards added later (Scramble and Galaxian families, Rally-X and Jungler families, Bomb Jack, Time Pilot,
   Pooyan, Mr. Do!, Lady Bug, Space Invaders, Higemaru, Vulgus) now run their own frame and picture loops from
   flash, which frees 11.4 KB and leaves 10.4 KB spare. Two later boards were measured on a kit, both with the build
-  just before this change: Time Pilot at full speed but 99% busy, Xevious at full speed and 72% busy. None has been
-  measured since, so the speed and busy figures in MENU are the things to note.
+  just before this change: Time Pilot at full speed but 99% busy, Xevious at full speed and 72% busy. With
+  the faster sound chip and character drawing Time Pilot is down to 73% busy. The others have not been measured, so
+  the speed and busy figures in MENU are the things to note.
 - **Space Invaders runs its Intel 8080 program on the Z80 core.** The two processors differ in the parity flag after
   arithmetic, in decimal adjust after a subtraction, and in the opcodes the Z80 gave new meanings. A walk through
   every instruction the program can reach (1,627 of them) found none of those, and after a played game the
   machine's memory is the same as in MAME, which has a real 8080. Other games for this board are not covered by
   that check, which is why only `invaders` is listed. Its fleet's four notes are much louder than its other
   sounds, as in MAME.
+- **Phoenix runs its Intel 8085A program on the Z80 core**, on the same grounds as Space Invaders. The owner's set was
+  played for 147 seconds by a list of button presses, here and in MAME (which has a real 8085): the board's memory,
+  stack included, and the sound commands were the same after each of 8,958 pictures. Stages that run did not reach are
+  not covered. Its first tune, an alarm the game may never play, is MAME's stand-in, as nobody has noted down the
+  real chip's; the noise's filter is MAME's guess too. The picture for a cocktail table (turned for player two) is
+  left out.
 - **Mr. Do! (Universal's own version) has a protection chip that nobody has worked out.** As in MAME, the
   program is handed the answers it checks for; MAME's notes say the game goes wrong after the EXTRA reward without
   that. The Taito version's chip is known and is followed exactly. Not played that far here.
@@ -269,6 +280,11 @@ a kit: bench row 111.
   the extra-base tone. Each of the seven sounds (saucer, saucer hit, shot, invader hit, explosion, extra base, the
   fleet's four notes) was also set off alone by a small test program and compared with MAME's recording in steps
   of a twentieth of a second: same level and pitch throughout, by hand and not part of the automatic run.
+  For Phoenix: both players' pages of picture memory, the scrolled background, both halves of the palette and its
+  stretched brightness, the inputs, the blank bit the program waits for, and the first effect's tone and level.
+  Every sound command was also set off by a small test program and compared with MAME's recording by hand: levels
+  within 3% once steady for the two effects, pitch about 1% high at the top (MAME's timer model rounds there), noise
+  and tunes alike. The owner's set shows MAME's own title picture, pixel for pixel.
   For Konami's four games on the Rally-X video board: the memory map with the picture interrupt on NMI, the
   switches and sticks spread over four ports, both character and sprite numbering schemes, the blips, the stars,
   the narrower picture of two of them, flipped and not, and the sound board's tone and level.

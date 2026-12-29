@@ -732,6 +732,10 @@ void applications_init(void)
     application("Commodore 64", "c64", "d64 prg t64 tap crt g64 x64", "prboom-go", 0); // shares Doom's app
 #endif
     application("MSX", "msx", "rom mx1 mx2 dsk", "fmsx", 0);
+#if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
+    // Tyrian runs in Doom's app: the folder holds the game's own files; tyrian.hdt is the one to pick
+    application("Tyrian", "tyrian", "hdt", "prboom-go", 0);
+#endif
 
     // Special app to bootstrap native esp32 binaries from the SD card
     // application("Bootstrap", "apps", "bin elf", "bootstrap", 0);

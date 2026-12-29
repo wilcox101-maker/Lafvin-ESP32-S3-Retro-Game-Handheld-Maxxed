@@ -41,6 +41,9 @@
 #include <midifile.h>
 #include <oplplayer.h>
 #include <rg_system.h>
+#ifdef RG_ENABLE_TYRIAN
+#include <tyrian.h>
+#endif
 #ifdef ESP_PLATFORM
 #include <esp_heap_caps.h>
 #endif
@@ -546,6 +549,11 @@ void app_main()
     };
 
     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
+#ifdef RG_ENABLE_TYRIAN
+    if (strcmp(app->configNs, "tyrian") == 0)
+        tyrian_main(); // never returns
+    tyr_release_memory(); // before Doom allocates anything
+#endif
 #ifdef RG_HAVE_C64
     if (strcmp(app->configNs, "c64") == 0)
         c64_main(); // does not come back

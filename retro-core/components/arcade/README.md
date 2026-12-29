@@ -24,6 +24,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_vulgus.c` | Capcom Vulgus board |
 | `m_cclimber.c` | Nichibutsu Crazy Climber board as used for Crazy Kong, with its voice ROM player |
 | `m_exedexes.c` | Capcom Exed Exes board (Exed Exes, Savage Bees) |
+| `m_phoenix.c` | Amstar's Phoenix board, with its sound board (555s, counters, noise) and tune chip |
 | `m_invaders.c` | Midway's 8080 board as built for Space Invaders, with its sound board (op-amps, 555s, SN76477) |
 | `mcs48.c`, `mcs48.h` | Intel 8035/8048 microcontroller (Donkey Kong's sound CPU); each instruction checked against MAME's |
 | `games.c` | The list of sets |
@@ -71,6 +72,9 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
   `src/devices/sound/sn76477.cpp`: Zsolt Vasvari, Derrick Renaud; the `disc_*.hxx` files above (Space Invaders: the
   sound board's part values and how each stage is worked out); `src/mame/layout/invaders.lay` (where the coloured
   film sits)
+- `src/mame/phoenix/phoenix.cpp`, `phoenix_v.cpp`, `phoenix_a.cpp`: Richard Davies, Juergen Buchmueller, Derrick Renaud;
+  `src/devices/sound/tms36xx.cpp`: Juergen Buchmueller (the tune chip and its notes); the `disc_*.hxx` files above;
+  `src/emu/video/resnet.cpp` and `src/lib/util/palette.cpp`: Couriersud and the MAME team (the colour sums)
 - `src/mame/capcom/higemaru.cpp`: Mirko Buffoni
 - `src/mame/capcom/vulgus.cpp`: Mirko Buffoni
 - `src/mame/nichibutsu/cclimber.cpp`, `src/mame/shared/cclimber_a.cpp`: Nicola Salmoria

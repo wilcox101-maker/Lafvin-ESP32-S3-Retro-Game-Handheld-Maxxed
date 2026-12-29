@@ -64,7 +64,7 @@ ARCADE = {
     "dkongjr": "Donkey Kong Junior", "xevious": "Xevious", "rallyx": "Rally-X", "nrallyx": "New Rally-X",
     "pbaction": "Pinball Action", "bombjack": "Bomb Jack", "bombjack2": "Bomb Jack", "timeplt": "Time Pilot", "timepltc": "Time Pilot",
     "timeplta": "Time Pilot", "pooyan": "Pooyan", "pooyans": "Pooyan", "pootan": "Pooyan", "mrdo": "Mr. Do!",
-    "mrdot": "Mr. Do!", "ladybug": "Lady Bug", "pengo": "Pengo", "pengoj": "Pengo", "invaders": "Space Invaders", "jungler": "Jungler", "locomotn": "Loco-Motion",
+    "mrdot": "Mr. Do!", "ladybug": "Lady Bug", "pengo": "Pengo", "pengoj": "Pengo", "invaders": "Space Invaders", "phoenix": "Phoenix", "jungler": "Jungler", "locomotn": "Loco-Motion",
     "tactcian": "Tactician", "commsega": "Commando (Sega)", "higemaru": "Pirate Ship Higemaru", "vulgus": "Vulgus", "ckong": "Crazy Kong", "armorcar": "Armored Car", "rescue": "Rescue", "minefld": "Minefield", "superbon": "Agent Super Bond", "moonwar": "Moon War", "jrpacman": "Jr. Pac-Man", "jrpacmanf": "Jr. Pac-Man", "exedexes": "Exed Exes", "savgbees": "Savage Bees", "scramble": "Scramble", "theend": "The End", "scobra": "Super Cobra",
     "tazmania": "Tazz-Mania", "losttomb": "Lost Tomb", "anteater": "Anteater", "turtles": "Turtles", "amidar": "Amidar",
 }
