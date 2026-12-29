@@ -1,0 +1,18 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../components/gbsp-libretro/core_selection.cmake")
+set(COMPONENT_SRCS "main.c")
+set(COMPONENT_ADD_INCLUDEDIRS ".")
+set(COMPONENT_REQUIRES "retro-go gbsp-libretro")
+register_component()
+rg_setup_compile_options(-O3)
+message(STATUS "gpSP CPU: ${GBSP_CORE}")
+target_compile_definitions(${COMPONENT_LIB} PRIVATE RG_BUILD_RELEASE=$<BOOL:${RG_BUILD_RELEASE}>)
+
+# GBATEST=1: the game plays itself and reports over the serial port (gbsp_selftest.h)
+if(DEFINED ENV{GBATEST} AND NOT "$ENV{GBATEST}" STREQUAL "0")
+    set(GBATEST_FRAMES 1800)
+    if(DEFINED ENV{GBATEST_FRAMES})
+        set(GBATEST_FRAMES $ENV{GBATEST_FRAMES})
+    endif()
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE GBSP_SELFTEST=1 GBSP_SELFTEST_FRAMES=${GBATEST_FRAMES}
+        GBSP_SELFTEST_MENU_FRAMES=900 GBSP_SELFTEST_PIC_EVERY=600)
+endif()

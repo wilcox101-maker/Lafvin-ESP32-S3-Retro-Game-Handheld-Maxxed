@@ -1,0 +1,89 @@
+# Game Boy Advance on the LAFVIN kit
+
+A new app, `gbsp`, plays GBA games. It has **not been run on the kit yet**: everything below is either read from a
+source, an estimate worked from one, or a run in an emulated ESP32-S3 on a PC. Each is marked.
+
+## Where it comes from
+
+| Part | Source | Licence |
+|---|---|---|
+| GBA emulator core | gpSP by Exophase, with later work by notaz, davidgfnet and the libretro team | GPL-2.0-or-later |
+| ARM to Xtensa code translator ("dynarec") for the ESP32-S3, the `xjit` executor, the second-core renderer and the sound shortcut | pjcau, with Shirian credited in the gpSP port; read from the mirror `ashkan89/xtensa-68000-dynarec` at `7c38b859` | GPL-2.0 |
+| The Retro-Go app around it (`gbsp/`) | `DynaMight1124/retro-go` at `55b3277e`, copied from there | GPL-2.0 |
+| Built-in BIOS | the open replacement BIOS that ships with gpSP (`bios/open_gba_bios.bin`); it is not Nintendo's | GPL-2.0 |
+
+Changed here: `main/rg_compat.h` (this fork's Retro-Go is older than the one the app was written for),
+`main/gbsp_shoulders.h` (L and R), the picture default, the build files (ESP32-S3 only; the RISC-V and plain-ESP32
+parts were left out), the self-test, and a QEMU target.
+
+Looked at and not used: `pcgamer404/gba4esp32` and 44gba (GPL-3.0, an interpreter, 13 to 23 frames a second by their
+own figures), `ashkan89/retro-go` (GPL-3.0), mGBA (too slow on this chip in every report found).
+
+## What speed to expect
+
+**Measured by others, same chip and memory** (ESP32-S3 N16R8 at 240 MHz, from the dynarec's own results table; their
+screen is an ILI9488 on an 8-bit parallel bus): 56 to 60 frames a second in play in 11 of 12 games tried, among them
+Sonic Advance, Metal Slug Advance and a Turtles game; Mario Kart Super Circuit 44 to 51 in races; Need for Speed
+Underground fell back to the slow mode, 13. A second report (Circuit Digest, a hand-built S3 console with the same
+translator) gives Pokemon Emerald 56 to 62 and Golden Sun 35 to 50.
+
+**Estimated for this kit, not measured.** Two things differ from those boards:
+
+- *The screen link.* ST7789 on SPI at 40 MHz carries 5 MB a second. A 240x160 picture is 76.8 KB, so 15.4 ms: about
+  60 a second at best, with nothing to spare. Stretched to fit (320x213) it is 136 KB, 27 ms: at most about 37.
+  So GBA starts unscaled (Options > Scaling: Off); the frameskip then drops pictures, not game speed. The 80 MHz
+  trial in MENU > Bench would halve both times.
+- *The card.* After the translator's code caches (3 MB) and the emulator's own memory, 3 MB of the 8 MB PSRAM is
+  left to hold the game. Games up to about 3 MB sit in memory whole. Larger ones are read from the card in 32 KB
+  pieces as play reaches them, so expect short pauses when a game enters new ground, worse on a slow card.
+
+## Buttons
+
+The kit has no shoulder buttons, so inside GBA games **OPTION is L and MENU is R**. Hold both for half a second to
+choose between the game menu and the options. Options > Emulator options > L / R buttons switches this off, which
+gives MENU and OPTION their usual jobs back and leaves the game without L and R. Host test:
+`tools/tests/test_gba_shoulders.c`.
+
+## Games and files
+
+- Games go in `roms/gba` on the card as plain `.gba` files. `tools/lafvin/build_romset.py` unpacks zipped ones.
+- Saves are kept the way every Retro-Go app keeps them; save states work from the game menu.
+- A real BIOS is optional: `retro-go/bios/gba_bios.bin`. None is in this repository and none is needed to start.
+- Options > Emulator options > Fast CPU (dynarec): the first two minutes of a game run on probation. A game that
+  crashes in them starts in the slow mode next time by itself.
+- No game files are in this repository.
+
+## Flash layout: one flash over USB
+
+`gbsp` is a sixth app partition, 1.5 MB at 0xB10000, straight after the updater. The table before it is unchanged.
+The updater refuses an image whose partition table differs from the one on the chip (`rg_update.c`), so a board on
+an earlier image takes this one **once over USB**; after that, card and Wi-Fi updates work again.
+
+## What was run
+
+On a PC, in Espressif's QEMU (`esp_develop` 9.2.2) emulating an ESP32-S3, through `tools/lafvin/gba_qemu.sh`. That
+script builds the app for the `lafvin-qemu` target (same code, a screen driver that keeps the picture in memory,
+quad PSRAM because QEMU's octal model stops this firmware at start-up), puts a game on an emulated flash card,
+plays scripted button presses and writes the pictures out as PNG files.
+
+| Game (free homebrew, not in this repository) | Mode | Result |
+|---|---|---|
+| Butano Fighter (3.4 MB, larger than the cache) | translator | 1,800 frames, no crash, picture right |
+| Varooom 3D (8 MB) | translator | 1,800 frames, no crash, picture right |
+| Apotris (4 MB) | translator | 1,800 frames, no crash, picture right, game in play |
+| Butano Fighter | slow mode (`GBAJIT=0`) | 900 frames, no crash |
+
+This shows the translator, the executable-PSRAM mapping, the ROM paging and the Retro-Go glue work on the S3's
+instruction set. It says **nothing about speed** (QEMU's timing is not the chip's), sound quality, the real screen
+or the real card. Those are bench rows 43 to 50.
+
+    . $IDF_PATH/export.sh
+    GBATEST_FRAMES=1800 tools/lafvin/gba_qemu.sh /path/to/game.gba 150 /tmp/out
+
+## Ideas not done yet
+
+- Use the 3.4 MB of flash left after `gbsp` as a second, read-only home for the game being played, so large games
+  stop reading from the card mid-play.
+- Smaller translator caches for large games (more room for the game itself).
+- Find idle loops automatically; gpSP's list (`gba_over.h`) knows about 200 games.
+- L and R on Bluetooth and USB pads: the pad set-up screen has no L and R entries yet.
