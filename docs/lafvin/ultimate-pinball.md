@@ -1,8 +1,8 @@
-# Ultimate Pinball tables (runs on a PC; kit build not yet tried on a kit)
+# Ultimate Pinball tables (Space Ranger plays on a kit; all 40 checked on a PC)
 
 *Ultimate Pinball* (Wildfire Studios, 2003; also sold as *Ultimate Pinball Gold*) holds 40 pinball tables for
 Windows. This page records what was found in them, what runs today and what a version for the kit would take.
-**Nothing here has run on a kit yet.** The player is in `retro-core/components/winpin` (the firmware builds it for
+**Of the 40, only Space Ranger has run on a kit so far.** The player is in `retro-core/components/winpin` (the firmware builds it for
 the ESP32-S3), its PC test tools in [`tools/winpin`](../../tools/winpin/README.md); you need your own copy of the
 game, and its files never go in this repository.
 
@@ -41,7 +41,7 @@ calls. Checked on a PC, with no screen (pictures and sound written to files):
 - The interpreter agrees with Unicorn (QEMU's x86) over 1.8 million instructions compared one by one: start-up,
   unpacking the pictures and the attract mode.
 
-Not done: nothing runs on the kit, high scores and settings are not kept (writes are refused), the mouse and joystick are absent, only the
+Not done in that first step: the mouse and joystick are absent, only the
 640x480 mode was tried, and nobody has played it by hand; all input so far is a script.
 
 ## Numbers that decide the kit version (Space Ranger, 640x480 mode, measured on the PC)
@@ -82,10 +82,10 @@ and in play a short stall now and then (17 pages is about 70 ms). Hunting and Ne
 5 MB or a smarter choice of what to keep. The 4 MB does not count the interpreter's own tables, the kit's screen
 buffer and the sound buffer, well under 0.5 MB together.
 
-## On the kit: experimental (written, built, never run on a kit)
+## On the kit: experimental
 
-**The tab is experimental.** It may load slowly and play below full speed, or not start at all; nothing about it
-has been tried on a kit. The launcher has an **Ultimate Pinball** tab (`upb`). Copy your own tables into `roms/upb` on the card: for each
+**The tab is experimental.** It may load slowly and play below full speed, or not start at all: only Space
+Ranger has been tried on a kit. The launcher has an **Ultimate Pinball** tab (`upb`). Copy your own tables into `roms/upb` on the card: for each
 table its program, its sounds and its 640x480 pictures, for example `SPACERAN.EXE`, `SPACERAN.BNK` and
 `SR_G640.BNK`. The `_G800` and `_G1024` files are not needed. The tab lists every `.EXE` that has a `.BNK` of the
 same name, so the game's launcher and uninstaller stay out of the list.
@@ -108,10 +108,15 @@ How it is put together (`retro-core/main/main_winpin.c`):
 - A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 25,000
   (`winpin_step`), looks at the buttons after each, and shows the seconds, the instructions and the memory so far.
   **MENU leaves a table while it loads**, straight back to the list; a short tap is enough.
-- First kit figures (2026-12-29, image 1.46-lafvin.13, before the work below): Space Ranger loaded in 8 minutes 11
-  seconds (308 million x86 instructions, 0.63 million a second) and played at 19% speed, 11 pictures a second.
-- The 640x480 picture is read two rows at a time and every four dots become one (the same halving as the pictures
-  on this page); no copy of the full picture is kept.
+- Kit figures, Space Ranger, 2026-12-29:
+
+  | Image | Load | In play, from the MENU line |
+  |---|---|---|
+  | 1.46-lafvin.13 | 8 min 11 s (308 million x86 instructions) | speed 19%, 11 pictures a second, busy 100% |
+  | 1.46-lafvin.15 | 43 s (20 million) | speed 72%, 22 of 30 pictures a second, busy 89%; "pretty playable" |
+
+  The second number in brackets on that line is the firmware's automatic frame skip, which this player does not use.
+- Every four dots of the 640x480 picture become one, straight from the table's own page: see "The picture on the kit".
 - The card allows four open files and a table opens its picture file four times over, so the player keeps one real
   file per bank and gives each of the table's handles its own position. The folder is listed once instead of at
   every open (358 times while Space Ranger loads).
@@ -212,6 +217,37 @@ machine code (Espressif's QEMU) gave the same registers, flags and memory as the
 additions, compares and pushes took 35 ESP32-S3 instructions for each x86 instruction, against 155 with the old core; all 40 tables, 3,800 frames with 4 MB in memory,
 gave the same pictures and the same number of instructions. **Not measured on a kit yet**: the estimate is a load of
 about a minute and play at about half speed, before the native game routines above.
+
+## The picture on the kit
+
+Image .15 spent over half of its work in play on pictures. A table copies the visible part of its page (640 x 408 dots)
+to the screen for every picture, and the player then read the whole screen again to halve it. Now (`winpin_target`):
+
+- the table's copy to the screen is not made. At that moment the player halves the rows straight from the table's page
+  into the kit's picture. If something needs the screen itself, the copy is made then (no table did in these runs);
+- only rows on 4 KB pages written since that buffer's last picture are drawn, unless the table scrolled. The pager
+  already sees the first write to a page, so noting it costs next to nothing;
+- the four colours are added in one 32-bit word (ten bits for each of red, green and blue), one look-up a dot;
+- the driver's sound buffer held 720 samples and one is always playing, but at 30 pictures a second each brings 735.
+  So every picture waited about 5 ms for sound to play, late or not. The app now tells the driver its largest piece
+  (`rg_audio_set_largest_submit`) and gets six buffers instead of four, 1.4 KB more; other apps keep four.
+
+Counted on the PC with the kit's cache sizes, Space Ranger in play at 30: 4.0 instead of 6.1 million instructions a
+picture and 18,000 instead of 39,000 cache misses. **Not run on a kit.** By those counts and .15's figure of 40 ms, a
+picture should take about 25 ms, inside the 33 ms there are. The log now has a line every ten seconds with the work a
+picture took and the wait for the sound.
+
+Checked on the PC, 2,600 pictures each at 30, 4 MB in memory: on all 40 tables every picture is the same as one worked
+out from the whole screen (`harness -d`), but for the very first, where the colours change after the copy; the sound
+is the same. Eval and World War stop while loading, as before.
+
+## The score panel
+
+The panel is 200 dots wide and the engine has six sizes of it, 300 to 1,000 wide. The tables start with 800, which is
+right for their default 800x600 mode but ran over both ends of a 640-wide screen: the right end of the score came out at
+the left. The engine's own key for the next panel skips sizes wider than the screen, but the size at the start is not
+checked. The player now sets the table's option "Large dotpanel" to the 600-wide one, in the middle, on every table.
+`_DrawPanel600` is native too, with the same pictures as the original on all 40.
 
 ## Screen
 
