@@ -28,7 +28,10 @@ Sources: the No-Intro list in the libretro-database project (size and CRC32 of e
 hardware database entry for that cartridge (a 64 Mbit ROM chip).
 
 `tools/lafvin/check_romset.py <roms folder> <folder of No-Intro .dat lists>` compares every game on a card with
-those lists and reports files that are cut short, altered or unlisted. It reads only.
+those lists and reports files that are cut short, smaller than the listed copy, altered or unlisted. It reads
+only. A file is called cut short only when it shows so itself (a GBA game code, or a Mega Drive header that
+declares more than the file holds); an older dump that stops where the game data ends, where the list records
+the whole chip, passes when filling it up gives the listed checksum.
 
 Not tried yet: the owner's own games, Scaling Off for comparison, saves across a power cycle, long play.
 

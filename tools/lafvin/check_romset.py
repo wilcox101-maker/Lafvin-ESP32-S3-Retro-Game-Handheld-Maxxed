@@ -9,9 +9,12 @@ Lists: the "metadat/no-intro" .dat files of the libretro-database project, under
 whether a copy that matches the list is in one of them.
 Standard library only, runs on Windows, reads the games and changes nothing.
 
-Three groups per system: "ok" (same checksum as a listed game, with or without a copier header),
-"CUT SHORT" (smaller than every listed version of that game) and "differs" (not in the list: hacks,
+Four groups per system: "ok" (same checksum as a listed game, with or without a copier header),
+"CUT SHORT" (the file itself shows it is incomplete: a GBA game code or a Mega Drive header that
+asks for more than the file holds), "smaller" (smaller than every listed version, matched by title
+only or complete by its own header: check by hand) and "differs" (not in the list: hacks,
 translations, homebrew, or a copy that is the right size and wrong inside).
+The Mega Drive test uses the ROM end address at 0x1A4 of the Sega cartridge header.
 Why it exists: a 4 MB copy of an 8 MB GBA game played until it asked for the missing half, then hung
 with looping sound (docs/lafvin/gba.md).
 """
@@ -107,7 +110,21 @@ def judge(fn, data, lists, header, system):
         return "differs", "not in the list (hack, translation, homebrew or renamed)", []
     sizes = sorted({s for _, s, _ in known})
     if len(body) < min(sizes) and len(data) < min(sizes):
-        return "CUT SHORT", "%d bytes, the list has %s" % (len(data), " or ".join(map(str, sizes))), known
+        # Lists record the whole chip; older dumps of some games stop where the game's data ends.
+        # Such a file, filled up to the listed size, has the listed checksum: that proves it complete.
+        for name, size, crc in known:
+            for fill in (b"\xff", b"\x00"):
+                if crc_of(body + fill * (size - len(body))) == crc:
+                    return "ok", "%s (the list fills it up to %d bytes)" % (name, size), []
+        text = "%d bytes, the list has %s" % (len(data), " or ".join(map(str, sizes)))
+        if system == "gba" and lists.serial.get(data[0xAC:0xB0].decode("ascii", "replace")):
+            return "CUT SHORT", text, known       # matched by the game code inside the file
+        if system == "md" and len(data) >= 0x1A8 and data[0x100:0x104] == b"SEGA":
+            end = int.from_bytes(data[0x1A4:0x1A8], "big") + 1   # ROM end address in the Sega header
+            if len(data) < end:
+                return "CUT SHORT", text + "; its own header says %d" % end, known
+            return "smaller", text + "; holds all its header declares (%d), filling differs" % end, known
+        return "smaller", text + "; matched by title only", known
     return "differs", "listed game, different content (%d bytes; another version, patched, or a bad copy)" % len(data), known
 
 
@@ -122,7 +139,7 @@ def main():
     if len(args) < 2:
         sys.exit(__doc__)
     roms, dats = args[0], args[1]
-    out, total, short_all = [], {"ok": 0, "CUT SHORT": 0, "differs": 0}, []
+    out, total, short_all = [], {"ok": 0, "CUT SHORT": 0, "smaller": 0, "differs": 0}, []
     for entry in sorted(os.listdir(roms)):
         folder = os.path.join(roms, entry)
         if not os.path.isdir(folder):
@@ -135,20 +152,22 @@ def main():
         if not lists.crc:
             out.append("== %s: SKIPPED, list missing: %s" % (entry, ", ".join(lists.missing)))
             continue
-        count, rows = {"ok": 0, "CUT SHORT": 0, "differs": 0}, []
+        count, rows = {"ok": 0, "CUT SHORT": 0, "smaller": 0, "differs": 0}, []
         for path, fn, data in read_games(folder, endings):
             group, text, known = judge(fn, data, lists, header, entry.lower())
             count[group] += 1
             total[group] += 1
             if group != "ok":
                 rows.append("  %-9s %s: %s" % (group, os.path.relpath(path, roms), text))
-            if group == "CUT SHORT":
+            if group in ("CUT SHORT", "smaller"):
                 short_all.append((os.path.relpath(path, roms), fn, known, endings, header))
-        out.append("== %s: %d ok, %d cut short, %d differ" % (entry, count["ok"], count["CUT SHORT"], count["differs"]))
+        out.append("== %s: %d ok, %d cut short, %d smaller than the list, %d differ" % (
+            entry, count["ok"], count["CUT SHORT"], count["smaller"], count["differs"]))
         out.extend(sorted(rows))
-    out.append("TOTAL: %d ok, %d cut short, %d differ or are not listed" % (total["ok"], total["CUT SHORT"], total["differs"]))
+    out.append("TOTAL: %d ok, %d cut short, %d smaller than the list (check), %d differ or are not listed" % (
+        total["ok"], total["CUT SHORT"], total["smaller"], total["differs"]))
     if sources and short_all:
-        out.append("== good copies of the cut-short games in: " + ", ".join(sources))
+        out.append("== copies that match the list, for the cut-short and smaller games, in: " + ", ".join(sources))
         for shown, fn, known, endings, header in short_all:
             want, keys, found = {c for _, _, c in known}, {title(n) for n, _, _ in known} | {title(fn)}, []
             for src in sources:
