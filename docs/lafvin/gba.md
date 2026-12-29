@@ -38,6 +38,12 @@ figures above gives 52.4 fps with four buffers (51.3 measured) and 59.7 with six
 for eight, 44 ms (`rg_audio_set_largest_submit` in `main.c`). The price is 2.9 KB of internal memory and sound up
 to 22 ms later. The 59.7 is an estimate until bench row 123 is run.
 
+The same log showed calm scenes at 30 drawn frames for minutes, although a drawn frame took 10 ms and all 60 had
+room. The automatic frame skipping remembered what drawing every frame had cost in the last busy scene and never
+tried again. It now tries again half a minute after it last had to skip more, and less often while that fails
+(`gbsp_frameskip_controller.h`; the kit's figures replayed in `tools/tests/test_gba_frameskip.c`). Whether the
+second core keeps up with 60 pictures a second is not known: Scaling Off sends half the data Fit does.
+
 The rest of a busy drawn frame is mostly the first core waiting for the second: the picture is drawn line by line
 on the second core (`gba_render` in `video.cpp`), which also scales and sends frames to the screen, and the first
 core stops whenever the game changes video memory while queued lines still need the old contents: about 58 times
