@@ -156,13 +156,13 @@ static inline __attribute__((always_inline)) void draw(uint8_t *fb, int pitch, c
     }
 }
 
-void IRAM_ATTR arc_draw(uint8_t *fb, int pitch, const arc_clip_t *clip, const arc_gfx_t *gfx, int code,
+void ARC_HOT arc_draw(uint8_t *fb, int pitch, const arc_clip_t *clip, const arc_gfx_t *gfx, int code,
                         const uint8_t *pens, bool flipx, bool flipy, int x, int y)
 {
     draw(fb, pitch, clip, gfx, code, pens, false, 0, flipx, flipy, x, y);
 }
 
-void IRAM_ATTR arc_draw_mask(uint8_t *fb, int pitch, const arc_clip_t *clip, const arc_gfx_t *gfx, int code,
+void ARC_HOT arc_draw_mask(uint8_t *fb, int pitch, const arc_clip_t *clip, const arc_gfx_t *gfx, int code,
                              const uint8_t *pens, int skip, bool flipx, bool flipy, int x, int y)
 {
     draw(fb, pitch, clip, gfx, code, pens, true, skip, flipx, flipy, x, y);
@@ -187,7 +187,7 @@ uint32_t arc_rgb332(uint8_t v)
            arc_resistors(ohms + 1, 2, v >> 6);
 }
 
-void IRAM_ATTR arc_upright(const uint8_t *raster, uint8_t *out, int out_pitch)
+void ARC_HOT arc_upright(const uint8_t *raster, uint8_t *out, int out_pitch)
 {
     int w = arc.game->board->width, h = arc.game->board->height;
     bool clockwise = arc.game->board->rotate == 90;

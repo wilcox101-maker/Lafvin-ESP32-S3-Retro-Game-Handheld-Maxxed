@@ -10,10 +10,15 @@
 #include <stdint.h>
 #include "z80.h"
 
-#ifdef ESP_PLATFORM
+// The inner loops run from internal RAM where there is room for them: the ESP32-S3 has it, the first ESP32 does not
+#if defined(ESP_PLATFORM) && __has_include(<sdkconfig.h>)
+#include <sdkconfig.h>
+#endif
+#ifdef CONFIG_IDF_TARGET_ESP32S3
 #include <esp_attr.h>
+#define ARC_HOT IRAM_ATTR
 #else
-#define IRAM_ATTR
+#define ARC_HOT
 #endif
 
 #define ARC_MAX_REGIONS 8

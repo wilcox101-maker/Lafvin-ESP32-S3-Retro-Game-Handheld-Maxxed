@@ -540,7 +540,7 @@ static void interrupt(z80_t *c)
 #define COMMA ,
 #define T(n) c->r.cycles -= (n)
 
-void IRAM_ATTR z80_run(z80_t *c, int cycles)
+void ARC_HOT z80_run(z80_t *c, int cycles)
 {
     c->r.cycles += cycles;
     while (c->r.cycles > 0)

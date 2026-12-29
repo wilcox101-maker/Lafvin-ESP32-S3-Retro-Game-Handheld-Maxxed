@@ -169,7 +169,7 @@ static bool init(void)
 static void reset(void) {}
 
 // 18.432 MHz / 6 = 3.072 MHz, 264 lines of 192 cycles. The interrupt comes as the beam leaves the picture.
-static void IRAM_ATTR frame(uint32_t buttons)
+static void ARC_HOT frame(uint32_t buttons)
 {
     pressed = buttons;
     if (S->irq_mask)

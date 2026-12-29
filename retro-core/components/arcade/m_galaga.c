@@ -396,7 +396,7 @@ static void star_frame(void)
 }
 
 // 264 lines of 192 CPU cycles, counted from the start of vertical blanking (line 224)
-static void IRAM_ATTR frame(uint32_t buttons)
+static void ARC_HOT frame(uint32_t buttons)
 {
     state_t *s = S;
     pressed = buttons;

@@ -7,7 +7,7 @@
 
 void wsg_write(wsg_t *s, uint8_t reg, uint8_t data) { s->regs[reg & 0x1F] = data & 0x0F; }
 
-void IRAM_ATTR wsg_mix(wsg_t *s, const uint8_t *prom, int32_t *mix, int count, int rate)
+void ARC_HOT wsg_mix(wsg_t *s, const uint8_t *prom, int32_t *mix, int count, int rate)
 {
     if (!s->enable)
         return;
@@ -84,7 +84,7 @@ static void env_clock(ay_t *s)
     s->env_vol = s->env_step ^ s->env_attack;
 }
 
-void IRAM_ATTR ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate)
+void ARC_HOT ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate)
 {
     const uint8_t *r = s->regs;
     int period[3], np = r[6] ? r[6] : 1;
