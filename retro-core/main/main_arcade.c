@@ -207,7 +207,7 @@ void arcade_main(void)
 
     // The buffer that the drawing code works in gains most from internal RAM. It comes before the game's own data,
     // which would break up the one block that is large enough. MEM_FAST falls back to the PSRAM.
-    borrow_emulator_memory();
+    borrow_emulator_memory(NULL);
     if (board->rotate)
         raster = rg_alloc(board->width * board->height, MEM_FAST);
     else
@@ -297,7 +297,7 @@ void arcade_main(void)
         sampleDebt -= count;
         int16_t mono[count];
         rg_audio_sample_t mixbuffer[count];
-        board->audio(mono, count);
+        arc_audio(mono, count);
         for (int i = 0; i < count; i++)
             mixbuffer[i].left = mixbuffer[i].right = mono[i];
 

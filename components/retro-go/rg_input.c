@@ -275,6 +275,11 @@ int64_t rg_input_get_last_activity(void)
     return last_activity;
 }
 
+void rg_input_reset_last_activity(void)
+{
+    last_activity = rg_system_timer();
+}
+
 void rg_input_init(void)
 {
     last_activity = rg_system_timer();

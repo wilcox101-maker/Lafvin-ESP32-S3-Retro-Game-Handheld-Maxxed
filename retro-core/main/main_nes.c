@@ -1,5 +1,7 @@
 #include "shared.h"
 #include "link_play.h"
+#include "borrow.h"
+#include <rg_btpad.h>
 
 #include <nofrendo.h>
 
@@ -279,6 +281,11 @@ void nes_main(void)
         RG_PANIC("BIOS file required.");
     else if (ret < 0)
         RG_PANIC("Unsupported ROM.");
+
+    // Bluetooth takes about 37 KB of internal RAM and leaves 5 KB of it free (measured on a kit). This comes after
+    // the picture buffers, or one of them would take most of the loan.
+    if (rg_btpad_get_enabled())
+        borrow_emulator_memory("nes");
 
     nes->blit_func = blit_screen;
 

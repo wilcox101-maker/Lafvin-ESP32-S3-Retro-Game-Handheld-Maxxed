@@ -507,6 +507,11 @@ void rg_display_set_backlight(display_backlight_t percent)
     lcd_set_backlight(config.backlight);
 }
 
+void rg_display_set_dark(bool dark)
+{
+    lcd_set_backlight(dark ? 0 : config.backlight);
+}
+
 display_backlight_t rg_display_get_backlight(void)
 {
     return config.backlight;
