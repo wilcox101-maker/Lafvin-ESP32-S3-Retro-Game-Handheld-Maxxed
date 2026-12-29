@@ -134,6 +134,7 @@ typedef struct {
     int color_theme;
     int start_screen;
     int show_preview;
+    int screensaver;  // minutes without a key before the screen saver starts, 0 = off
     int scroll_mode;
     int layout;       // LAYOUT_*
     int layout_lines; // list rows the current layout shows
@@ -172,6 +173,7 @@ void gui_update_theme(void);
 void gui_save_config(void);
 void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
+void gui_screensaver(void);
 void gui_set_preview(tab_t *tab, rg_image_t *preview);
 void gui_load_preview(tab_t *tab);
 void gui_draw_background(tab_t *tab, int shade);

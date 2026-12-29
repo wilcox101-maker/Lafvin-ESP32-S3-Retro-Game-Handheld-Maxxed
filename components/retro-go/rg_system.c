@@ -981,7 +981,7 @@ IRAM_ATTR int64_t rg_system_timer(void)
 #if defined(ESP_PLATFORM)
     return esp_timer_get_time();
 #elif defined(RG_TARGET_SDL2)
-    return (SDL_GetPerformanceCounter() * 1000000.f) / SDL_GetPerformanceFrequency();
+    return (int64_t)((double)SDL_GetPerformanceCounter() * 1000000.0 / (double)SDL_GetPerformanceFrequency()); // float lost whole seconds
 #endif
 }
 

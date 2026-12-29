@@ -18,6 +18,7 @@ retro_gui_t gui;
 #define SETTING_LANGUAGE        "Language"
 #define SETTING_COLOR_THEME     "ColorTheme"
 #define SETTING_SHOW_PREVIEW    "ShowPreview"
+#define SETTING_SCREENSAVER     "ScreenSaver"
 #define SETTING_SCROLL_MODE     "ScrollMode"
 #define SETTING_LAYOUT          "Layout"
 #define SETTING_HIDE_TAB(name)  strcat((char[99]){"HideTab."}, (name))
@@ -41,6 +42,7 @@ void gui_init(bool cold_boot)
         .start_screen = rg_settings_get_number(NS_APP, SETTING_START_SCREEN, START_SCREEN_AUTO),
         .show_preview = rg_settings_get_number(NS_APP, SETTING_SHOW_PREVIEW, PREVIEW_MODE_SAVE_COVER),
         .scroll_mode  = rg_settings_get_number(NS_APP, SETTING_SCROLL_MODE, SCROLL_MODE_CENTER),
+        .screensaver  = rg_settings_get_number(NS_APP, SETTING_SCREENSAVER, 2),
         .layout       = rg_gui_get_look(), // kept by rg_gui so every app's menus match
         .width        = rg_display_get_width(),
         .height       = rg_display_get_height(),
@@ -249,6 +251,7 @@ void gui_save_config(void)
     rg_settings_set_number(NS_APP, SETTING_START_SCREEN, gui.start_screen);
     rg_settings_set_number(NS_APP, SETTING_SHOW_PREVIEW, gui.show_preview);
     rg_settings_set_number(NS_APP, SETTING_SCROLL_MODE, gui.scroll_mode);
+    rg_settings_set_number(NS_APP, SETTING_SCREENSAVER, gui.screensaver);
     rg_settings_set_number(NS_APP, SETTING_COLOR_THEME, gui.color_theme);
     rg_settings_set_number(NS_APP, SETTING_STARTUP_MODE, gui.startup_mode);
     for (int i = 0; i < gui.tabs_count; i++)
@@ -549,6 +552,31 @@ static void draw_terminal(tab_t *tab)
     rg_gui_use_font(user_font);
 }
 
+#ifdef RG_GUI_DUMP_FRAMES // development aid for the SDL2 build: pages also go to .ppm files
+static void dump_frame(const char *prefix, int number)
+{
+    char dump_name[64];
+    snprintf(dump_name, sizeof(dump_name), "%s-%03d.ppm", prefix, number);
+    FILE *dump = fopen(dump_name, "wb");
+    if (dump)
+    {
+        fprintf(dump, "P6 %d %d 255\n", gui.surface->width, gui.surface->height);
+        for (int y = 0; y < gui.surface->height; y++)
+        {
+            const uint16_t *line = (const uint16_t *)((const uint8_t *)gui.surface->data + y * gui.surface->stride);
+            for (int x = 0; x < gui.surface->width; x++)
+            {
+                uint16_t c = line[x];
+                fputc((c >> 11) << 3, dump);
+                fputc(((c >> 5) & 0x3F) << 2, dump);
+                fputc((c & 0x1F) << 3, dump);
+            }
+        }
+        fclose(dump);
+    }
+}
+#endif
+
 // One pixel wide line straight into the page (the grid floor needs slanted lines)
 static void neon_line(int x0, int y0, int x1, int y1, rg_color_t color)
 {
@@ -567,16 +595,11 @@ static void neon_line(int x0, int y0, int x1, int y1, rg_color_t color)
     }
 }
 
-// Neon grid: an 80's sunset over a grid floor, titles in cyan and pink
-static void draw_neon(tab_t *tab)
+// The neon sunset and grid floor. The cross lines of the floor move towards the viewer with phase (0-7).
+static void neon_backdrop(int phase, int floor_bottom)
 {
     const rg_color_t night = RGB565(10, 2, 28), pink = RGB565(255, 40, 180), cyan = RGB565(90, 250, 255);
-    const rg_color_t lilac = RGB565(214, 180, 255), rose = RGB565(255, 150, 230), panel = RGB565(20, 8, 48);
-    const listbox_t *list = &tab->listbox;
-    const int W = gui.width, H = gui.height;
-    const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
-    const int foot = line + 4, horizon = H * 150 / 240;
-    char buffer[96];
+    const int W = gui.width, H = gui.height, horizon = H * 150 / 240;
 
     // Sky: deep purple getting lighter towards the horizon
     for (int y = 0; y < horizon; y += 2)
@@ -598,12 +621,31 @@ static void draw_neon(tab_t *tab)
     }
     // Floor
     rg_gui_draw_rect(0, horizon, W, H - horizon, 0, 0, night);
-    const int depth = H - foot - horizon;
-    for (int i = 1; i <= 8; i++)
-        rg_gui_draw_rect(0, horizon + depth * i * i / 64, W, 1, 0, 0, pink);
+    const int depth = floor_bottom - horizon;
+    for (int i = 0; i <= 8; i++)
+    {
+        int k = i * 8 + (phase & 7); // 0..71, squared for perspective
+        if (k > 0 && k <= 64)
+            rg_gui_draw_rect(0, horizon + depth * k * k / 4096, W, 1, 0, 0, pink);
+    }
     for (int i = -12; i <= 12; i++)
-        neon_line(W / 2 + i * W / 40, horizon, W / 2 + i * W * 3 / 16, H - foot, pink);
+        neon_line(W / 2 + i * W / 40, horizon, W / 2 + i * W * 3 / 16, floor_bottom, pink);
     rg_gui_draw_rect(0, horizon, W, 1, 0, 0, cyan);
+}
+
+// Neon grid: an 80's sunset over a grid floor, titles in cyan and pink
+static void draw_neon(tab_t *tab)
+{
+    const rg_color_t night = RGB565(10, 2, 28), pink = RGB565(255, 40, 180), cyan = RGB565(90, 250, 255);
+    const rg_color_t lilac = RGB565(214, 180, 255), rose = RGB565(255, 150, 230), panel = RGB565(20, 8, 48);
+    const listbox_t *list = &tab->listbox;
+    const int W = gui.width, H = gui.height;
+    const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+    const int foot = line + 4, horizon = H * 150 / 240;
+    const int depth = H - foot - horizon;
+    char buffer[96];
+
+    neon_backdrop(0, H - foot);
 
     // System name with a pink shadow, then its description and the count
     rg_gui_draw_text(9, 5, W - 12, tab->name, pink, C_TRANSPARENT, RG_TEXT_BIGGER);
@@ -705,29 +747,72 @@ void gui_redraw(void)
     }
 
     rg_gui_set_surface(NULL);
-#ifdef RG_GUI_DUMP_FRAMES // development aid for the SDL2 build: every page also goes to a .ppm file
+#ifdef RG_GUI_DUMP_FRAMES
     static int frame_number = 0;
-    char dump_name[64];
-    snprintf(dump_name, sizeof(dump_name), "frame-%03d.ppm", frame_number++);
-    FILE *dump = fopen(dump_name, "wb");
-    if (dump)
-    {
-        fprintf(dump, "P6 %d %d 255\n", gui.surface->width, gui.surface->height);
-        for (int y = 0; y < gui.surface->height; y++)
-        {
-            const uint16_t *line = (const uint16_t *)((const uint8_t *)gui.surface->data + y * gui.surface->stride);
-            for (int x = 0; x < gui.surface->width; x++)
-            {
-                uint16_t c = line[x];
-                fputc((c >> 11) << 3, dump);
-                fputc(((c >> 5) & 0x3F) << 2, dump);
-                fputc((c & 0x1F) << 3, dump);
-            }
-        }
-        fclose(dump);
-    }
+    dump_frame("frame", frame_number++);
 #endif
     rg_display_submit(gui.surface, 0);
+}
+
+// Screen saver for the game list: nothing stays in one place, and it wears the chosen look.
+// Any key ends it; the key does nothing else. Auto sleep still counts from the last key.
+void gui_screensaver(void)
+{
+    static const char *const word = "RETRO-GO";
+    const int W = gui.width, H = gui.height;
+    const int64_t started = rg_input_get_last_activity();
+    int x = W / 4, y = H / 4, dx = 2, dy = 1, frame = 0, tint = 0;
+
+    while (!rg_input_read_gamepad() && rg_input_get_last_activity() == started)
+    {
+        rg_display_sync(true);
+        rg_gui_set_surface(gui.surface);
+        const rg_rect_t box = rg_gui_draw_text(0, 0, 0, word, 0, 0, RG_TEXT_BIGGER | RG_TEXT_DUMMY_DRAW);
+        if (gui.layout == LAYOUT_NEON)
+        {
+            neon_backdrop(frame, H);
+            const int top = H * 150 / 240 - box.height - 4; // the word drifts across the sky only
+            if (y > top)
+                y = top, dy = -1;
+            rg_gui_draw_text(x + 1, y + 1, 0, word, RGB565(255, 40, 180), C_TRANSPARENT, RG_TEXT_BIGGER);
+            rg_gui_draw_text(x, y, 0, word, RGB565(90, 250, 255), C_TRANSPARENT, RG_TEXT_BIGGER);
+        }
+        else if (gui.layout == LAYOUT_TERMINAL)
+        {
+            static const rg_color_t tints[6] = {RGB565(255, 85, 255), RGB565(85, 255, 255), RGB565(255, 255, 85),
+                                                RGB565(85, 255, 85), C_WHITE, RGB565(255, 85, 85)};
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, C_BLACK);
+            rg_gui_draw_text(x, y, 0, "> RETRO-GO_", tints[tint % 6], C_BLACK, 0);
+        }
+        else
+        {
+            const bool wheel = gui.layout == LAYOUT_WHEEL;
+            const rg_color_t back = wheel ? RGB565(28, 28, 28) : C_BLACK, ink = wheel ? RGB565(255, 204, 51) : C_WHITE;
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, back);
+            rg_gui_draw_rect(x - 6, y - 4, box.width + 12, box.height + 8, 0, 0, ink);
+            rg_gui_draw_text(x, y, 0, word, back, ink, RG_TEXT_BIGGER);
+        }
+        rg_gui_set_surface(NULL);
+#ifdef RG_GUI_DUMP_FRAMES
+        if (frame % 25 == 0)
+            dump_frame("saver", frame);
+#endif
+        rg_display_submit(gui.surface, 0);
+
+        x += dx;
+        y += dy;
+        if (x < 8 || x + box.width > W - 8)
+            dx = -dx, x += dx * 2, tint++;
+        if (y < 6 || y + box.height > H - 6)
+            dy = -dy, y += dy * 2, tint++;
+        frame++;
+        rg_system_tick(0); // lets auto sleep take over when its time comes
+        rg_task_delay(70);
+    }
+    rg_input_wait_for_key(RG_KEY_ANY, false, 2000);
+    gui.joystick = 0;
+    gui.idle_counter = 0;
+    gui_redraw();
 }
 
 void gui_draw_preview(tab_t *tab)
