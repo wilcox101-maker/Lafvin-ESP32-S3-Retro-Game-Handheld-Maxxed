@@ -64,7 +64,7 @@ ARCADE = {
     "dkongjr": "Donkey Kong Junior", "xevious": "Xevious", "rallyx": "Rally-X", "nrallyx": "New Rally-X",
     "pbaction": "Pinball Action", "bombjack": "Bomb Jack", "bombjack2": "Bomb Jack", "timeplt": "Time Pilot", "timepltc": "Time Pilot",
     "timeplta": "Time Pilot", "pooyan": "Pooyan", "pooyans": "Pooyan", "pootan": "Pooyan", "mrdo": "Mr. Do!",
-    "mrdot": "Mr. Do!", "ladybug": "Lady Bug", "pengo": "Pengo", "pengoj": "Pengo", "scramble": "Scramble", "theend": "The End", "scobra": "Super Cobra",
+    "mrdot": "Mr. Do!", "ladybug": "Lady Bug", "pengo": "Pengo", "pengoj": "Pengo", "invaders": "Space Invaders", "scramble": "Scramble", "theend": "The End", "scobra": "Super Cobra",
     "tazmania": "Tazz-Mania", "losttomb": "Lost Tomb", "anteater": "Anteater", "turtles": "Turtles", "amidar": "Amidar",
 }
 REGIONS = {"usa": "U", "us": "U", "u": "U", "europe": "E", "e": "E", "uk": "E", "japan": "J", "j": "J", "world": "UEJ",

@@ -67,6 +67,7 @@ looks in its parent's zip for files it lacks.
 | `dkongjr.zip` | Donkey Kong Junior (US set F-2) | | |
 | `rallyx.zip` | Rally-X | | `m_rallyx.c` |
 | `nrallyx.zip` | New Rally-X | | |
+| `invaders.zip` | Space Invaders (Midway) | | `m_invaders.c` |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -110,9 +111,14 @@ Action sets have an encrypted program.
 **Pengo**: the stick walks, A pushes or breaks the ice block in front. Only `pengo` and `pengoj` run: the other Pengo
 sets (`pengoa`, `pengob`, `pengoc`, `pengoja`, `pengojb` and the copies of them) need Sega's encrypted CPU module.
 
+**Space Invaders**: left, right and A to fire. Its black and white picture is shown through the coloured film the
+cabinet had on the glass (green for the bases and the bottom line, red for the saucer's row); the *Colour film*
+switch takes it off. The game's seven sounds come from circuits, not a sound chip, and are worked out part by
+part: no sample files are needed.
+
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Mr. Do! and Lady Bug: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Space Invaders: 224 x 260; Mr. Do! and Lady Bug: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
@@ -120,6 +126,12 @@ normal way round: their 288 x 224 picture is shown as it is.
 
 ## Known gaps
 
+- **Space Invaders runs its Intel 8080 program on the Z80 core.** The two processors differ in the parity flag after
+  arithmetic, in decimal adjust after a subtraction, and in the opcodes the Z80 gave new meanings. A walk through
+  every instruction the program can reach (1,627 of them) found none of those, and after a played game the
+  machine's memory is the same as in MAME, which has a real 8080. Other games for this board are not covered by
+  that check, which is why only `invaders` is listed. Its fleet's four notes are much louder than its other
+  sounds, as in MAME.
 - **Mr. Do! (Universal's own version) has a protection chip that nobody has worked out.** As in MAME, the
   program is handed the answers it checks for; MAME's notes say the game goes wrong after the EXTRA reward without
   that. The Taito version's chip is known and is followed exactly. Not played that far here.
@@ -185,6 +197,10 @@ normal way round: their 288 x 224 picture is shown as it is.
   drifting stars, Moon Cresta's scrambled program and both games' banked graphics, Jump Bug's protection answers
   and sound chip, and the note voice of the sound circuit. The hum, shot and hit were each compared with MAME's
   sound by hand (held on: same pitch and level), and are not part of the automatic run.
+  For Space Invaders: the picture memory, both interrupts a picture, the shift register chip, the inputs, and
+  the extra-base tone. Each of the seven sounds (saucer, saucer hit, shot, invader hit, explosion, extra base, the
+  fleet's four notes) was also set off alone by a small test program and compared with MAME's recording in steps
+  of a twentieth of a second: same level and pitch throughout, by hand and not part of the automatic run.
   It does not cover what only a real game does.
 - A real set can be run on the PC with `run_board SET ZIPFOLDER OUT FRAMES` and `ARC_PRESS` for a coin and a start;
   the sixteen games on the Pac-Man and Scramble boards, and Galaxian, Moon Cresta and Jump Bug, were started that
