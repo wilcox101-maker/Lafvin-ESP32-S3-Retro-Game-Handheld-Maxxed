@@ -24,6 +24,8 @@ namespace
 		bool done;
 	};
 
+	const float ATTACK = 0.006f; // Seconds
+
 	enum kind : uint8_t { K_OFF, K_BASS, K_GUITAR, K_VIBES, K_PAD, K_KICK, K_TOM, K_SNARE, K_STICK, K_HAT, K_CRASH };
 
 	struct voice
@@ -53,7 +55,7 @@ namespace
 	channel channels[16];
 	float sine[1 << SINE_BITS];
 	uint32_t noise_state = 0x1234567;
-	float last_noise;
+	float last_noise, last_snare;
 	int rate = 22050;
 	bool playing, enabled = true;
 
@@ -168,7 +170,7 @@ namespace
 		// General MIDI programs by family: 8-15 chromatic percussion, 24-31 guitar, 32-39 bass
 		int family = channels[ch].program / 8;
 		v.what = family == 4 ? K_BASS : family == 3 ? K_GUITAR : family == 1 ? K_VIBES : K_PAD;
-		v.index = v.what == K_BASS ? 3.5f : v.what == K_GUITAR ? 2.5f : v.what == K_VIBES ? 1.2f : 1.f;
+		v.index = v.what == K_BASS ? 3.5f : v.what == K_GUITAR ? 2.5f : v.what == K_VIBES ? 0.6f : 1.f;
 	}
 
 	void event(track& t)
@@ -254,22 +256,25 @@ namespace
 		switch (v.what)
 		{
 		case K_BASS:
-			// A growl that mellows: modulator at the note's own pitch, depth falling to a third
-			v.index += (1.2f - v.index) * dt * 12.f;
-			v.amp = v.held ? v.amp : v.amp - dt * 20.f;
+			// A growl that mellows: modulator at the note's own pitch, depth falling away. The note dies down
+			// while held and lets go over a tenth of a second, as a General MIDI synth bass does
+			v.index += (0.8f - v.index) * dt * 12.f;
+			v.amp *= 1.f - dt * (v.held ? 3.5f : 22.f);
 			v.mod_phase += f * dt;
 			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * 0.9f;
 			break;
 		case K_GUITAR:
-			// Plucked and damped: bright for an instant, gone in a quarter of a second
-			v.index *= 1.f - dt * 40.f;
-			v.amp *= 1.f - dt * (v.held ? 9.f : 30.f);
-			v.mod_phase += f * 2.f * dt;
-			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * 0.8f;
+			// Plucked and damped. It keeps some of its overtones to the end: left to fade to a pure tone,
+			// the high notes of the tune came out as plinks
+			v.index += (0.9f - v.index) * dt * 25.f;
+			v.amp *= 1.f - dt * (v.held ? 14.f : 30.f);
+			v.mod_phase += f * dt;
+			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * 1.1f;
 			break;
 		case K_VIBES:
-			// A bar struck: modulator four times up for the ring, a slow wobble, a long fade
-			v.index *= 1.f - dt * 6.f;
+			// A bar struck: modulator four times up for the ring, which is gone in a tenth of a second and
+			// leaves a nearly pure note, a slow wobble, a long fade
+			v.index *= 1.f - dt * 14.f;
 			v.amp *= 1.f - dt * (v.held ? 2.5f : 8.f);
 			v.mod_phase += f * 4.f * dt;
 			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * (0.8f + 0.2f * wave(v.age * 5.f));
@@ -292,10 +297,15 @@ namespace
 			out = wave(v.phase);
 			break;
 		case K_SNARE:
+		{
 			f = 185.f;
 			v.amp *= 1.f - dt * 18.f;
-			out = noise() * 0.7f + wave(v.phase) * 0.4f;
+			// Noise with the top taken off, over the drum's own note
+			float n = noise();
+			out = (n + last_snare) * 0.3f + wave(v.phase) * 0.5f;
+			last_snare = n;
 			break;
+		}
 		case K_STICK:
 			f = 1700.f;
 			v.amp *= 1.f - dt * 70.f;
@@ -321,7 +331,9 @@ namespace
 			v.mod_phase -= static_cast<int>(v.mod_phase);
 		if (v.amp < 0.002f)
 			v.what = K_OFF;
-		return out * v.amp * v.level;
+		// The pitched parts come in over a few thousandths of a second instead of with a click
+		float attack = v.what <= K_PAD && v.age < ATTACK ? v.age * (1.f / ATTACK) : 1.f;
+		return out * v.amp * v.level * attack;
 	}
 }
 
