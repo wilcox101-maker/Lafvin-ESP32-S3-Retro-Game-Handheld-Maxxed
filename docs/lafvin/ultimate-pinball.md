@@ -82,9 +82,10 @@ and in play a short stall now and then (17 pages is about 70 ms). Hunting and Ne
 5 MB or a smarter choice of what to keep. The 4 MB does not count the interpreter's own tables, the kit's screen
 buffer and the sound buffer, well under 0.5 MB together.
 
-## On the kit (written, built, never run on a kit)
+## On the kit: experimental (written, built, never run on a kit)
 
-The launcher has an **Ultimate Pinball** tab (`upb`). Copy your own tables into `roms/upb` on the card: for each
+**The tab is experimental.** It may load slowly and play below full speed, or not start at all; nothing about it
+has been tried on a kit. The launcher has an **Ultimate Pinball** tab (`upb`). Copy your own tables into `roms/upb` on the card: for each
 table its program, its sounds and its 640x480 pictures, for example `SPACERAN.EXE`, `SPACERAN.BNK` and
 `SR_G640.BNK`. The `_G800` and `_G1024` files are not needed. The tab lists every `.EXE` that has a `.BNK` of the
 same name, so the game's launcher and uninstaller stay out of the list.
