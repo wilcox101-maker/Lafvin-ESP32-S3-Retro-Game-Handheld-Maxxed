@@ -96,7 +96,7 @@ void TSink::TimerExpired(int timerId, void* caller)
 {
 	auto sink = static_cast<TSink*>(caller);
 	auto ball = sink->PinballTable->BallList.at(0);
-	if (pb::FullTiltTable)
+	if (pb::FullTiltMode)
 	{
 		// a sink may give back a ball while others are in play: wait while one is in the way, then take a spare
 		auto table = sink->PinballTable;

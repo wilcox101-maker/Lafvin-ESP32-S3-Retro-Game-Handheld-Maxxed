@@ -221,6 +221,9 @@ component_tag<TRollover> control_roll181_tag = {"a_roll181", nullptr};
 component_tag<TRollover> control_roll182_tag = {"a_roll182", nullptr};
 component_tag<TRollover> control_roll183_tag = {"a_roll183", nullptr};
 component_tag<TRollover> control_roll184_tag = {"a_roll184", nullptr};
+component_tag<TLight> control_lite38_tag = {"lite38", nullptr};
+component_tag<TLight> control_lite39_tag = {"lite39", nullptr};
+component_tag<TLight> control_lite40_tag = {"lite40", nullptr};
 component_tag<TSink> control_sink1_tag = {"v_sink1", nullptr};
 component_tag<TSink> control_sink2_tag = {"v_sink2", nullptr};
 component_tag<TSink> control_sink3_tag = {"v_sink3", nullptr};
@@ -381,8 +384,10 @@ component_info control::score_components[88]
 };
 
 
-component_tag_base* control::simple_components[142]
+component_tag_base* control::simple_components[145]
 {
+	// The three multiball lights of the Full Tilt! edition
+	&control_lite38_tag, &control_lite39_tag, &control_lite40_tag,
 	&control_lite8_tag,
 	&control_lite9_tag,
 	&control_lite10_tag,
@@ -591,7 +596,7 @@ void control::make_links(TPinballTable* table)
 		}
 	}
 
-	for (int i = 0; i < 142; ++i)
+	for (int i = 0; i < 145; ++i)
 		make_component_link(simple_components[i]);
 }
 
@@ -743,16 +748,56 @@ void control::table_set_flag_lights()
 	control_info_text_box_tag.Component->Display(pinball::get_rc_string(51, 0), 2.0);
 }
 
-void control::table_set_multiball()
+// Full Tilt!: three more balls come out of the wormholes after "time" seconds (SpaceCadetPinball's
+// table_set_multiball). The Windows edition has the message and nothing else.
+void control::table_set_multiball(float time)
 {
-	control_info_text_box_tag.Component->Display(pinball::get_rc_string(16, 0), 2.0);
+	if (!pb::FullTiltMode)
+	{
+		control_info_text_box_tag.Component->Display(pinball::get_rc_string(16, 0), 2.0);
+		return;
+	}
+	if (TableG->MultiballCount <= 1)
+	{
+		TableG->MultiballCount += 3;
+		control_sink1_tag.Component->Message(56, time);
+		control_sink2_tag.Component->Message(56, time);
+		control_sink3_tag.Component->Message(56, time);
+		for (auto tag : {&control_lite38_tag, &control_lite39_tag, &control_lite40_tag})
+			if (tag->Component)
+				tag->Component->Message(7, -1.0f);
+		control_info_text_box_tag.Component->Display(pinball::get_rc_string(16, 0), 2.0);
+		midi::play_track(3, true);
+	}
 }
 
 void control::table_bump_ball_sink_lock()
 {
+	if (pb::FullTiltMode)
+	{
+		// Full Tilt!: the ball stays in the wormhole and the plunger sends out another; the third starts multiball
+		if (TableG->MultiballCount <= 1)
+		{
+			TableG->MultiballCount--;
+			if (TableG->BallLockedCounter == 2)
+			{
+				control_soundwave41_tag.Component->Play();
+				table_set_multiball(2.0f);
+				TableG->BallLockedCounter = 0;
+			}
+			else
+			{
+				TableG->BallLockedCounter = TableG->BallLockedCounter + 1;
+				control_soundwave44_tag.Component->Play();
+				control_info_text_box_tag.Component->Display(pinball::get_rc_string(1, 0), 2.0);
+				TableG->Plunger->Message(1018, 2.0f);
+			}
+		}
+		return;
+	}
 	if (TableG->BallLockedCounter == 2)
 	{
-		table_set_multiball();
+		table_set_multiball(0.0f);
 		TableG->BallLockedCounter = 0;
 	}
 	else
@@ -791,8 +836,12 @@ bool control::light_on(component_tag<TLight>* tag)
 	return light->BmpIndex1 || light->FlasherFlag2 || light->FlasherActive;
 }
 
-int control::SpecialAddScore(int score)
+int control::SpecialAddScore(int score, bool mission)
 {
+	// Full Tilt!: finishing a mission pays the jackpot as well
+	if (mission && pb::FullTiltMode)
+		score += TableG->ScoreSpecial3;
+
 	int prevFlag1 = TableG->ScoreSpecial3Flag;
 	TableG->ScoreSpecial3Flag = 0;
 	int prevFlag2 = TableG->ScoreSpecial2Flag;
@@ -804,6 +853,10 @@ int control::SpecialAddScore(int score)
 	TableG->ScoreSpecial2Flag = prevFlag2;
 	TableG->ScoreMultiplier = prevMult;
 	TableG->ScoreSpecial3Flag = prevFlag1;
+
+	// Full Tilt!: and the jackpot starts again at half a million
+	if (mission && pb::FullTiltMode)
+		TableG->ScoreSpecial3 = 500000;
 	return addedScore;
 }
 
@@ -1092,7 +1145,8 @@ void control::ReentryLanesRolloverControl(int code, TPinballComponent* caller)
 		{
 			if (light->BmpIndex1)
 			{
-				light->Message(20, 0.0);
+				if (!pb::FullTiltMode)
+					light->Message(20, 0.0);
 			}
 			else
 			{
@@ -1119,12 +1173,10 @@ void control::BumperGroupControl(int code, TPinballComponent* caller)
 {
 	if (code == 61)
 	{
-		/*Bug in the original. Caller (TComponentGroup) is accessed beyond bounds at 0x4E*/
-		if (static_cast<TBumper*>(caller)->BmpIndex)
-		{
-			caller->Message(48, 60.0);
-			caller->Message(13, 0.0);
-		}
+		// The original read a bumper's field from the group here, which is past the end of the group's
+		// memory. Current SpaceCadetPinball sends both messages every time; so does this.
+		caller->Message(48, 60.0);
+		caller->Message(13, 0.0);
 	}
 }
 
@@ -1148,7 +1200,8 @@ void control::LaunchLanesRolloverControl(int code, TPinballComponent* caller)
 		{
 			if (light->BmpIndex1)
 			{
-				light->Message(20, 0.0);
+				if (!pb::FullTiltMode)
+					light->Message(20, 0.0);
 			}
 			else
 			{
@@ -1419,7 +1472,18 @@ void control::WormHoleControl(int code, TPinballComponent* caller)
 			control_lite110_tag.Component->Message(20, 0.0);
 			if (lite4Msg == sinkFlag + 1)
 			{
-				if (TableG->MultiballFlag)
+				if (TableG->MultiballFlag && pb::FullTiltMode)
+				{
+					if (TableG->MultiballCount == 1)
+					{
+						table_bump_ball_sink_lock();
+						TableG->AddScore(10000);
+						return;
+					}
+					table_set_replay(4.0);
+					TableG->AddScore(50000);
+				}
+				else if (TableG->MultiballFlag)
 				{
 					table_bump_ball_sink_lock();
 					TableG->AddScore(10000);
@@ -2083,10 +2147,14 @@ void control::HyperspaceKickOutControl(int code, TPinballComponent* caller)
 		}
 	case 1:
 		{
-			auto addedScore = SpecialAddScore(TableG->ScoreSpecial3);
-			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(14, 0), addedScore);
-			control_info_text_box_tag.Component->Display(Buffer, 2.0);
-			TableG->ScoreSpecial3 = 20000;
+			// Full Tilt!: the jackpot is paid with a mission, not here
+			if (!pb::FullTiltMode)
+			{
+				auto addedScore = SpecialAddScore(TableG->ScoreSpecial3);
+				snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(14, 0), addedScore);
+				control_info_text_box_tag.Component->Display(Buffer, 2.0);
+				TableG->ScoreSpecial3 = 20000;
+			}
 			break;
 		}
 	case 2:
@@ -2143,7 +2211,8 @@ void control::HyperspaceKickOutControl(int code, TPinballComponent* caller)
 
 		if (TableG->MultiballFlag)
 		{
-			table_set_multiball();
+			float duration = pb::FullTiltMode ? control_soundwave41_tag.Component->Play() : 0.0f;
+			table_set_multiball(duration);
 		}
 		if (TableG->ScoreSpecial3 < 100000)
 			TableG->ScoreSpecial3 = 100000;
@@ -2161,7 +2230,7 @@ void control::HyperspaceKickOutControl(int code, TPinballComponent* caller)
 		}
 		else
 		{
-			if (someFlag < 1 || someFlag > 3)
+			if (someFlag < (!pb::FullTiltMode ? 1 : 2) || someFlag > 3)
 			{
 				auto duration = control_soundwave41_tag.Component->Play();
 				control_soundwave36_1_tag.Component->Play();
@@ -2377,6 +2446,23 @@ void control::BallDrainControl(int code, TPinballComponent* caller)
 			{
 				control_soundwave27_tag.Component->Play();
 				--TableG->UnknownP75;
+			}
+			else if (pb::FullTiltMode && TableG->MultiballCount)
+			{
+				// Full Tilt!: balls are still in play; the multiball lights go out as they are lost
+				if (TableG->MultiballCount == 1)
+				{
+					if (control_lite38_tag.Component)
+						control_lite38_tag.Component->Message(20, 0.0f);
+					if (control_lite39_tag.Component)
+						control_lite39_tag.Component->Message(20, 0.0f);
+					midi::play_track(1, false);
+				}
+				else if (TableG->MultiballCount == 2)
+				{
+					if (control_lite40_tag.Component)
+						control_lite40_tag.Component->Message(20, 0.0f);
+				}
 			}
 			else
 			{
@@ -2595,7 +2681,7 @@ void control::AlienMenacePartTwoController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(130, 0), 4.0);
-			int addedScore = SpecialAddScore(750000);
+			int addedScore = SpecialAddScore(750000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(7))
 			{
@@ -2627,7 +2713,7 @@ void control::BlackHoleThreatController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(124, 0), 4.0);
-			int addedScore = SpecialAddScore(1000000);
+			int addedScore = SpecialAddScore(1000000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(8))
 			{
@@ -2752,7 +2838,7 @@ void control::BugHuntController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(126, 0), 4.0);
-			int addedScore = SpecialAddScore(750000);
+			int addedScore = SpecialAddScore(750000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(7))
 			{
@@ -2827,7 +2913,7 @@ void control::CosmicPlaguePartTwoController(int code, TPinballComponent* caller)
 		control_lite198_tag.Component->MessageField = 1;
 		MissionControl(66, nullptr);
 		control_mission_text_box_tag.Component->Display(pinball::get_rc_string(141, 0), 4.0);
-		int addedScore = SpecialAddScore(1750000);
+		int addedScore = SpecialAddScore(1750000, true);
 		snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 		if (!AddRankProgress(11))
 		{
@@ -2871,7 +2957,7 @@ void control::DoomsdayMachineController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(138, 0), 4.0);
-			int addedScore = SpecialAddScore(1250000);
+			int addedScore = SpecialAddScore(1250000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(9))
 			{
@@ -3012,7 +3098,7 @@ void control::LaunchTrainingController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(111, 0), 4.0);
-			int addedScore = SpecialAddScore(500000);
+			int addedScore = SpecialAddScore(500000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(6))
 			{
@@ -3094,7 +3180,7 @@ void control::MaelstromPartEightController(int code, TPinballComponent* caller)
 		control_lite130_tag.Component->Message(20, 0.0);
 		control_lite198_tag.Component->MessageField = 1;
 		MissionControl(66, nullptr);
-		int addedScore = SpecialAddScore(5000000);
+		int addedScore = SpecialAddScore(5000000, true);
 		snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 		control_info_text_box_tag.Component->Display(pinball::get_rc_string(48, 0), 4.0);
 		if (!AddRankProgress(18))
@@ -3356,7 +3442,7 @@ void control::PracticeMissionController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(108, 0), 4.0);
-			int addedScore = SpecialAddScore(500000);
+			int addedScore = SpecialAddScore(500000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(6))
 			{
@@ -3419,7 +3505,7 @@ void control::ReconnaissanceController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(136, 0), 4.0);
-			int addedScore = SpecialAddScore(1250000);
+			int addedScore = SpecialAddScore(1250000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(9))
 			{
@@ -3470,7 +3556,7 @@ void control::ReentryTrainingController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(113, 0), 4.0);
-			int addedScore = SpecialAddScore(500000);
+			int addedScore = SpecialAddScore(500000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(6))
 			{
@@ -3511,7 +3597,7 @@ void control::RescueMissionController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(129, 0), 4.0);
-			int addedScore = SpecialAddScore(750000);
+			int addedScore = SpecialAddScore(750000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(7))
 			{
@@ -3584,7 +3670,7 @@ void control::SatelliteController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(133, 0), 4.0);
-			int addedScore = SpecialAddScore(1250000);
+			int addedScore = SpecialAddScore(1250000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(9))
 			{
@@ -3657,7 +3743,7 @@ void control::ScienceMissionController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(115, 0), 4.0);
-			int addedScore = SpecialAddScore(750000);
+			int addedScore = SpecialAddScore(750000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(9))
 			{
@@ -3694,7 +3780,7 @@ void control::SecretMissionGreenController(int code, TPinballComponent* caller)
 		control_lite198_tag.Component->MessageField = 1;
 		MissionControl(66, nullptr);
 		control_mission_text_box_tag.Component->Display(pinball::get_rc_string(145, 0), 4.0);
-		int addedScore = SpecialAddScore(1500000);
+		int addedScore = SpecialAddScore(1500000, true);
 		snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 		if (!AddRankProgress(10))
 		{
@@ -3797,7 +3883,7 @@ void control::SelectMissionController(int code, TPinballComponent* caller)
 					control_lite198_tag.Component->MessageField = control_lite56_tag.Component->MessageField;
 					auto scoreId = control_lite56_tag.Component->MessageField - 2;
 					MissionControl(66, nullptr);
-					int addedScore = SpecialAddScore(mission_select_scores[scoreId]);
+					int addedScore = SpecialAddScore(!pb::FullTiltMode ? mission_select_scores[scoreId] : 100000);
 					snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(77, 0), addedScore);
 					control_mission_text_box_tag.Component->Display(Buffer, 4.0);
 					midi::play_track(2, true);
@@ -4001,7 +4087,7 @@ void control::SpaceRadiationController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(121, 0), 4.0);
-			int addedScore = SpecialAddScore(1000000);
+			int addedScore = SpecialAddScore(1000000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(8))
 			{
@@ -4054,7 +4140,7 @@ void control::StrayCometController(int code, TPinballComponent* caller)
 			control_lite198_tag.Component->MessageField = 1;
 			MissionControl(66, nullptr);
 			control_mission_text_box_tag.Component->Display(pinball::get_rc_string(119, 0), 4.0);
-			int addedScore = SpecialAddScore(1000000);
+			int addedScore = SpecialAddScore(1000000, true);
 			snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(78, 0), addedScore);
 			if (!AddRankProgress(8))
 			{
