@@ -385,7 +385,10 @@ void app_main(void)
 {
 #elif defined(XTENSA_ARCH) /* GBSP_BACKEND_VARIANT */
 #ifdef HAVE_DYNAREC
-#define GBSP_TASK_STACK (20 * 1024)
+/* 20 KB upstream. On the LAFVIN kit the log showed 3.6 KB of it left in play and 2.4 KB after the
+ * plain menus (this fork's menus are drawn differently), with the save menus still deeper, and one
+ * panic on a menu pick. 28 KB gives the menus room; it comes out of internal RAM (41 KB was free). */
+#define GBSP_TASK_STACK (28 * 1024)
 static void gbsp_main(void);
 static void gbsp_task(void *arg)
 {
@@ -626,6 +629,11 @@ void app_main(void)
                 joystick |= gbsp_shoulders_chooser();
             }
         }
+#ifdef GBSP_SELFTEST
+        if (gbsp_selftest_menu_due())
+            joystick |= RG_KEY_MENU;
+#define rg_gui_game_menu gbsp_selftest_menu
+#endif
         gp_input_keys = joystick;
         const bool drawn = !skip_next_frame;
         if (joystick & (RG_KEY_MENU | RG_KEY_OPTION)) {

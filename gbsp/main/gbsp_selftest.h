@@ -20,6 +20,31 @@ static uint32_t gbsp_selftest_keys(void)
     return (st_frame / 30) % 2 ? play[(st_frame / 60) % 6] : 0;
 }
 
+/* Stands in for the game menu: the code around rg_gui_game_menu() in main.c runs as on the kit
+ * (ROM cache block released and restored), and this does what the menu entries would do. */
+static bool gbsp_selftest_menu_due(void)
+{
+    static uint32_t last;
+    if (st_frame < 1000 || st_frame % 120 != 40 || st_frame >= 1000 + 120 * 4 || st_frame == last)
+        return false;
+    last = st_frame;   /* the menu pass skips the frame, so the counter stands still */
+    return true;
+}
+
+static void gbsp_selftest_menu(void)
+{
+    static int step;
+    bool ok = true;
+    switch (step++)
+    {
+    case 0: ok = rg_emu_save_state(0); break;
+    case 1: ok = rg_emu_load_state(0); break;
+    case 2: ok = rg_emu_reset(false); break;
+    case 3: ok = rg_emu_reset(true); break;
+    }
+    printf("GBATEST menu step %d %s\n", step, ok ? "ok" : "FAILED");
+}
+
 static void gbsp_selftest_frame(const uint16_t *screen, const int16_t *audio, size_t samples)
 {
     uint32_t h = 2166136261u;

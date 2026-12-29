@@ -360,7 +360,7 @@ static void system_monitor_task(void *arg)
                 app.frameskip--;
                 RG_LOGI("Reduced frameskip to %d", app.frameskip);
             }
-            else if (speed < 96.f && statistics.busyPercent > 85.f && app.frameskip < 5)
+            else if (speed < 96.f && statistics.busyPercent > 85.f && app.frameskip >= 0 && app.frameskip < 5) // below 0: the app skips frames by its own rule (gbsp)
             {
                 app.frameskip++;
                 RG_LOGI("Raised frameskip to %d", app.frameskip);
