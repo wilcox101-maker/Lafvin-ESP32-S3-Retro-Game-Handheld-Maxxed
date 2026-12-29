@@ -88,7 +88,7 @@ static RTC_NOINIT_ATTR panic_trace_t panicTrace;
 // static RTC_NOINIT_ATTR boot_config_t bootConfig;
 static RTC_NOINIT_ATTR time_t rtcValue;
 static bool panicTraceCleared = false;
-static bool exitCalled = false;
+static volatile bool exitCalled = false; // set by one task, read by the monitor task
 static int overclockLevel, overclockMhz;
 static uint32_t indicators;
 static rg_color_t ledColor = -1;
@@ -370,7 +370,8 @@ static void system_monitor_task(void *arg)
         if (statistics.lastTick < rg_system_timer() - app.tickTimeout)
         {
             // App hasn't ticked in a while, listen for MENU presses to give feedback to the user
-            if (rg_input_wait_for_key(RG_KEY_MENU, true, 1000))
+            // On the way out the input task ends and leaves every key "pressed", and the display is already gone
+            if (rg_input_wait_for_key(RG_KEY_MENU, true, 1000) && !exitCalled)
             {
                 const char *message = "App unresponsive... Hold MENU to quit!";
                 // Drawing at this point isn't safe. But the alternative is being frozen...
@@ -379,6 +380,9 @@ static void system_monitor_task(void *arg)
                     RG_PANIC("Application terminated!"); // We're not in a nice state, don't normal exit
             }
         }
+
+        if (exitCalled) // the card may be gone by now
+            break;
 
         int seconds = (int)difftime(prevTime, rtcValue);
         if (abs(seconds) > 60)
@@ -952,7 +956,12 @@ static void idle_sleep(void)
     busy = true;
     rg_audio_set_mute(true);
     rg_gui_draw_message("No input for %d minutes.\nGoing to sleep...\n\nPress any key to stay awake.", autoSleepMinutes);
-    bool cancelled = rg_input_wait_for_key(RG_KEY_ANY, true, 8000);
+    bool cancelled = false;
+    for (int i = 0; i < 16 && !cancelled; ++i)
+    {
+        statistics.lastTick = rg_system_timer(); // waiting here isn't a frozen app
+        cancelled = rg_input_wait_for_key(RG_KEY_ANY, true, 500);
+    }
     if (!cancelled)
     {
         // A game is saved to its current slot first; saving also sets the boot flags to resume
