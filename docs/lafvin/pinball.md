@@ -3,9 +3,9 @@
 The **Pinball** tab plays 3D Pinball: Space Cadet, the table that came with Windows. It is part of the `retro-core`
 app, so it needs no partition of its own. It is built for the ESP32-S3 only (it needs the 8 MB of PSRAM).
 
-> **Status: plays on a PC with the real game files (a ball launches, scores, drains and the next one is served). It
-> has been built for the kit but has not run on it.** Speed on the kit is not known. Bench rows 55 to 58 in
-> [`bench-sheet.md`](bench-sheet.md) are the first real test.
+> **Status: runs on the kit.** First run on the owner's kit (2026-12-29, screen at 80 MHz): the table shows, the
+> controls and sound effects work, speed 100% at 60 frames a second with the processor 62% busy. That was before
+> music was added; music has only run on a PC so far. Bench rows 55 to 59 in [`bench-sheet.md`](bench-sheet.md).
 
 ## What you need
 
@@ -20,7 +20,7 @@ Copy the whole folder's files into the card's `roms/pin` folder:
 | `PINBALL.DAT` | The table: pictures, shapes, rules. Pick this one in the Pinball tab. |
 | `pinball.exe` | The font of the message boxes is read out of it. Nothing in it is run. Without it the game uses the font in `PINBALL2.MID` (yes, that file is a font) |
 | `SOUND*.WAV` | Sound effects. The game plays silently without them |
-| `PINBALL.MID` | Music. Not played yet |
+| `PINBALL.MID` | Music, played by a small synthesizer in the firmware (see below) |
 
 ## Buttons
 
@@ -33,7 +33,8 @@ Copy the whole folder's files into the card's `roms/pin` folder:
 | SELECT | Bump the table from the left |
 | D-pad right | Bump the table from the right |
 | START | Pause and carry on; after the last ball, a new game |
-| MENU | The firmware's menu (Reset starts a new game) |
+| MENU | The firmware's menu (Reset starts a new game); its top line shows the speed |
+| OPTION | Options: Music on or off |
 
 Too many bumps tilt the table, as on the real thing.
 
@@ -49,10 +50,13 @@ Too many bumps tilt the table, as on the real thing.
   4 MB, which fits the kit's 8 MB. The pictures were compared with the 32-bit build on 25 frames of a test run: the
   same, pixel for pixel.
 - Sound effects are mixed in the firmware at 22050 Hz, up to 8 at once.
+- Music: the game's tune is a MIDI file, which is a list of notes and needs instruments to play it. The firmware has a
+  small synthesizer of its own for the file's four parts (synth bass, muted guitar, vibraphone, drums), so no sound
+  bank has to be found or copied. It is the same tune played by simpler instruments than a PC's. OPTION > Music
+  turns it off.
 
 ## Not there yet
 
-- Music.
 - High scores are forgotten at power-off, and there is no save state.
 - One player only (the game's two to four player mode has no menu here).
 - Full Tilt! Pinball's `CADET.DAT` is not handled.

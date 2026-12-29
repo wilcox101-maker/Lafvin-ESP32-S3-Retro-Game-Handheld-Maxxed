@@ -37,12 +37,12 @@ public:
 	static bool SkipError() { return true; }
 };
 
-// No music yet: the game's PINBALL.MID needs a MIDI synthesizer
+// Music: music.cpp plays the game's PINBALL.MID with its own small synthesizer
 class midi
 {
 public:
-	static int play_pb_theme() { return 0; }
-	static int music_stop() { return 0; }
-	static int music_init() { return 0; }
-	static void music_shutdown() {}
+	static int play_pb_theme();
+	static int music_stop();
+	static int music_init();
+	static void music_shutdown();
 };

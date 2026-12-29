@@ -29,6 +29,27 @@ static void event_handler(int event, void *arg)
         rg_display_submit(currentUpdate, 0);
 }
 
+static const char *SETTING_MUSIC = "music";
+
+static rg_gui_event_t music_cb(rg_gui_option_t *opt, rg_gui_event_t event)
+{
+    bool on = rg_settings_get_number(NS_APP, SETTING_MUSIC, 1);
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT || event == RG_DIALOG_ENTER)
+    {
+        on = !on;
+        rg_settings_set_number(NS_APP, SETTING_MUSIC, on);
+        pin_music_enable(on);
+    }
+    strcpy(opt->value, !pin_has_music() ? _("No PINBALL.MID") : on ? _("On") : _("Off"));
+    return RG_DIALOG_VOID;
+}
+
+static void options_handler(rg_gui_option_t *dest)
+{
+    *dest++ = (rg_gui_option_t){0, _("Music"), "-", RG_DIALOG_FLAG_NORMAL, &music_cb};
+    *dest++ = (rg_gui_option_t)RG_DIALOG_END;
+}
+
 static bool reset_handler(bool hard)
 {
     pin_new_game();
@@ -46,11 +67,12 @@ void pinball_main(void)
         .reset = &reset_handler,
         .screenshot = &screenshot_handler,
         .event = &event_handler,
+        .options = &options_handler,
     };
     app = rg_system_reinit(PIN_SAMPLE_RATE, &handlers, NULL);
 
-    updates[0] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_FAST);
-    updates[1] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_FAST);
+    updates[0] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
+    updates[1] = rg_surface_create(PIN_OUT_WIDTH, PIN_OUT_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
     currentUpdate = updates[0];
 
     // The engine wants the folder with a slash on the end
@@ -59,6 +81,7 @@ void pinball_main(void)
     const char *error = pin_init(folder, PIN_SAMPLE_RATE);
     if (error)
         pin_fatal(error);
+    pin_music_enable(rg_settings_get_number(NS_APP, SETTING_MUSIC, 1));
 
     rg_system_set_tick_rate(60);
     app->frameskip = 0;

@@ -15,7 +15,11 @@ It writes, into the current folder:
 
 - `frame-NNNN.ppm`: the game's own 600x416 picture, once a second
 - `kit-NNNN.ppm`: the same moment as the kit shows it, 320x240
-- `sound.raw`: the sound effects, 16-bit mono at 22050 Hz
+- `sound.raw`: the sound effects and the music, 16-bit mono at 22050 Hz
+
+A third word after the frame count (`... 1500 idle`) presses nothing, which leaves the music almost alone in
+`sound.raw`. Colours in the pictures were red-for-blue until 2026-12-29 (fixed in `gdrv.h`); compare with the game's
+own `table.bmp` if in doubt.
 
 The script holds the plunger for a second every ten seconds and works the two flippers in turn, which is enough to
 launch a ball, score and lose it. Last run with the Windows XP files (PINBALL.DAT of 928,700 bytes): 1500 frames, the
