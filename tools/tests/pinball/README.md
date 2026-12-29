@@ -1,0 +1,22 @@
+# Space Cadet on a PC, with no screen
+
+Builds the engine in `retro-core/components/pinball` with a small test program that presses buttons by script and
+writes what the game shows and plays. It needs your own copy of the game's data files (see
+[`docs/lafvin/pinball.md`](../../../docs/lafvin/pinball.md)); they are not in this repository.
+
+```sh
+g++ -std=c++17 -O1 -Iretro-core/components/pinball retro-core/components/pinball/*.cpp \
+    tools/tests/pinball/harness.cpp -o /tmp/pinball-harness
+mkdir /tmp/pinball-out && cd /tmp/pinball-out
+/tmp/pinball-harness /path/to/Pinball/ 1500      # the folder, with a slash on the end; number of frames
+```
+
+It writes, into the current folder:
+
+- `frame-NNNN.ppm`: the game's own 600x416 picture, once a second
+- `kit-NNNN.ppm`: the same moment as the kit shows it, 320x240
+- `sound.raw`: the sound effects, 16-bit mono at 22050 Hz
+
+The script holds the plunger for a second every ten seconds and works the two flippers in turn, which is enough to
+launch a ball, score and lose it. Last run with the Windows XP files (PINBALL.DAT of 928,700 bytes): 1500 frames, the
+score reaches 5000, the ball drains and the next is served.

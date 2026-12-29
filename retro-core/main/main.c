@@ -25,6 +25,8 @@ void app_main(void)
         snes_main();
     else if (strcmp(app->configNs, "arc") == 0)
         arcade_main();
+    else if (strcmp(app->configNs, "pin") == 0)
+        pinball_main();
 #ifndef __TINYC__
     else if (strcmp(app->configNs, "lnx") == 0)
         lynx_main();

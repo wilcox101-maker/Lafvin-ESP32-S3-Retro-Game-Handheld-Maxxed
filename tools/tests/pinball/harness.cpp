@@ -1,0 +1,82 @@
+// Runs Space Cadet on a PC with no screen: scripted buttons, pictures and sound written to files.
+// Needs your own copy of the game's data files (they are not in this repository). See README.md here.
+// Copyright (C) 2026 wilcox101-maker. Licence: MIT, as the engine.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+#include "spacecadet.h"
+
+void pin_fatal(const char *message)
+{
+    printf("stopped: %s\n", message);
+    exit(1);
+}
+
+static void write_ppm(const char *name, int w, int h, const std::vector<uint8_t> &rgb)
+{
+    FILE *f = fopen(name, "wb");
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    fwrite(rgb.data(), 1, rgb.size(), f);
+    fclose(f);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2)
+    {
+        printf("usage: harness FOLDER/ [frames]   (FOLDER holds PINBALL.DAT; pictures go to the current folder)\n");
+        return 2;
+    }
+    const int rate = 22050, frames = argc > 2 ? atoi(argv[2]) : 1500;
+    const char *error = pin_init(argv[1], rate);
+    if (error)
+        pin_fatal(error);
+
+    FILE *pcm = fopen("sound.raw", "wb");
+    std::vector<int16_t> samples(rate / 60 + 1);
+    std::vector<uint16_t> small(PIN_OUT_WIDTH * PIN_OUT_HEIGHT);
+    long loud = 0;
+    for (int n = 0; n < frames; n++)
+    {
+        // Every 10 seconds: hold the plunger for a second and a bit. The flippers take turns all the time.
+        uint32_t pad = (n % 600 > 300 && n % 600 < 380 ? PIN_KEY_PLUNGER : 0) | (n / 20 % 2 ? PIN_KEY_LEFT : PIN_KEY_RIGHT);
+        pin_frame(pad, 1000.0f / 60.0f);
+        int count = rate * (n + 1) / 60 - rate * n / 60;
+        pin_audio(samples.data(), count);
+        fwrite(samples.data(), 2, count, pcm);
+        for (int i = 0; i < count; i++)
+            loud += samples[i] > 1000 || samples[i] < -1000;
+
+        if (n % 60 == 59 || n == frames - 1)
+        {
+            int w, h;
+            const uint8_t *picture = pin_picture(&w, &h);
+            const uint32_t *palette = pin_palette();
+            std::vector<uint8_t> rgb(w * h * 3);
+            for (int i = 0; i < w * h; i++)
+            {
+                uint32_t c = palette[picture[i]];
+                rgb[i * 3] = c >> 16, rgb[i * 3 + 1] = c >> 8, rgb[i * 3 + 2] = c;
+            }
+            char name[64];
+            snprintf(name, sizeof name, "frame-%04d.ppm", n);
+            write_ppm(name, w, h, rgb);
+
+            pin_scale(small.data());
+            rgb.resize(PIN_OUT_WIDTH * PIN_OUT_HEIGHT * 3);
+            for (int i = 0; i < PIN_OUT_WIDTH * PIN_OUT_HEIGHT; i++)
+            {
+                uint16_t c = small[i] << 8 | small[i] >> 8;
+                rgb[i * 3] = (c >> 11) * 255 / 31, rgb[i * 3 + 1] = (c >> 5 & 63) * 255 / 63, rgb[i * 3 + 2] = (c & 31) * 255 / 31;
+            }
+            snprintf(name, sizeof name, "kit-%04d.ppm", n);
+            write_ppm(name, PIN_OUT_WIDTH, PIN_OUT_HEIGHT, rgb);
+        }
+    }
+    fclose(pcm);
+    printf("%d frames, sound files %s, %ld samples louder than 1000 of %ld\n", frames, pin_has_sound() ? "found" : "missing",
+           loud, (long)rate * frames / 60);
+    return 0;
+}

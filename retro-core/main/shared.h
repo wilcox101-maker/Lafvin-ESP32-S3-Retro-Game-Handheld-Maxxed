@@ -18,3 +18,4 @@ void gw_main();
 void lynx_main();
 void snes_main();
 void arcade_main();
+void pinball_main();
