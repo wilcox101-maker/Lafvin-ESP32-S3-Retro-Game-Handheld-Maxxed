@@ -16,7 +16,8 @@
 #define UPB_RESIDENT_MOST (4 << 20)    // how much of it is kept in the kit's memory at most
 #define UPB_RESIDENT_LEAST (2 << 20)
 #define UPB_LEFT_FREE (640 << 10)      // memory left for menus, screenshots and the card
-#define UPB_PIECE 1500000              // instructions between looks at the buttons while a table loads
+#define UPB_PIECE 25000                // instructions between looks at the buttons: about 50 ms on the kit
+#define UPB_LOADING_AFTER 500000       // microseconds without a new picture before it counts as loading
 #define UPB_SWAP_FILE RG_BASE_PATH_CACHE "/winpin.swp"
 
 static rg_app_t *app;
@@ -150,13 +151,23 @@ void winpin_main(void)
     uint32_t held = 0;
     int64_t loadStart = rg_system_timer(), lastNote = 0;
     bool loading = false;
+    uint32_t tapped = 0; // MENU or OPTION pressed while the table was busy, even if let go since
 
     while (true)
     {
         const int64_t startTime = rg_system_timer();
-        uint32_t joystick = rg_input_read_gamepad();
+        uint32_t joystick = rg_input_read_gamepad() | tapped;
         bool drawFrame = !skipFrames;
         bool slowFrame = false;
+
+        tapped = 0;
+
+        // Loading can take minutes, so there MENU goes straight back to the list of tables
+        if (loading && (joystick & RG_KEY_MENU))
+        {
+            RG_LOGI("Left with MENU after loading for %d ms", (int)((startTime - loadStart) / 1000));
+            rg_system_exit();
+        }
 
         if (joystick & (RG_KEY_MENU | RG_KEY_OPTION))
         {
@@ -183,7 +194,14 @@ void winpin_main(void)
         held = joystick;
 
         // A table loads in one long stretch between two pictures (some hundred million instructions)
-        int state = winpin_step(UPB_PIECE);
+        int state;
+        do
+        {
+            state = winpin_step(UPB_PIECE);
+            tapped |= rg_input_read_gamepad() & (RG_KEY_MENU | RG_KEY_OPTION);
+        } while (state == 0 && !tapped && rg_system_timer() - startTime < UPB_LOADING_AFTER);
+        if (state == 0 && tapped && !loading)
+            continue; // an ordinary frame, not finished yet: the menu opens, then it goes on
         if (state == 0)
         {
             if (!loading)
@@ -192,7 +210,7 @@ void winpin_main(void)
             if (startTime - lastNote > 1000000)
             {
                 winpin_stats_t s = winpin_stats();
-                rg_gui_draw_message(_("Loading the table: %d s\n%d M steps, %d KB"), (int)((startTime - loadStart) / 1000000),
+                rg_gui_draw_message(_("Loading the table: %d s\n%d M steps, %d KB\n\nMENU: back to the list"), (int)((startTime - loadStart) / 1000000),
                                     (int)(s.instructions / 1000000), (int)(s.heap_used >> 10));
                 lastNote = startTime;
             }

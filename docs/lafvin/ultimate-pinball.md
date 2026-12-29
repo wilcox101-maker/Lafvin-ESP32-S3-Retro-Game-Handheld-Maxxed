@@ -102,8 +102,11 @@ How it is put together (`retro-core/main/main_winpin.c`):
 
 - The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 16 MB address space waits in
   `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to.
-- A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 1.5 million
-  (`winpin_step`) and shows the seconds, the instructions and the memory so far in between.
+- A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 25,000
+  (`winpin_step`), looks at the buttons after each, and shows the seconds, the instructions and the memory so far.
+  **MENU leaves a table while it loads**, straight back to the list; a short tap is enough.
+- First kit figures (2026-12-29, image 1.46-lafvin.13): Space Ranger loads correctly but slowly, about 0.5 million
+  x86 instructions a second against 308 million needed, so about ten minutes.
 - The 640x480 picture is read two rows at a time and every four dots become one (the same halving as the pictures
   on this page); no copy of the full picture is kept.
 - The card allows four open files and a table opens its picture file four times over, so the player keeps one real
