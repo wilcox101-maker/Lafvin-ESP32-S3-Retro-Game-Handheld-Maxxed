@@ -145,6 +145,23 @@ the draw list. Not measured on a kit.
 One thing learned on the way: a table idles unless its sound is drawn off every frame, so `profile.c` now does that
 and runs the sound threads too. The profile figures further up were taken before the native routines.
 
+## Native game routines
+
+The same way, fifteen more routines or parts of them, shared by all 40 tables, are native: sound decoding
+(`adpcm_decode`), the wall lookup (`collisionmap`, `checkpoint`, `checklines`), `checkmovingparts`, the ball loops of
+`computeframe`, the list of changed rectangles (`dq`: insert, sort, draw), `_blitquadtoscreen`, the score panel's
+`_Unpack`, and three small library routines. The physics ones do the common case (no wall, no flipper near) and hand
+a real hit to the original code, so the bounces are still the game's own. Their sums are single precision, in the
+ESP32-S3's hardware: one addition or multiplication rounded at once gives the same bits as the original. The compiler
+must not join the two into one step, hence `-ffp-contract=off`.
+
+Checked on the PC, with 4 MB in memory: all 40 tables, 3,800 frames, same pictures and same sound as before; 37 tables
+over 8,000 frames of a second script, same pictures with and without. The 38th, Spider, stops with a bad address in
+that script, with or without the native routines: an open fault, not from this change. Work in play, average over the
+38 tables: 59,000 x86 instructions a frame before, 24,000 now (112,000 at most in one frame). The routines share one
+buffer and the settings table moved to PSRAM, so the firmware needs less internal RAM than before. **Not run on a
+kit.**
+
 ## Loading
 
 Of the 315 million instructions Space Ranger runs before it plays, 94% were in three shared routines: `lzssnextblock`
@@ -175,8 +192,7 @@ in step with Unicorn (QEMU) gave the same result as the old core; 100,000 random
 machine code (Espressif's QEMU) gave the same registers, flags and memory as the PC. There a typical mix of moves,
 additions, compares and pushes took 35 ESP32-S3 instructions for each x86 instruction, against 155 with the old core; all 40 tables, 3,800 frames with 4 MB in memory,
 gave the same pictures and the same number of instructions. **Not measured on a kit yet**: the estimate is a load of
-about a minute and play at about half speed. What is left for full speed is the shared engine's ball physics,
-collisions, sound decoding and draw list (54% of the work in play), as native routines.
+about a minute and play at about half speed, before the native game routines above.
 
 ## Screen
 
