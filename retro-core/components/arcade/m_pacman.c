@@ -7,16 +7,18 @@
 #include "arcade.h"
 
 enum { R_CPU, R_GFX = 3, R_PROM, R_SOUND };
-enum { V_PACMAN, V_MSPACMAN, V_MSPACMAB, V_CRUSH, V_EYES, V_LIZWIZ, V_PACPLUS, V_PONPOKO, V_PENGO, V_DREMSHPR, V_VANVAN };
+enum { V_PACMAN, V_MSPACMAN, V_MSPACMAB, V_CRUSH, V_EYES, V_LIZWIZ, V_PACPLUS, V_PONPOKO, V_PENGO, V_JRPACMAN, V_DREMSHPR, V_VANVAN };
 #define SANRITSU(v) ((v) >= V_DREMSHPR) // Sanritsu's boards: more RAM, NMI, AY-3-8910 or two SN76496 for the Namco sound
 
 typedef struct
 {
-    uint8_t vram[0x400], cram[0x400], ram[0x800]; // ram: 4800-4fff (Namco: 4c00 up), its last 16 bytes are sprite codes
+    uint8_t vram[0x800], ram[0x800];               // ram: 4800-4fff (Namco: 4c00 up), its last 16 bytes are sprite codes
     uint8_t pos[0x10];
     uint8_t irq_mask, flip;
     uint8_t prot_off, prot_offset, prot_count; // Crush Roller's protection chip
     uint8_t bank;                              // Pengo: 1 second half of the palette, 2 of the colour table, 4 of the graphics
+                                               // Jr. Pac-Man: 1 and 2 the same, 8 maze over the sprites, 16 characters, 32 sprites
+    uint8_t scroll;                            // Jr. Pac-Man: how far the maze has moved
     wsg_t wsg;
     ay_t ay;
     sn_t sn[2];
@@ -119,6 +121,46 @@ static void wr(uint16_t a, uint8_t d)
     }
     else if (a < 0x70)
         S->pos[a - 0x60] = d;
+}
+
+// Jr. Pac-Man: the Pac-Man ports at 5000-50ff only, a second latch at 5070 and the maze's scroll at 5080
+static uint8_t jr_rd(uint16_t a) { return (a & 0xFF00) == 0x5000 ? rd(a) : 0; }
+
+static void jr_wr(uint16_t a, uint8_t d)
+{
+    static const uint8_t bank_bit[8] = {1, 2, 0, 8, 16, 32, 0, 0};
+    if ((a & 0xFF00) != 0x5000)
+        return;
+    if ((a & 0xF8) == 0x70)
+        S->bank = (d & 1) ? S->bank | bank_bit[a & 7] : S->bank & ~bank_bit[a & 7];
+    else if ((a & 0xFF) == 0x80)
+        S->scroll = d;
+    else if ((a & 0xFF) < 0x08 || (a & 0xFF) >= 0x40)
+        wr(a, d);
+}
+
+// Jr. Pac-Man: PALs garble data lines 0, 2 and 7 of the program as it is read. What they do to each address, as
+// runs of bytes and the lines turned over in them (MAME's table, by David Caldwell).
+static void jrpacman_decode(void)
+{
+    static const struct { uint16_t count; uint8_t value; } table[] = {
+        {0x00C1, 0x00}, {0x0002, 0x80}, {0x0004, 0x00}, {0x0006, 0x80}, {0x0003, 0x00}, {0x0002, 0x80}, {0x0009, 0x00},
+        {0x0004, 0x80}, {0x9968, 0x00}, {0x0001, 0x80}, {0x0002, 0x00}, {0x0001, 0x80}, {0x0009, 0x00}, {0x0002, 0x80},
+        {0x0009, 0x00}, {0x0001, 0x80}, {0x00AF, 0x00}, {0x000E, 0x04}, {0x0002, 0x00}, {0x0004, 0x04}, {0x001E, 0x00},
+        {0x0001, 0x80}, {0x0002, 0x00}, {0x0001, 0x80}, {0x0002, 0x00}, {0x0002, 0x80}, {0x0009, 0x00}, {0x0002, 0x80},
+        {0x0009, 0x00}, {0x0002, 0x80}, {0x0083, 0x00}, {0x0001, 0x04}, {0x0001, 0x01}, {0x0001, 0x00}, {0x0002, 0x05},
+        {0x0001, 0x00}, {0x0003, 0x04}, {0x0003, 0x01}, {0x0002, 0x00}, {0x0001, 0x04}, {0x0003, 0x01}, {0x0003, 0x00},
+        {0x0003, 0x04}, {0x0001, 0x01}, {0x002E, 0x00}, {0x0078, 0x01}, {0x0001, 0x04}, {0x0001, 0x05}, {0x0001, 0x00},
+        {0x0001, 0x01}, {0x0001, 0x04}, {0x0002, 0x00}, {0x0001, 0x01}, {0x0001, 0x04}, {0x0002, 0x00}, {0x0001, 0x01},
+        {0x0001, 0x04}, {0x0002, 0x00}, {0x0001, 0x01}, {0x0001, 0x04}, {0x0001, 0x05}, {0x0001, 0x00}, {0x0001, 0x01},
+        {0x0001, 0x04}, {0x0002, 0x00}, {0x0001, 0x01}, {0x0001, 0x04}, {0x0002, 0x00}, {0x0001, 0x01}, {0x0001, 0x04},
+        {0x0001, 0x05}, {0x0001, 0x00}, {0x01B0, 0x01}, {0x0001, 0x00}, {0x0002, 0x01}, {0x00AD, 0x00}, {0x0031, 0x01},
+        {0x005C, 0x00}, {0x0005, 0x01}, {0x604E, 0x00}};
+    uint8_t *rom = arc.rom[R_CPU];
+    int a = 0, size = arc.game->region_size[R_CPU];
+    for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+        for (int j = 0; j < table[i].count && a < size; j++)
+            rom[a++] ^= table[i].value;
 }
 
 // Pengo: switches and inputs at 9000-90ff, sound, sprite positions and the latch behind the same addresses
@@ -303,8 +345,17 @@ static void map(void)
         CPU->read = pengo_rd, CPU->write = pengo_wr;
         z80_map(CPU, 0x0000, 0x7FFF, rom, NULL);
         z80_map(CPU, 0x8000, 0x83FF, S->vram, S->vram);
-        z80_map(CPU, 0x8400, 0x87FF, S->cram, S->cram);
+        z80_map(CPU, 0x8400, 0x87FF, S->vram + 0x400, S->vram + 0x400);
         z80_map(CPU, 0x8800, 0x8FFF, S->ram, S->ram);
+        return;
+    }
+    if (variant == V_JRPACMAN)
+    {
+        CPU->read = jr_rd, CPU->write = jr_wr, CPU->out = out;
+        z80_map(CPU, 0x0000, 0x3FFF, rom, NULL);
+        z80_map(CPU, 0x4000, 0x47FF, S->vram, S->vram); // One memory for the maze, its colours and the four side columns
+        z80_map(CPU, 0x4800, 0x4FFF, S->ram, S->ram);
+        z80_map(CPU, 0x8000, 0xDFFF, rom + 0x8000, NULL);
         return;
     }
     CPU->read = rd, CPU->write = wr, CPU->out = out;
@@ -314,7 +365,7 @@ static void map(void)
     {
         uint16_t base = 0x4000 | (m & 1) << 13 | (m & 2) << 14;
         z80_map(CPU, base, base + 0x3FF, S->vram, S->vram);
-        z80_map(CPU, base + 0x400, base + 0x7FF, S->cram, S->cram);
+        z80_map(CPU, base + 0x400, base + 0x7FF, S->vram + 0x400, S->vram + 0x400);
         if (SANRITSU(variant))
             z80_map(CPU, base + 0x800, base + 0xFFF, S->ram, S->ram);
         else
@@ -337,9 +388,11 @@ static bool init(void)
         pacplus_decode();
     else if (variant == V_PONPOKO)
         ponpoko_decode();
+    else if (variant == V_JRPACMAN)
+        jrpacman_decode();
     xoff = variant == V_VANVAN ? 16 : 0;
-    int sets = variant == V_PENGO ? 2 : 1;
-    if (sets == 2) // Each ROM holds one set's characters, then its sprites: put the two sets of characters first
+    int sets = variant == V_PENGO || variant == V_JRPACMAN ? 2 : 1;
+    if (variant == V_PENGO) // Each ROM holds one set's characters, then its sprites: put the two sets of characters first
     {
         uint8_t *gfx = arc.rom[R_GFX], t[64];
         for (int i = 0x1000; i < 0x2000; i += sizeof(t))
@@ -351,6 +404,9 @@ static bool init(void)
         return false;
     if (variant == V_MSPACMAN && !mspacman_decode())
         return false;
+    if (variant == V_JRPACMAN) // The colours come as two four-bit PROMs
+        for (int i = 0; i < 32; i++)
+            arc.rom[R_PROM][i] = (arc.rom[R_PROM][0x200 + i] & 0x0F) | arc.rom[R_PROM][0x300 + i] << 4;
     for (int i = 0; i < 32; i++)
         arc.palette[i] = arc_rgb332(arc.rom[R_PROM][i]);
     for (int i = 0; i < 256; i++)
@@ -384,23 +440,10 @@ static void ARC_HOT frame(uint32_t buttons)
     z80_run(CPU, 264 * 192);
 }
 
-static void render(uint8_t *fb, int pitch)
+static void draw_sprites(uint8_t *fb, int pitch, const uint8_t *colours, int set, bool pengo)
 {
     const state_t *s = S;
-    const arc_clip_t full = {0, 0, 287 - 2 * xoff, 223}, middle = {16 - xoff, 0, 271 - xoff, 223};
-    bool pengo = arc.game->variant == V_PENGO;
-    const uint8_t *colours = lut + (s->bank & 1) * 256 + (s->bank & 2) * 64; // Always the first table on a Pac-Man board
-    int set = s->bank >> 2;
-    for (int row = 0; row < 28; row++)
-        for (int col = 0; col < 36; col++)
-        {
-            int r = row + 2, c = col - 2;
-            int i = (c & 0x20) ? r + ((c & 0x1F) << 5) : c + (r << 5);
-            int x = col * 8, y = row * 8;
-            if (s->flip)
-                x = 280 - x, y = 216 - y;
-            arc_draw(fb, pitch, &full, &tiles, s->vram[i] | set << 8, colours + (s->cram[i] & 0x1F) * 4, s->flip, s->flip, x - xoff, y);
-        }
+    const arc_clip_t middle = {16 - xoff, 0, 271 - xoff, 223};
     const uint8_t *code = s->ram + 0x7F0;
     for (int o = 14; o >= 0; o -= 2)
     {
@@ -409,6 +452,63 @@ static void render(uint8_t *fb, int pitch)
         for (int wrap = 0; wrap <= 256; wrap += 256)
             arc_draw_mask(fb, pitch, &middle, &sprites, code[o] >> 2 | set << 6, pens, (s->bank & 1) << 4, code[o] & 1, code[o] & 2, x - wrap, y);
     }
+}
+
+static void render(uint8_t *fb, int pitch)
+{
+    const state_t *s = S;
+    const arc_clip_t full = {0, 0, 287 - 2 * xoff, 223};
+    bool pengo = arc.game->variant == V_PENGO;
+    const uint8_t *colours = lut + (s->bank & 1) * 256 + (s->bank & 2) * 64; // Always the first table on a Pac-Man board
+    int set = s->bank >> 2 & 1;
+    if (arc.game->variant == V_JRPACMAN)
+    {
+        // The maze is 54 rows long and moves under the picture; each of its columns has one colour. The two columns
+        // at either end stand still and have their own colours. The maze can be put over the sprites.
+        bool over = s->bank & 8;
+        int chars = s->bank >> 4 & 1;
+        if (over)
+        {
+            for (int y = 0; y < 224; y++)
+                memset(fb + y * pitch, lut[0], 288);
+            draw_sprites(fb, pitch, colours, s->bank >> 5 & 1, false);
+        }
+        for (int col = 0; col < 36; col++)
+        {
+            int c = col - 2;
+            bool side = c & 0x20;
+            for (int row = 0; row < (side ? 28 : 54); row++)
+            {
+                int i = side ? row + 2 + (((c & 3) | 0x38) << 5) : c + ((row + 2) << 5);
+                int x = col * 8, y = row * 8;
+                if (!side && (y = (y - s->scroll) % 432) < -7)
+                    y += 432;
+                if (y > 223)
+                    continue;
+                if (s->flip)
+                    x = 280 - x, y = 216 - y;
+                const uint8_t *pens = colours + (s->vram[side ? i + 0x80 : c] & 0x1F) * 4;
+                if (over)
+                    arc_draw_mask(fb, pitch, &full, &tiles, s->vram[i] | chars << 8, pens, -1, s->flip, s->flip, x, y);
+                else
+                    arc_draw(fb, pitch, &full, &tiles, s->vram[i] | chars << 8, pens, s->flip, s->flip, x, y);
+            }
+        }
+        if (!over)
+            draw_sprites(fb, pitch, colours, s->bank >> 5 & 1, false);
+        return;
+    }
+    for (int row = 0; row < 28; row++)
+        for (int col = 0; col < 36; col++)
+        {
+            int r = row + 2, c = col - 2;
+            int i = (c & 0x20) ? r + ((c & 0x1F) << 5) : c + (r << 5);
+            int x = col * 8, y = row * 8;
+            if (s->flip)
+                x = 280 - x, y = 216 - y;
+            arc_draw(fb, pitch, &full, &tiles, s->vram[i] | set << 8, colours + (s->vram[0x400 + i] & 0x1F) * 4, s->flip, s->flip, x - xoff, y);
+        }
+    draw_sprites(fb, pitch, colours, set, pengo);
 }
 
 static void audio(int16_t *out, int count)
@@ -478,6 +578,12 @@ BOARD(pengo, 288, 90, 0xB0, 0xCC,
       {"Difficulty", "Easy|Medium|Hard|Hardest", 0, 0xC0, {0xC0, 0x80, 0x40, 0x00}},
       {"Demo sounds", "On|Off", 0, 0x02, {0x00, 0x02}},
       {"Coins per game", "1|2|Two games a coin", 1, 0x0F, {0x0C, 0x04, 0x02}});
+
+BOARD(jrpacman, 288, 90, 0xC9, 0x00,
+      COINS(0, 1, 3, 2, 0),
+      {"Lives", "1|2|3|5", 0, 0x0C, {0x00, 0x04, 0x08, 0x0C}},
+      {"Bonus life", "10000|15000|20000|30000", 0, 0x30, {0x00, 0x10, 0x20, 0x30}},
+      {"Difficulty", "Normal|Hard", 0, 0x40, {0x40, 0x00}});
 
 #define PROMS(n1, n2, n3)                                                                                      \
     {n1, 0x2fc650bd, R_PROM, 0x00, 0x20}, {n2, 0x3eb3a8e4, R_PROM, 0x20, 0x100},                               \
@@ -562,6 +668,22 @@ SET(vanvan, NULL, "Van-Van Car", V_VANVAN, 0xC000,
     P("van-1.50", 0xcf1b2df0, 0x0000), P("van-2.51", 0xdf58e1cb, 0x1000), P("van-3.52", 0x15571e24, 0x2000),
     P("van-4.53", 0xb724cbe0, 0x3000), P("van-5.39", 0xdb67414c, 0x8000),
     G("van-20.18", 0x60efbe66, "van-21.19", 0x5dd53723), C("6331-1.6", 0xce1d9503, "6301-1.37", 0x4b803d9f));
+
+// Bally Midway's Jr. Pac-Man: more program, two sets of graphics, a maze longer than the screen
+#define JRPACMAN(id, parent, title, first, crc)                                                                 \
+    static const arc_rom_t id##_roms[] = {                                                                      \
+        {first, crc, R_CPU, 0x0000, 0x2000}, {"jr.pac-man_8e_11-9-83.8e", 0xec889e94, R_CPU, 0x2000, 0x2000},  \
+        {"jr.pac-man_8h_11-9-83.8h", 0x35f1fc6e, R_CPU, 0x8000, 0x2000},                                        \
+        {"jr.pac-man_8j_11-9-83.8j", 0x9737099e, R_CPU, 0xA000, 0x2000},                                        \
+        {"jr.pac-man_8k_11-9-83.8k", 0x5252dd97, R_CPU, 0xC000, 0x2000},                                        \
+        {"jr.pac-man_2c_11-9-83.2c", 0x0527ff9b, R_GFX, 0x0000, 0x2000},                                        \
+        {"jr.pac-man_2e_11-9-83.2e", 0x73477193, R_GFX, 0x2000, 0x2000},                                        \
+        {"a290-27axv-bxhd.9e", 0x029d35c4, R_PROM, 0x200, 0x100}, {"a290-27axv-cxhd.9f", 0xeee34a79, R_PROM, 0x300, 0x100}, \
+        {"a290-27axv-axhd.9p", 0x9f6ea9d8, R_PROM, 0x20, 0x100}, {"a290-27axv-dxhd.7p", 0xa9cc86bf, R_SOUND, 0x00, 0x100}, {0}}; \
+    const arc_game_t arc_##id = {#id, parent, title, &jrpacman_board, V_JRPACMAN, id##_roms,                    \
+                                 {[R_CPU] = 0xE000, [R_GFX] = 0x4000, [R_PROM] = 0x400, [R_SOUND] = 0x100}}
+JRPACMAN(jrpacman, NULL, "Jr. Pac-Man", "jr.pac-man_8d_11-9-83.8d", 0xe3fa972e);
+JRPACMAN(jrpacmanf, "jrpacman", "Jr. Pac-Man (speed-up)", "fast_jr.8d", 0x461e8b57);
 
 // Sega's Pengo: the two sets that run on a plain Z80. The others need Sega's encrypted CPU modules.
 #define PENGO(id, parent, title, ...)                                                                           \
