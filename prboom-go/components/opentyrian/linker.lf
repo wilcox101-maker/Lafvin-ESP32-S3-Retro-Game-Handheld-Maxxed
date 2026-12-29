@@ -1,0 +1,17 @@
+# Tyrian's variables (level maps, sprite lists) go to the external memory, so that sharing an app
+# costs Doom none of its fast memory. SURROUND marks where they begin and end: when the app starts for
+# Doom, tyr_release_memory() gives that stretch to the heap.
+[scheme:tyr_extram]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+    data -> dram0_data
+
+[mapping:opentyrian]
+archive: libopentyrian.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        * (tyr_extram);
+            bss -> extern_ram SURROUND(tyr_variables)
+    else:
+        * (default)
