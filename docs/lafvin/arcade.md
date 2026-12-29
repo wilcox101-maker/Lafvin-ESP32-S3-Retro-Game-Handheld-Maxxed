@@ -1,0 +1,98 @@
+# Arcade games
+
+The **Arcade** tab plays a few classic arcade boards. It is part of the `retro-core` app, so it needs no partition of
+its own.
+
+> **Status: built and checked on a PC against MAME with made-up test files. No real game has been run, and nothing has
+> run on the kit.** Bench rows 37 to 42 and 51 on in [`bench-sheet.md`](bench-sheet.md) are the first real test.
+
+## Games
+
+Put each set in the card's `roms/arc` folder as a zip with its MAME name. Files inside are found by checksum first and
+by name second, so sets with renamed files work, and so do the old "merged" zips with a folder per clone. A clone
+looks in its parent's zip for files it lacks.
+
+| Zip | Game | Needs | Board code |
+|---|---|---|---|
+| `pacman.zip` | Pac-Man (Midway) | | `m_pacman.c` |
+| `puckman.zip` | Puck Man (Namco) | | |
+| `mspacman.zip` | Ms. Pac-Man | `pacman.zip` unless its files are in the same zip | |
+| `mspacmab.zip` | Ms. Pac-Man (bootleg) | | |
+| `galaga.zip` | Galaga (Namco rev. B) | | `m_galaga.c` |
+| `galagao.zip`, `galagamw.zip` | Galaga (Namco older, Midway) | | |
+| `digdug.zip` | Dig Dug (rev 2) | | |
+| `digdug1.zip`, `digdugat.zip` | Dig Dug (rev 1, Atari) | | |
+| `frogger.zip` | Frogger (Konami) | | `m_frogger.c` |
+| `froggers1.zip`, `froggers2.zip` | Frogger (Sega, sets 1 and 2) | | |
+| `1942.zip` | 1942 (Capcom, revision B) | | `m_1942.c` |
+| `1942a.zip`, `1942b.zip` | 1942 (revision A, first version) | `1942.zip` for the files they share | |
+| `pbaction.zip` | Pinball Action (Tehkan, set 1) | | `m_pbaction.c` |
+| `dkong.zip` | Donkey Kong (US set 1) | | `m_dkong.c` |
+| `dkongo.zip`, `dkongj.zip` | Donkey Kong (US set 2, Japan set 1) | `dkong.zip` for the files they share | |
+
+Game files are not included and never will be. Use dumps of boards you own.
+
+## Controls
+
+| Kit | Game |
+|---|---|
+| D-pad | Stick |
+| A | Fire (pump in Dig Dug, jump in Donkey Kong) |
+| B | Second button (the loop in 1942) |
+| SELECT | Insert a coin |
+| START | One-player start |
+| MENU | Save, load, reset, quit |
+| OPTION | Screen, and the board's switches (lives, difficulty) |
+
+**Pinball Action** has four buttons and no stick: D-pad left and A are the two flippers (MAME's buttons 1 and 2),
+B and D-pad up are its buttons 3 and 4. One of those two serves the ball and the other shakes the table; the board's
+connector list names both but not which is which, so bench row 53 finds out. Only set 1 runs: the other Pinball
+Action sets have an encrypted program.
+
+A game reads its switches when it starts: after changing one, use MENU > Reset.
+
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action and Donkey Kong: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
+screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
+one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
+turns with the picture. Menus stay the normal way up.
+
+## Known gaps
+
+- **Galaga has no explosion noise.** It comes from a Namco 54xx chip whose program is not described anywhere public
+  beyond its command list. Tunes and the shot sound are there.
+- **Dig Dug high scores** are kept in a save state only, not across power-off.
+- The coin and control chips of the Galaga board (Namco 51xx and 53xx) are written from what MAME's notes say they
+  answer, not from the chips' own programs. MAME could not be used to check them with test files.
+- **Donkey Kong's walk, jump and stomp sounds are approximate.** The board makes them with transistor circuits, not
+  a sound chip. Here each is a small model built from the board's part values (the same oscillators, pitch sweep and
+  fade), not a full circuit simulation, and nothing has compared them with a real board or with MAME. The tunes come
+  from the board's own sound processor and are exact.
+- **Frogger's sound has no tone filter.** The board switches capacitors across the sound chip's outputs to soften
+  some notes; here every note has the chip's plain square edge. 1942's fixed output filter is left out as well.
+- Speed on the kit is not measured. Galaga and Dig Dug run three Z80s; on a PC the three take about three times
+  Pac-Man's time per frame.
+- No tab logo or banner yet: the tab shows its name as text.
+
+## How it was checked
+
+`tools/tests/arcade` (needs gcc, Python 3 and MAME; tried with MAME 0.264):
+
+- `test_z80.c`: the Z80 passes ZEXALL (every documented and undocumented flag), and agrees with another Z80 core,
+  superzazu/z80, on registers, flags, memory and cycle counts over 2.7 million random instructions.
+- `compare.py`: for every set, writes a made-up set (random graphics and colours, plus a small test program written
+  for the purpose), runs it in this code and in MAME, and compares the picture pixel for pixel, normal and flipped,
+  on its side and upright, along with the tone the sound chip plays and the effect of a save state. All sets give the
+  same picture. That covers memory maps, interrupts and their timing, the three-CPU hand-over, tiles, sprites,
+  colours, the Galaga star field, Ms. Pac-Man's unscrambling, Frogger's and 1942's sound CPU taking a command from the
+  main CPU, 1942's interrupt lines, ROM banks and line-by-line sprite rules, and Pinball Action's timer chip (a
+  command pulse and a running timer both interrupt its sound CPU), and Donkey Kong's sprite copy chip, 16-sprites-
+  a-line rule, colour circuit and sound processor (an 8035: its timer, interrupt, test pins and the tune ROM pages
+  all set the pitch of the test tone, which matches). It does not cover what only a real game does.
+
+## Licence and sources
+
+The code is this project's own, GPL-2.0 like the rest. What each board does (memory maps, graphics layouts, timing,
+file lists) was read from MAME's drivers, which are BSD-3-Clause: see
+[`retro-core/components/arcade/README.md`](../../retro-core/components/arcade/README.md) for the list. Galagino, the
+ESP32 arcade project, was looked at for how it solved the same problem but none of its code is here: it is GPL-3.0,
+which does not mix with GPL-2.0-only code.

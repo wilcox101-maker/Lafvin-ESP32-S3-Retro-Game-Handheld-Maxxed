@@ -1,0 +1,282 @@
+// Classic arcade boards (retro-core/components/arcade): Pac-Man, Galaga, Dig Dug and their relatives.
+// Sets are MAME-named zips in the card's roms/arc folder. Copyright (C) 2026 wilcox101-maker. Licence: GPL-2.0.
+#include "shared.h"
+
+#include <arcade.h>
+#include <stdlib.h>
+
+static rg_app_t *app;
+static rg_surface_t *updates[2];
+static rg_surface_t *currentUpdate;
+static const arc_board_t *board;
+static uint8_t *raster;
+static int sideways; // 1: raster shown as it is, for a kit held on its side
+
+static const char *SETTING_SIDEWAYS = "sideways";
+
+void *arc_alloc(size_t size, bool fast)
+{
+    // MEM_ANY takes internal RAM for small blocks and the PSRAM otherwise
+    return rg_alloc(size, fast ? MEM_ANY : MEM_SLOW);
+}
+
+static void set_layout(void)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        updates[i]->width = updates[i]->stride = sideways ? board->width : board->height;
+        updates[i]->height = sideways ? board->height : board->width;
+    }
+}
+
+static void copy_palette(void)
+{
+    for (int i = 0; i < 256; i++)
+    {
+        uint32_t c = arc.palette[i];
+        uint16_t v = ((c >> 19) & 0x1F) << 11 | ((c >> 10) & 0x3F) << 5 | ((c >> 3) & 0x1F);
+        updates[0]->palette[i] = updates[1]->palette[i] = (v << 8) | (v >> 8);
+    }
+    arc.palette_dirty = false;
+}
+
+static void draw_frame(void)
+{
+    if (arc.palette_dirty)
+        copy_palette();
+    if (sideways)
+        board->render(currentUpdate->data, board->width);
+    else
+    {
+        board->render(raster, board->width);
+        arc_upright(raster, currentUpdate->data, board->height);
+    }
+}
+
+static void event_handler(int event, void *arg)
+{
+    if (event == RG_EVENT_REDRAW)
+        rg_display_submit(currentUpdate, 0);
+}
+
+static bool screenshot_handler(const char *filename, int width, int height)
+{
+    return rg_surface_save_image_file(currentUpdate, filename, width, height);
+}
+
+static bool save_state_handler(const char *filename)
+{
+    size_t size = arc_state_size();
+    void *data = malloc(size);
+    FILE *f = data ? fopen(filename, "wb") : NULL;
+    bool ok = false;
+    if (f)
+    {
+        arc_state_save(data);
+        ok = fwrite(data, 1, size, f) == size;
+        fclose(f);
+    }
+    free(data);
+    return ok;
+}
+
+static bool load_state_handler(const char *filename)
+{
+    size_t size = arc_state_size();
+    void *data = malloc(size + 1);
+    FILE *f = data ? fopen(filename, "rb") : NULL;
+    bool ok = false;
+    if (f)
+    {
+        ok = fread(data, 1, size + 1, f) == size && arc_state_load(data, size);
+        fclose(f);
+    }
+    free(data);
+    if (!ok)
+        arc_reset();
+    return ok;
+}
+
+static bool reset_handler(bool hard)
+{
+    arc_reset();
+    return true;
+}
+
+static rg_gui_event_t sideways_cb(rg_gui_option_t *opt, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        sideways ^= 1;
+        rg_settings_set_number(NS_APP, SETTING_SIDEWAYS, sideways);
+        set_layout();
+        draw_frame();
+        return RG_DIALOG_REDRAW;
+    }
+    strcpy(opt->value, sideways ? _("Sideways") : _("Upright"));
+    return RG_DIALOG_VOID;
+}
+
+// The board's option switches. A game reads most of them when it starts, so a change shows after Reset.
+static rg_gui_event_t dip_cb(rg_gui_option_t *opt, rg_gui_event_t event)
+{
+    const arc_dip_t *dip = &board->dips[opt->arg];
+    int count = 1, now = 0;
+    for (const char *p = dip->values; *p; p++)
+        count += *p == '|';
+    for (int i = 0; i < count; i++)
+        if ((arc.dip[dip->bank] & dip->mask) == dip->bits[i])
+            now = i;
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        now = (now + (event == RG_DIALOG_NEXT ? 1 : count - 1)) % count;
+        arc.dip[dip->bank] = (arc.dip[dip->bank] & ~dip->mask) | dip->bits[now];
+        char key[8] = "dip0";
+        key[3] += dip->bank;
+        rg_settings_set_number(NS_FILE, key, arc.dip[dip->bank]);
+    }
+    const char *p = dip->values;
+    for (int i = 0; i < now; i++)
+        p = strchr(p, '|') + 1;
+    snprintf(opt->value, 24, "%.*s", (int)strcspn(p, "|"), p);
+    return RG_DIALOG_VOID;
+}
+
+static void options_handler(rg_gui_option_t *dest)
+{
+    *dest++ = (rg_gui_option_t){0, _("Screen"), "-", RG_DIALOG_FLAG_NORMAL, &sideways_cb};
+    for (int i = 0; board->dips && board->dips[i].name; i++)
+        *dest++ = (rg_gui_option_t){i, board->dips[i].name, "-", RG_DIALOG_FLAG_NORMAL, &dip_cb};
+    *dest++ = (rg_gui_option_t)RG_DIALOG_END;
+}
+
+static void stop(const char *message)
+{
+    rg_gui_alert(_("Arcade"), message);
+    rg_system_exit();
+}
+
+void arcade_main(void)
+{
+    const rg_handlers_t handlers = {
+        .loadState = &load_state_handler,
+        .saveState = &save_state_handler,
+        .reset = &reset_handler,
+        .screenshot = &screenshot_handler,
+        .event = &event_handler,
+        .options = &options_handler,
+    };
+    app = rg_system_reinit(AUDIO_SAMPLE_RATE, &handlers, NULL);
+
+    // pacman.zip is the set "pacman"
+    char set[20];
+    snprintf(set, sizeof(set), "%s", rg_basename(app->romPath));
+    set[strcspn(set, ".")] = 0;
+    for (char *p = set; *p; p++)
+        *p = (*p >= 'A' && *p <= 'Z') ? *p + 32 : *p;
+    const arc_game_t *game = arc_find(set);
+    if (!game)
+        stop(_("This set is not one of the supported games.\nSee docs/lafvin/arcade.md for the list."));
+
+    arc_zip_dir(rg_dirname(app->romPath));
+    const char *error = arc_load(game, AUDIO_SAMPLE_RATE, arc_zip_load);
+    arc_zip_close();
+    if (error)
+        stop(error);
+    board = game->board;
+    for (int i = 0; i < 3; i++)
+    {
+        char key[8] = "dip0";
+        key[3] += i;
+        arc.dip[i] = rg_settings_get_number(NS_FILE, key, arc.dip[i]);
+    }
+
+    int side = RG_MAX(board->width, board->height);
+    updates[0] = rg_surface_create(side, side, RG_PIXEL_PAL565_BE, MEM_FAST);
+    updates[1] = rg_surface_create(side, side, RG_PIXEL_PAL565_BE, MEM_FAST);
+    currentUpdate = updates[0];
+    raster = rg_alloc(board->width * board->height, MEM_FAST);
+    sideways = rg_settings_get_number(NS_APP, SETTING_SIDEWAYS, 0);
+    set_layout();
+
+    if (app->bootFlags & RG_BOOT_RESUME)
+        rg_emu_load_state(app->saveSlot);
+
+    rg_system_set_tick_rate((int)(board->fps + 0.5f));
+    app->frameskip = 0;
+
+    const float samplesPerFrame = AUDIO_SAMPLE_RATE / board->fps;
+    float sampleDebt = 0;
+    int skipFrames = 0;
+
+    while (true)
+    {
+        const int64_t startTime = rg_system_timer();
+        uint32_t joystick = rg_input_read_gamepad();
+        bool drawFrame = !skipFrames;
+        bool slowFrame = false;
+
+        if (joystick & (RG_KEY_MENU | RG_KEY_OPTION))
+        {
+            if (joystick & RG_KEY_MENU)
+                rg_gui_game_menu();
+            else
+                rg_gui_options_menu();
+            continue;
+        }
+
+        // Held on its side the kit's pad turns with the picture
+        static const uint16_t pad[3][4] = {
+            {ARC_UP, ARC_RIGHT, ARC_DOWN, ARC_LEFT}, // Upright
+            {ARC_RIGHT, ARC_DOWN, ARC_LEFT, ARC_UP}, // Kit turned clockwise (raster turned 90)
+            {ARC_LEFT, ARC_UP, ARC_RIGHT, ARC_DOWN}, // Kit turned counter-clockwise (raster turned 270)
+        };
+        const uint16_t *turn = pad[sideways ? (board->rotate == 90 ? 1 : 2) : 0];
+        uint32_t buttons = 0;
+        if (joystick & RG_KEY_UP)     buttons |= turn[0];
+        if (joystick & RG_KEY_RIGHT)  buttons |= turn[1];
+        if (joystick & RG_KEY_DOWN)   buttons |= turn[2];
+        if (joystick & RG_KEY_LEFT)   buttons |= turn[3];
+        if (joystick & RG_KEY_A)      buttons |= ARC_FIRE;
+        if (joystick & RG_KEY_B)      buttons |= ARC_FIRE2;
+        if (joystick & RG_KEY_START)  buttons |= ARC_START;
+        if (joystick & RG_KEY_SELECT) buttons |= ARC_COIN;
+
+        board->frame(buttons);
+
+        if (drawFrame)
+        {
+            draw_frame();
+            slowFrame = !rg_display_sync(false);
+            rg_display_submit(currentUpdate, 0);
+            currentUpdate = updates[currentUpdate == updates[0]];
+        }
+
+        sampleDebt += samplesPerFrame;
+        int count = (int)sampleDebt;
+        sampleDebt -= count;
+        int16_t mono[count];
+        rg_audio_sample_t mixbuffer[count];
+        board->audio(mono, count);
+        for (int i = 0; i < count; i++)
+            mixbuffer[i].left = mixbuffer[i].right = mono[i];
+
+        rg_system_tick(rg_system_timer() - startTime);
+        rg_audio_submit(mixbuffer, count);
+
+        if (skipFrames == 0)
+        {
+            int elapsed = rg_system_timer() - startTime;
+            if (app->frameskip > 0)
+                skipFrames = app->frameskip;
+            else if (elapsed > app->frameTime + 1500)
+                skipFrames = 1;
+            else if (drawFrame && slowFrame)
+                skipFrames = 1;
+        }
+        else if (skipFrames > 0)
+        {
+            skipFrames--;
+        }
+    }
+}

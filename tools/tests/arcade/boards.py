@@ -1,0 +1,324 @@
+"""Made-up ROM sets, one per board: random graphics and colours plus a test program written here.
+
+No game data. Each program fills the video memory with random contents, sets sprites and sound, and lets the
+interrupt handler write what the input ports read (once per button held, see run_board.c) into video memory, so
+that one picture shows whether memory map, interrupts, inputs, tiles, sprites and colours are right.
+Licence: GPL-2.0.
+"""
+import random
+
+from z80asm import Asm
+
+BOARDS = {}
+# Switch settings to run a set with, where MAME 0.264's factory setting is not this code's (1942: 2 lives there)
+# What MAME calls the buttons that this code puts on up, down, left, right, A, B, START, SELECT and second start
+KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start"}
+DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "0xFF")}
+
+
+def board(*sets):
+    def add(f):
+        for s in sets:
+            BOARDS[s] = f
+        return f
+    return add
+
+
+def handler(a, count, ports, before=(), after=()):
+    """Interrupt handler: every 8th frame, copy each port to its spot. ports: [(port, destination)]"""
+    a.db(0xF5, 0xE5, 0xD5)  # push af, hl, de
+    for address, value in before:
+        a.poke(address, value)
+    a.ld_hl(count), a.db(0x34, 0x7E)          # inc (hl); ld a,(hl)
+    a.db(0xFE, 96), a.jr_nc("skip")           # cp 96
+    a.db(0xE6, 7, 0xFE, 4), a.jr_nz("skip")   # and 7; cp 4
+    a.db(0x7E, 0x0F, 0x0F, 0x0F, 0xE6, 0x1F, 0x5F, 0x16, 0)  # e = count / 8, d = 0
+    for port, dst in ports:
+        a.ld_hl(dst), a.db(0x19), a.ld_a_mem(port), a.db(0x77)
+    a.label("skip")
+    for address, value in after:
+        a.poke(address, value)
+    a.db(0xD1, 0xE1, 0xF1, 0xFB, 0xC9)
+
+
+@board("pacman", "puckman", "mspacman", "mspacmab")
+def pacman(rom, rng, flip):
+    # Regions: 0 program, 3 graphics, 4 colour PROMs, 5 waveforms (left random)
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4FE0), a.jp("start")
+    a.at(0x100)
+    a.label("irq")
+    handler(a, 0x4C00, [(0x5000, 0x4100), (0x5040, 0x4140), (0x5080, 0x4180)], [(0x5000, 0)], [(0x5000, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.ld_a_mem(0x3FF8)                       # Ms. Pac-Man: turns the extra board's ROMs on
+    a.clear(0x4C00, 0x100)
+    a.copy(0x1800, 0x4000, 0x800)            # Not 1600-1607: reading there turns them off
+    a.copy(0x2000, 0x4FF0, 0x10)
+    a.copy(0x2010, 0x5060, 0x10)
+    for reg, v in ((0x05, 1), (0x11, 0), (0x12, 5), (0x13, 1), (0x14, 0), (0x15, 9)):  # one voice
+        a.poke(0x5040 + reg, v)
+    a.poke(0x5001, 1), a.poke(0x5003, flip), a.poke(0x5006, 1)  # sound on, flip, coin slot open
+    a.ld_a(0x0E), a.db(0xED, 0x47)           # ld i,a: vectors at 0e00
+    a.ld_a(0x40), a.db(0xD3, 0)              # out (0),a
+    a.db(0xED, 0x5E), a.poke(0x5000, 1), a.db(0xFB)  # im 2; ei
+    a.label("loop"), a.ld_mem_a(0x50C0), a.jr("loop")
+    a.at(0xE40), a._abs(0x00, "irq")         # table entry, one byte early
+    code = a.done()
+    code = code[:0xE40] + bytes((0x00, 0x01))
+    rom[0][:len(code)] = code
+    if len(rom[0]) > 0x4000:
+        rom[0][0x3000:] = rng.randbytes(len(rom[0]) - 0x3000)
+
+
+def namco(a, stack, cell, irq_latch):
+    """Start of a Galaga board program: counts its interrupts in a video memory cell."""
+    a.db(0xF3), a.ld_sp(stack), a.jp("start")
+    a.at(0x38)
+    a.db(0xF5), a.ld_a_mem(cell), a.db(0x3C), a.ld_mem_a(cell)   # push af; inc
+    if irq_latch:
+        a.poke(irq_latch, 0), a.poke(irq_latch, 1)
+    a.db(0xF1, 0xFB, 0xC9)
+    a.at(0x66)
+    a.db(0xF5), a.ld_a_mem(cell + 2), a.db(0x3C), a.ld_mem_a(cell + 2), a.db(0xF1, 0xED, 0x45)  # retn
+    a.at(0x100)
+    a.label("start")
+
+
+@board("galaga", "galagao", "galagamw", "digdug", "digdug1", "digdugat")
+def galaga(rom, rng, flip):
+    # Regions: 0-2 programs, 3 characters, 4 sprites, 5 colour PROMs, 6 waveforms, 7 Dig Dug background
+    digdug = 7 in rom
+    a = Asm()
+    namco(a, 0x8B00, 0x8050, 0x6820)  # 8050 interrupts, 8052 NMIs from the 06xx
+    a.copy(0x1000, 0x8000, 0x800)
+    for base in (0x8B80, 0x9380, 0x9B80):
+        a.copy(0x1800 + (base >> 4 & 0x300), base, 0x80)
+    a.clear(0x8050, 4)
+    latch = rng.randrange(128) | flip << 7
+    if not digdug:
+        latch |= 0x20  # stars on
+    for bit in range(8):
+        a.poke(0xA000 + bit, latch >> bit & 1)
+    for reg, v in ((0x05, 1), (0x11, 0), (0x12, 5), (0x13, 1), (0x14, 0), (0x15, 9)):
+        a.poke(0x6800 + reg, v)
+    if digdug:  # High score memory: erase, write, read back to the screen
+        a.poke(0xB805, 0xA5), a.poke(0xB840, 0x0E), a.poke(0xB840, 0x0A), a.poke(0xB840, 0x00)
+        a.poke(0xB805, 0x00), a.poke(0xB840, 0x09), a.poke(0xB840, 0x08)
+        a.ld_a_mem(0xB800), a.ld_mem_a(0x8054)
+    a.poke(0x6822, 0), a.poke(0x6823, 1)
+    a.poke(0x7100, 0x71 if flip else 0xA8)   # 06xx: a read every 512 cycles, or a write every 2048
+    a.db(0xED, 0x56), a.poke(0x6820, 1), a.poke(0x6821, 1), a.db(0xFB)
+    a.label("loop"), a.ld_mem_a(0x6830), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    for cpu, stack, cell, irq in ((1, 0x9300, 0x8051, 0x6821), (2, 0x9B00, 0x8051, 0)):
+        a = Asm()
+        namco(a, stack, cell, irq)   # 8051 the second CPU's interrupts, 8053 the third CPU's NMIs
+        a.db(0xED, 0x56, 0xFB)
+        a.label("loop"), a.jr("loop")
+        code = a.done()
+        rom[cpu][:len(code)] = code
+
+
+def cross01(data):
+    """What a ROM has to hold when its socket has data lines 0 and 1 crossed."""
+    return bytes((v & 0xFC) | (v & 1) << 1 | (v >> 1 & 1) for v in data)
+
+
+@board("frogger", "froggers1", "froggers2")
+def frogger(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 3 graphics, 4 colour PROM
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x8800), a.jp("start")
+    a.at(0x66)
+    handler(a, 0x8000, [(0xE000, 0xA900), (0xE002, 0xA940), (0xE004, 0xA980)], [(0xB808, 0)], [(0xB808, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x8000, 0x10)
+    a.copy(0x1000, 0xA800, 0x400)
+    a.copy(0x1400, 0xB000, 0x60)             # Scroll and colour of each column, then eight sprites
+    a.poke(0xE006, 0x9B), a.poke(0xD006, 0x89)   # 8255s: all inputs; A and B outputs
+    a.poke(0xD000, 93)                       # Sound command: the sound program below makes it the pitch
+    a.poke(0xD002, 0x08), a.poke(0xD002, 0x00)   # Interrupt the sound CPU
+    a.poke(0xB80C, flip), a.poke(0xB810, flip), a.poke(0xB808, 1)
+    a.label("loop"), a.ld_a_mem(0x8800), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4400), a.jp("start")
+    a.at(0x38)
+    a.db(0x3E, 14, 0xD3, 0x80, 0xDB, 0x40, 0x47)    # b = port A of the AY: the command
+    a.db(0xAF, 0xD3, 0x80, 0x78, 0xD3, 0x40, 0xFB, 0xC9)   # register 0 = b; ei; ret
+    a.at(0x100)
+    a.label("start")
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.db(0x3E, reg, 0xD3, 0x80, 0x3E, v, 0xD3, 0x40)
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
+    rom[1][:0x800] = cross01(rom[1][:0x800])
+
+
+@board("1942", "1942a", "1942b")
+def capcom1942(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 3 characters, 4 background, 5 sprites, 6 PROMs, 7 banked program ROMs
+    # The interrupt PROM (at 600 in region 6): MAME 0.264 does not read it and interrupts at fixed lines, six lines
+    # earlier than the real PROM says. A PROM with those lines makes this code do the same as that MAME.
+    rom[6][0x600:0x700] = bytes(0x100)
+    for line, v in ((38, 0x04), (103, 0x0D), (169, 0x04), (234, 0x0E)):
+        rom[6][0x600 + line] = v
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xF000), a.jp("start")
+    a.at(0x08), a.jp("mid")
+    a.at(0x10), a.jp("irq")
+    a.at(0x20)
+    a.label("mid")                            # Mid-picture interrupt: count them where the picture shows it
+    a.db(0xF5), a.ld_a_mem(0xE001), a.db(0x3C), a.ld_mem_a(0xE001), a.ld_mem_a(0xD080), a.db(0xF1, 0xFB, 0xC9)
+    a.label("irq")
+    handler(a, 0xE000, [(0xC000, 0xD100), (0xC001, 0xD140), (0xC002, 0xD180), (0xC003, 0xD1C0), (0xC004, 0xD200)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xE000, 0x10)
+    a.copy(0x1000, 0xD000, 0x800)
+    a.copy(0x1800, 0xD800, 0x400)
+    a.copy(0x1C00, 0xCC00, 0x80)
+    a.poke(0xC802, rng.randrange(256)), a.poke(0xC803, rng.randrange(2)), a.poke(0xC805, rng.randrange(4))
+    a.poke(0xC806, 1 + flip), a.ld_a_mem(0x8000), a.ld_mem_a(0xD3A0)   # A byte of the banked ROM, on the screen
+    a.poke(0xC800, 93)                        # Sound command: the sound program below makes it the pitch
+    a.poke(0xC804, flip << 7)
+    a.db(0xED, 0x46, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4800), a.jp("start")
+    a.at(0x38)
+    a.ld_a_mem(0x6000), a.db(0x47), a.poke(0x8000, 0), a.db(0x78), a.ld_mem_a(0x8001), a.db(0xFB, 0xC9)
+    a.at(0x100)
+    a.label("start")
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.poke(0x8000, reg), a.poke(0x8001, v)
+    a.poke(0xC000, 7), a.poke(0xC001, 0x3F)
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
+
+
+@board("pbaction")
+def pbaction(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 3 characters, 4 background, 5 sprites
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xD000), a.jp("start")
+    a.at(0x66)
+    handler(a, 0xC000, [(0xE600, 0xD100), (0xE602, 0xD140), (0xE604, 0xD180), (0xE605, 0xD1C0)],
+            [(0xE600, 0)], [(0xE600, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xC000, 0x10)
+    a.copy(0x1000, 0xD000, 0x1000)           # Both layers with their colours
+    a.copy(0x2000, 0xE000, 0x80)             # Sprites, small and big
+    a.copy(0x2100, 0xE400, 0x200)            # Palette
+    a.poke(0xE604, flip), a.poke(0xE606, rng.randrange(256))
+    a.poke(0xE800, 93)                       # Sound command
+    a.poke(0xE600, 1)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    # Sound: the command arrives as a pulse on the CTC's first channel and sets the pitch. The second channel
+    # is a timer whose 50th interrupt, 0.43 s in, lowers the pitch: 269 Hz in the end only if both worked.
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4800), a.jp("start")
+    a.at(0x100)
+    a.label("start")
+    a.clear(0x4000, 4)
+    a.db(0x3E, 0x02, 0xED, 0x47)             # ld a,2; ld i,a: vectors at 0200
+    for port, v in ((0, 0x00), (0, 0xD5), (0, 1), (1, 0xA5), (1, 100),
+                    (0x10, 7), (0x11, 0x3E), (0x10, 0), (0x11, 200), (0x10, 1), (0x11, 0), (0x10, 8), (0x11, 15)):
+        a.db(0x3E, v, 0xD3, port)
+    a.db(0xED, 0x5E, 0xFB)
+    a.label("loop"), a.jr("loop")
+    a.label("command")
+    a.ld_a_mem(0x8000), a.db(0x47, 0xAF, 0xD3, 0x10, 0x78, 0xD3, 0x11, 0xFB, 0xED, 0x4D)
+    a.label("timer")
+    a.db(0xF5), a.ld_a_mem(0x4000), a.db(0x3C), a.ld_mem_a(0x4000), a.db(0xFE, 50), a.jr_nz("early")
+    a.db(0x3E, 1, 0xD3, 0x10, 0x3E, 1, 0xD3, 0x11)
+    a.label("early")
+    a.db(0xF1, 0xFB, 0xED, 0x4D)
+    a.at(0x200)
+    a._abs(0x00, "command")                  # nop + address: the table starts one byte on
+    code = bytearray(a.done())
+    table = code[0x201:0x203] + bytes((a.labels["timer"] & 0xFF, a.labels["timer"] >> 8))
+    code[0x200:0x204] = table
+    rom[1][:len(code)] = code
+
+
+def mcs48(lines):
+    """A page-0 MCS-48 program from (label or None, bytes or (opcode, label)) pairs."""
+    labels, pc = {}, 0
+    for label, item in lines:
+        if isinstance(item, int):          # Move on to this address
+            pc = item
+        if label:
+            labels[label] = pc
+        if not isinstance(item, int):
+            pc += len(item)
+    out, pc = bytearray(0x100), 0
+    for _, item in lines:
+        if isinstance(item, int):
+            pc = item
+            continue
+        for v in item:
+            out[pc] = labels[v] if isinstance(v, str) else v
+            pc += 1
+    return out
+
+
+@board("dkong", "dkongo", "dkongj")
+def dkong(rom, rng, flip):
+    # Regions: 0 program, 1 sound program (8035) and tune ROM, 3 characters, 4 sprites, 5 PROMs
+    bank = rng.randrange(2)
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x6C00), a.jp("start")
+    a.at(0x66)
+    # As the game does every frame: set the 8257 up and have it copy the sprite list
+    for address, v in ((0x7808, 0x53), (0x7800, 0x00), (0x7800, 0x69), (0x7801, 0x80), (0x7801, 0x41),
+                       (0x7802, 0x00), (0x7802, 0x70 + 2 * bank), (0x7803, 0x80), (0x7803, 0x81),
+                       (0x7D85, 1), (0x7D85, 0)):
+        a.poke(address, v)
+    handler(a, 0x6000, [(0x7C00, 0x7500), (0x7D00, 0x7540), (0x7D80, 0x7580)], [(0x7D84, 0)], [(0x7D84, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x6000, 0x10)
+    a.copy(0x1000, 0x7400, 0x400)
+    a.copy(0x1400, 0x6900, 0x180)
+    a.poke(0x7D82, flip), a.poke(0x7D83, bank), a.poke(0x7D86, rng.randrange(2)), a.poke(0x7D87, rng.randrange(2))
+    a.poke(0x7C00, rng.randrange(256))        # Sound command
+    for bit in (3, 4, 5):                     # What the 8035 sees on P2.5, T1 and T0
+        a.poke(0x7D00 + bit, rng.randrange(2))
+    a.poke(0x7D80, 1)                         # Its interrupt line
+    a.poke(0x7D84, 1)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    # The 8035 waits 50 ms, then adds up everything it can see: the command, a byte of the tune ROM, its two test
+    # pins, P2.5, and whether the interrupt came. The sum sets the pitch of a square wave from its timer interrupt.
+    program = mcs48([
+        (None, (0x04, "start")),
+        (None, 0x03), (None, (0xBE, 0x01, 0x15, 0x93)),           # mov r6,#1; dis i; retr
+        (None, 0x07), (None, (0x04, "timer")),
+        ("start", 0x10), (None, (0xBE, 0x00, 0xBF, 0x00, 0xBD, 40)),
+        ("wait", (0xEF, "wait", 0xED, "wait")),
+        (None, (0x23, 0xEF, 0x3A, 0x80, 0x53, 0x0F, 0xAA)),       # P2: command latch; movx a,@r0; r2 = low half
+        (None, (0x23, 0xA3, 0x3A, 0xB8, 0x20, 0x80, 0x53, 0x07, 0x6A, 0xAA)),  # page 3 of the tune ROM, byte 20
+        (None, (0x26, "t0_low", 0xFA, 0x03, 0x04, 0xAA)),
+        ("t0_low", (0x56, "t1_high", 0xFA, 0x03, 0x02, 0xAA)),
+        ("t1_high", (0x0A, 0x53, 0x20, 0xC6, "p25_low", 0xFA, 0x03, 0x08, 0xAA)),
+        ("p25_low", (0x05, 0x00, 0xFE, 0x6A, 0x03, 0x08, 0x37, 0x17, 0xAB, 0x62, 0x55, 0x25)),
+        ("idle", (0x04, "idle")),
+        ("timer", 0x60), (None, (0xFB, 0x62, 0xFC, 0x37, 0xAC, 0x39, 0x93)),
+    ])
+    rom[1][:0x100] = program
+    rom[1][0x800:0x1000] = rom[1][:0x800]
