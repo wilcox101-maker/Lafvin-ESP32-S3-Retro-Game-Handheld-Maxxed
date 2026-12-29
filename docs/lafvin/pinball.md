@@ -73,7 +73,8 @@ OPTION > High scores shows the list.
 
 - No save state.
 - One player only (the game's two to four player mode has no menu here).
-- Full Tilt! Pinball's other two tables are not in the Pinball tab yet: see "Full Tilt!'s other two tables" below.
+- Of Full Tilt! Pinball's other two tables, Dragon's Keep can be picked (new, never run on a kit) and Skulduggery
+  cannot yet: see "Full Tilt!'s other two tables" below.
 
 ## The Full Tilt! Pinball version of the table
 
@@ -111,7 +112,22 @@ Full Tilt! Pinball also has Dragon's Keep and Skulduggery. All three tables run 
 kinds of parts that Space Cadet does not have, and each has its own rules. Their files are not in this repository
 either: the engine reads your own `DRAGON.DAT` or `PIRATES.DAT`, and nothing from them was copied here.
 
-State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit, not yet offered in the Pinball tab:
+### Dragon's Keep on the card
+
+From the game's `DRAGON` folder copy these into a folder of their own on the card, for example `roms/pin/dragon`,
+and pick `DRAGON.DAT` in the Pinball tab:
+
+| From the game | Onto the card | What for |
+|---|---|---|
+| `DRAGON.DAT` | `roms/pin/dragon/DRAGON.DAT` | The table: pictures, parts, sound list |
+| `DRAGON.EXE` | `roms/pin/dragon/DRAGON.EXE` | Only read for the words in the message box; nothing in it is run. Without it the box stays empty |
+| `SOUND` folder | `roms/pin/dragon/SOUND/` | Sound effects. Silent without it |
+
+Keep it apart from `CADET.DAT`'s folder: both tables have a `SOUND` folder of their own. Memory, measured on a
+64-bit PC over a 10,000-frame game: 4.7 MB at the peak, against 4.3 MB for `CADET.DAT`; the kit has 8 MB. High
+scores are kept per table. Buttons are the same; the third flipper moves with the right one.
+
+State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit:
 
 - Dragon's Keep plays with its own rules (`ft_dragon.cpp`): the skill shot, the sword and ball saver, the quests
   (gems, wizard, prison, gargoyle, well, dragon), the locks and the two-, three- and four-ball play, bonus count and
