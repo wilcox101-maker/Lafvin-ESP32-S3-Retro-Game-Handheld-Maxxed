@@ -21,9 +21,6 @@
 #include "common.h"
 #if defined(XTENSA_ARCH) /* GBSP_BACKEND_VARIANT */
 #include <ctype.h>
-#ifdef RETRO_GO
-void gbsp_render_sync(void);   /* video.cpp: lines drawn on core 1 */
-#endif
 
 #else /* GBSP_BACKEND_VARIANT */
 #include <ctype.h>
@@ -272,7 +269,8 @@ u32 function_cc update_gba(int remaining_cycles)
 
           // Force audio generation. Need to flush samples for this frame.
           render_gbc_sound();
-          gbsp_render_sync(); /* finish snapshots before the next emulated frame */
+          /* Lines still queued for core 1 keep their snapshots: it finishes them during the skipped
+             frames, and the frontend waits before the next drawn one (gbsp_display.h). */
 
           frame_complete = 0x80000000;
           frame_counter++;

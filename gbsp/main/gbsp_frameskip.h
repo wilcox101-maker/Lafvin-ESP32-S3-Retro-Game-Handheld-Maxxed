@@ -8,6 +8,11 @@
 #define GP_LOGD(x, ...) rg_system_log(RG_LOG_DEBUG, RG_LOG_TAG, x, ## __VA_ARGS__)
 #endif
 
+#if defined(GBSP_SELFTEST) && GBSP_SELFTEST_SKIP >= 0 /* a fixed level, so that runs can be compared */
+#define GP_FRAMESKIP_START GBSP_SELFTEST_SKIP
+#else
+#define GP_FRAMESKIP_START rg_settings_get_number(NS_APP, "frameskip", -1)
+#endif
 static gp_fs_t gp_frameskip;
 static int frameskip_opt = -1;
 static uint32_t gp_frameskip_budget;
@@ -36,7 +41,7 @@ static void gp_frameskip_start(void)
     int backend = GP_FS_INTERPRETER;
 #endif
     gp_fs_init(&gp_frameskip, gp_fs_profile(backend),
-        rg_settings_get_number(NS_APP, "frameskip", -1));
+        GP_FRAMESKIP_START);
     frameskip_opt = gp_frameskip.mode;
     gp_frameskip_resume();
     RG_LOGI("frameskip: %s (level %d, limit %d)", frameskip_opt < 0 ? "Auto" : "Fixed",

@@ -5,8 +5,9 @@ game: no emulator is involved. The engine is [OpenTyrian](https://github.com/ope
 version written from the game's own source code. It shares the `prboom-go` app with Doom, so it needs no partition of
 its own and can be installed with a normal update from the card.
 
-> **Status: never run on a kit.** It has been played on a PC and has run in Espressif's emulator of the chip. Neither
-> says how fast it is on the kit. Bench row 116 in [`bench-sheet.md`](bench-sheet.md).
+> **Status: runs on the kit.** On the owner's kit (2026-12-29, image 1.46-lafvin.16) it "looks good" and plays at full
+> speed, 35 pictures a second, with the processor 52% busy. Sound and saving have no result from the kit yet. Bench row
+> 116 in [`bench-sheet.md`](bench-sheet.md).
 
 ![Tyrian's demo and the menu that the MENU button opens, from the PC and chip emulator tests](images/tyrian.png)
 
@@ -32,7 +33,11 @@ If the files are missing, the game says so and goes back to the launcher.
 | MENU | Our menu: Continue, Tyrian menu, Pause, Options, About, Shut down, Quit | The same |
 | OPTION | Options: screen, volume, and Music and Effects under Emulator options | The same |
 
-**Tyrian menu** opens the game's own menu during a level: detail, game speed, leave the level.
+**Tyrian menu** opens the game's own menu during a level (ESC on a PC): detail, game speed, leave the level. On the title
+screen, B leaves the game.
+
+The game's own texts name keyboard keys. The firmware changes the ones you meet to the kit's buttons as it reads them:
+"Press ESC to exit" is shown as "Press B to exit".
 
 ## Saves
 
