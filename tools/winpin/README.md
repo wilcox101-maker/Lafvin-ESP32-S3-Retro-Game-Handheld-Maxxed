@@ -1,17 +1,18 @@
-# winpin: Ultimate Pinball tables on our own x86 interpreter (PC proof of concept)
+# winpin: PC test tools for the Ultimate Pinball player
 
 *Ultimate Pinball* (Wildfire Studios, 2003) is 40 Windows pinball tables, each its own program. This folder runs
 those programs unchanged: a small 32-bit x86 interpreter (`x86.c`) plus a stand-in for the Windows functions they
 call (`winpin.c`: DirectDraw 2 surfaces, DirectInput keyboard, the SEAL sound library, files, registry settings).
-It is a PC test build only. Nothing here is built into the firmware yet. Findings, numbers and the plan for the kit:
+The two files live in `retro-core/components/winpin`, where the firmware builds them for the kit; this folder
+holds the PC harness and the checks. Findings, numbers and the plan for the kit:
 [`docs/lafvin/ultimate-pinball.md`](../../docs/lafvin/ultimate-pinball.md).
 
 You need your own copy of the game. Its files are not in this repository and must not be added to it. The folder is
 only read; a table's attempts to write (high scores, settings) are refused.
 
 ```sh
-cd tools/winpin
-gcc -O2 -Wall -Wextra harness.c winpin.c x86.c -o /tmp/winpin -lm
+cd tools/winpin; C=../../retro-core/components/winpin
+gcc -O2 -Wall -Wextra -I$C harness.c $C/winpin.c $C/x86.c -o /tmp/winpin -lm
 mkdir /tmp/out
 /tmp/winpin /path/to/UltimatePinball SPACERAN.EXE 3000 -2 -o /tmp/out -e 60:1000 -w /tmp/out/sound.wav \
     -s "Screen mode=1" -s "Old screen mode=1" -k 960:0x02:5 -k 1020:0x1C:70 -k 1200:0x2A:10 -k 1230:0x36:10
@@ -22,6 +23,7 @@ mkdir /tmp/out
 - `-k FRAME:SCANCODE:FRAMES` holds a key: `0x02` is "1" (one player), `0x1C` Enter (plunger), `0x2A` and `0x36`
   the two Shift keys (flippers), `0x2C`, `0x35` and `0x39` the nudges.
 - `-e EVERY:FROM` saves a picture every so many frames, `-w` the sound, `-t` lists every Windows call.
+- `-b N` runs each frame in pieces of N instructions (`winpin_step`, as the kit does) and checks the row reader.
 - `-m MB` sets the size of the program's address space (16), `-r MB` how much of it is kept in memory: the rest
   goes to a temporary swap file, 4 KB pages at a time, as it would on the kit's card. The run ends with the pages
   read and written and a hash over every picture shown, to compare a limited run with a full one.
@@ -36,14 +38,14 @@ mkdir /tmp/out
 
   ```sh
   UC=$(python3 -c "import unicorn,glob,os;print(glob.glob(os.path.dirname(unicorn.__file__)+'/lib/libunicorn.so*')[0])")
-  gcc -O2 -w lockstep.c x86.c -o /tmp/lockstep $UC -lm -Wl,-rpath,$(dirname $UC)
+  gcc -O2 -w -I$C lockstep.c $C/x86.c -o /tmp/lockstep $UC -lm -Wl,-rpath,$(dirname $UC)
   /tmp/lockstep /path/to/UltimatePinball SPACERAN.EXE 2000 330000000 330500000   # folder, table, frames, first, last
   ```
 
   Not compared: floating point registers (their results are checked where they are stored to memory, every 20,000
   instructions), flags the processor manual leaves undefined, and the few instructions the two models treat
   differently on purpose (segment registers, CPUID, the time stamp counter).
-- `profile.c` counts instructions per frame by function (`gcc -O2 -w profile.c x86.c -o /tmp/profile -lm`).
+- `profile.c` counts instructions per frame by function (`gcc -O2 -w -I$C profile.c $C/x86.c -o /tmp/profile -lm`).
 
 ## Sources
 

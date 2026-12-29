@@ -24,7 +24,14 @@ void winpin_close(void);
 const char *winpin_error(void);
 // Runs up to the next screen refresh. False when the program ended or failed.
 bool winpin_frame(void);
+// The same in pieces, for a machine that must stay awake while a table loads: runs at most `budget` instructions
+// of the main program. 1: reached the refresh, 0: not yet (call again), -1: ended or failed.
+int winpin_step(uint64_t budget);
 const winpin_screen_t *winpin_screen(void);
+// With false, `pixels` stays empty and no copy of the picture is made each frame; read rows instead.
+void winpin_keep_picture(bool keep);
+// Copies one row of the current picture (`width` bytes). False before the first picture.
+bool winpin_screen_row(int y, uint8_t *to);
 void winpin_audio(int16_t *stereo, int frames);
 // DirectInput scan codes
 void winpin_key(int scancode, bool down);

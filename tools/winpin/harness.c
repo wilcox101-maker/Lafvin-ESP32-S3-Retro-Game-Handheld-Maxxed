@@ -14,6 +14,8 @@ int main(int argc, char **argv)
     int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0;
     const char *out = ".", *wav = 0;
     bool half = false;
+    uint64_t budget = 0;            // -b: run each frame in pieces of this many instructions, as the kit does
+    long pieces = 0, row_errors = 0;
     struct { int at, code, len; } key[256];
     for (int i = 4; i < argc; i++)
     {
@@ -21,6 +23,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-2")) half = true;
         else if (i + 1 >= argc) break;
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-b")) budget = strtoull(argv[++i], 0, 0);
         else if (!strcmp(argv[i], "-r")) winpin_resident((uint32_t)(atof(argv[++i]) * 1048576), 0);
         else if (!strcmp(argv[i], "-o")) out = argv[++i];
         else if (!strcmp(argv[i], "-e")) sscanf(argv[++i], "%d:%d", &every, &from);
@@ -41,7 +44,14 @@ int main(int argc, char **argv)
             if (f == key[k].at) winpin_key(key[k].code, true);
             if (f == key[k].at + key[k].len) winpin_key(key[k].code, false);
         }
-        bool ok = winpin_frame();
+        bool ok;
+        if (budget)
+        {
+            int r;
+            while ((r = winpin_step(budget)) == 0) pieces++;
+            ok = r > 0;
+        }
+        else ok = winpin_frame();
         int16_t pcm[WINPIN_RATE / WINPIN_FPS * 2];
         winpin_audio(pcm, WINPIN_RATE / WINPIN_FPS);
         if (w) bytes += fwrite(pcm, 1, sizeof pcm, w);
@@ -74,6 +84,12 @@ int main(int argc, char **argv)
         {
             for (int i = 0; i < sc->pitch * sc->height; i++) hash = (hash ^ sc->pixels[i]) * 1099511628211ull;
             for (int i = 0; i < 256; i++) hash = (hash ^ sc->palette[i]) * 1099511628211ull;
+            if (budget)             // the row reader must give the same picture
+                for (int y = 0; y < sc->height; y++)
+                {
+                    uint8_t row[2048];
+                    if (!winpin_screen_row(y, row) || memcmp(row, sc->pixels + y * sc->pitch, sc->width)) row_errors++;
+                }
         }
         if (f > play_from)
         {
@@ -102,6 +118,7 @@ int main(int argc, char **argv)
     printf("frames %d, instructions %llu, most in one frame after 600: %llu, heap %u peak %u, read %u\n", f, (unsigned long long)st.instructions,
            (unsigned long long)most, st.heap_used, st.heap_peak, st.file_bytes);
     printf("pictures hash %016llx\n", (unsigned long long)hash);
+    if (budget) printf("in pieces of %llu instructions: %ld unfinished pieces, %ld rows that differ from the picture\n", (unsigned long long)budget, pieces, row_errors);
     printf("swap: %u pages read and %u written while loading; in play (after frame %d) %u read, %u written, %d frames with a read, %d with more than 4, worst frame %u\n",
            play_reads, play_writes, play_from, st.page_reads - play_reads, st.page_writes - play_writes, frames_reading, frames_stalled, worst_reads);
     printf("memory: program heap %u, sounds %u, surfaces %u, other %u\n", st.program_heap, st.sounds, st.surfaces, st.other);

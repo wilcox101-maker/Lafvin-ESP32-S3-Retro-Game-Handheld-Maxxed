@@ -1,0 +1,248 @@
+// Ultimate Pinball (Wildfire Studios, 2003) on the kit: the table's own Windows program runs unchanged on the x86
+// interpreter in retro-core/components/winpin. The table's files are read from the folder of the EXE picked in
+// the launcher (roms/upb/SPACERAN.EXE with SPACERAN.BNK and SR_G640.BNK). Guide: docs/lafvin/ultimate-pinball.md.
+// Copyright (C) 2026 wilcox101-maker. Licence: GPL-2.0.
+#include "shared.h"
+
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+
+#include <winpin.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define UPB_WIDTH 320
+#define UPB_HEIGHT 240
+#define UPB_ADDRESS_SPACE (16 << 20)   // the table's own memory: most of it lives in the swap file on the card
+#define UPB_RESIDENT_MOST (4 << 20)    // how much of it is kept in the kit's memory at most
+#define UPB_RESIDENT_LEAST (2 << 20)
+#define UPB_LEFT_FREE (640 << 10)      // memory left for menus, screenshots and the card
+#define UPB_PIECE 1500000              // instructions between looks at the buttons while a table loads
+#define UPB_SWAP_FILE RG_BASE_PATH_CACHE "/winpin.swp"
+
+static rg_app_t *app;
+static rg_surface_t *updates[2];
+static rg_surface_t *currentUpdate;
+static rg_audio_sample_t mixbuffer[WINPIN_RATE / 60 + 8];
+static uint8_t rows[2][2048];
+static uint32_t resident;
+
+// The kit's buttons and the keys the tables read (DirectInput scan codes)
+static const struct { uint32_t button; int key; } keymap[] = {
+    {RG_KEY_LEFT, 0x2A},   // left Shift: left flipper
+    {RG_KEY_A, 0x36},      // right Shift: right flipper
+    {RG_KEY_B, 0x1C},      // Enter: plunger
+    {RG_KEY_DOWN, 0x1C},
+    {RG_KEY_START, 0x02},  // "1": one player
+    {RG_KEY_SELECT, 0x2C}, // Z: nudge from the left
+    {RG_KEY_RIGHT, 0x35},  // /: nudge from the right
+    {RG_KEY_UP, 0x39},     // space: nudge up
+};
+
+static void fatal(const char *message)
+{
+    rg_gui_alert(_("Ultimate Pinball"), message);
+    rg_system_exit();
+}
+
+static void event_handler(int event, void *arg)
+{
+    if (event == RG_EVENT_REDRAW)
+        rg_display_submit(currentUpdate, 0);
+}
+
+static bool screenshot_handler(const char *filename, int width, int height)
+{
+    return rg_surface_save_image_file(currentUpdate, filename, width, height);
+}
+
+// Figures for the bench sheet: how much of the table is in memory and how often the card was needed
+static rg_gui_event_t memory_cb(rg_gui_option_t *opt, rg_gui_event_t event)
+{
+    winpin_stats_t s = winpin_stats();
+    snprintf(opt->value, 32, "%d of %d KB", (int)(resident >> 10), (int)(s.heap_peak >> 10));
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t swap_cb(rg_gui_option_t *opt, rg_gui_event_t event)
+{
+    winpin_stats_t s = winpin_stats();
+    snprintf(opt->value, 32, "%d in, %d out", (int)s.page_reads, (int)s.page_writes);
+    return RG_DIALOG_VOID;
+}
+
+static void options_handler(rg_gui_option_t *dest)
+{
+    *dest++ = (rg_gui_option_t){0, _("Memory"), "-", RG_DIALOG_FLAG_NORMAL, &memory_cb};
+    *dest++ = (rg_gui_option_t){0, _("Card pages"), "-", RG_DIALOG_FLAG_NORMAL, &swap_cb};
+    *dest++ = (rg_gui_option_t)RG_DIALOG_END;
+}
+
+// The table draws 640x480 with a palette; every four dots become one of the kit's
+static void draw_picture(uint16_t *to)
+{
+    const winpin_screen_t *s = winpin_screen();
+    const uint32_t *palette = s->palette;
+    if (s->width != UPB_WIDTH * 2 || s->height != UPB_HEIGHT * 2)
+        return;
+    for (int y = 0; y < UPB_HEIGHT; y++, to += UPB_WIDTH)
+    {
+        if (!winpin_screen_row(y * 2, rows[0]) || !winpin_screen_row(y * 2 + 1, rows[1]))
+            return;
+        const uint8_t *a = rows[0], *b = rows[1];
+        for (int x = 0; x < UPB_WIDTH; x++, a += 2, b += 2)
+        {
+            uint32_t p = palette[a[0]], q = palette[a[1]], r = palette[b[0]], t = palette[b[1]];
+            uint32_t rb = ((p & 0xFF00FF) + (q & 0xFF00FF) + (r & 0xFF00FF) + (t & 0xFF00FF)) >> 2;
+            uint32_t g = ((p & 0x00FF00) + (q & 0x00FF00) + (r & 0x00FF00) + (t & 0x00FF00)) >> 2;
+            uint32_t c = ((rb >> 8) & 0xF800) | ((g >> 5) & 0x07E0) | ((rb >> 3) & 0x001F);
+            to[x] = (c >> 8) | (c << 8);
+        }
+    }
+}
+
+void winpin_main(void)
+{
+    const rg_handlers_t handlers = {
+        .screenshot = &screenshot_handler,
+        .event = &event_handler,
+        .options = &options_handler,
+    };
+    app = rg_system_reinit(WINPIN_RATE, &handlers, NULL);
+
+    updates[0] = rg_surface_create(UPB_WIDTH, UPB_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
+    updates[1] = rg_surface_create(UPB_WIDTH, UPB_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
+    currentUpdate = updates[0];
+
+    // Keep as much of the table in memory as the kit can spare; the rest waits in a file on the card
+    rg_stats_t stats = rg_system_get_stats();
+    int spare = stats.freeBlockExt - UPB_LEFT_FREE;
+    if (spare < UPB_RESIDENT_LEAST)
+        fatal(_("Not enough memory for a table."));
+    resident = RG_MIN(spare, UPB_RESIDENT_MOST) & ~4095;
+    rg_storage_mkdir(RG_BASE_PATH_CACHE);
+    winpin_resident(resident, UPB_SWAP_FILE);
+    winpin_keep_picture(false);
+    winpin_setting("Screen mode", "1"); // 640x480; the tables' own default is 800x600
+    winpin_setting("Old screen mode", "1");
+
+    char folder[RG_PATH_MAX];
+    snprintf(folder, sizeof folder, "%s", app->romPath);
+    char *slash = strrchr(folder, '/');
+    if (!slash)
+        fatal(_("No table picked."));
+    *slash = 0;
+    RG_LOGI("Table %s in %s, %d KB kept in memory", slash + 1, folder, (int)(resident >> 10));
+    if (!winpin_open(folder, slash + 1, UPB_ADDRESS_SPACE))
+        fatal(winpin_error());
+
+    rg_system_set_tick_rate(WINPIN_FPS);
+    app->frameskip = 0;
+
+    const float samplesPerFrame = WINPIN_RATE / (float)WINPIN_FPS;
+    float sampleDebt = 0;
+    int skipFrames = 0;
+    uint32_t held = 0;
+    int64_t loadStart = rg_system_timer(), lastNote = 0;
+    bool loading = false;
+
+    while (true)
+    {
+        const int64_t startTime = rg_system_timer();
+        uint32_t joystick = rg_input_read_gamepad();
+        bool drawFrame = !skipFrames;
+        bool slowFrame = false;
+
+        if (joystick & (RG_KEY_MENU | RG_KEY_OPTION))
+        {
+            if (joystick & RG_KEY_MENU)
+                rg_gui_game_menu();
+            else
+                rg_gui_options_menu();
+            continue;
+        }
+
+        for (size_t i = 0; i < RG_COUNT(keymap); i++)
+        {
+            // Two buttons can stand for one key: it is down while either is
+            bool down = false, was = false;
+            for (size_t j = 0; j < RG_COUNT(keymap); j++)
+                if (keymap[j].key == keymap[i].key)
+                {
+                    down |= (joystick & keymap[j].button) != 0;
+                    was |= (held & keymap[j].button) != 0;
+                }
+            if (down != was)
+                winpin_key(keymap[i].key, down);
+        }
+        held = joystick;
+
+        // A table loads in one long stretch between two pictures (some hundred million instructions)
+        int state = winpin_step(UPB_PIECE);
+        if (state == 0)
+        {
+            if (!loading)
+                loadStart = startTime;
+            loading = true;
+            if (startTime - lastNote > 1000000)
+            {
+                winpin_stats_t s = winpin_stats();
+                rg_gui_draw_message(_("Loading the table: %d s\n%d M steps, %d KB"), (int)((startTime - loadStart) / 1000000),
+                                    (int)(s.instructions / 1000000), (int)(s.heap_used >> 10));
+                lastNote = startTime;
+            }
+            rg_system_tick(0);
+            continue;
+        }
+        if (state < 0)
+        {
+            const char *error = winpin_error();
+            fatal(error && error[0] ? error : _("The table ended."));
+        }
+        if (loading)
+        {
+            winpin_stats_t s = winpin_stats();
+            RG_LOGI("Loaded in %d ms: %d M instructions, heap %d KB, pages %d in %d out", (int)((startTime - loadStart) / 1000),
+                    (int)(s.instructions / 1000000), (int)(s.heap_used >> 10), (int)s.page_reads, (int)s.page_writes);
+            loading = false;
+        }
+
+        if (drawFrame)
+        {
+            draw_picture(currentUpdate->data);
+            slowFrame = !rg_display_sync(false);
+            rg_display_submit(currentUpdate, 0);
+            currentUpdate = updates[currentUpdate == updates[0]];
+        }
+
+        sampleDebt += samplesPerFrame;
+        int count = (int)sampleDebt;
+        sampleDebt -= count;
+        winpin_audio((int16_t *)mixbuffer, count);
+
+        rg_system_tick(rg_system_timer() - startTime);
+        rg_audio_submit(mixbuffer, count);
+
+        if (skipFrames == 0)
+        {
+            int elapsed = rg_system_timer() - startTime;
+            if (elapsed > app->frameTime + 1500)
+                skipFrames = 1;
+            else if (drawFrame && slowFrame)
+                skipFrames = 1;
+        }
+        else if (skipFrames > 0)
+        {
+            skipFrames--;
+        }
+    }
+}
+
+#else
+
+void winpin_main(void)
+{
+    rg_gui_alert(_("Ultimate Pinball"), _("Ultimate Pinball needs an ESP32-S3 with 8 MB of PSRAM."));
+    rg_system_exit();
+}
+
+#endif

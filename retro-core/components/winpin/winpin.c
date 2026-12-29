@@ -18,6 +18,7 @@ bool winpin_trace;
 #define THREADS 3
 #define VOICES 32
 #define FILES 16
+#define REALS 2                 // real files open at once (picture bank, sound bank); the swap file makes three
 #define KEYQ 64
 
 typedef struct { x86_t cpu; bool used, sleeping; } thread_t;
@@ -28,7 +29,8 @@ static struct
     char folder[512], error[256];
     thread_t thread[THREADS];
     int cur;
-    bool ended, vblank;
+    bool ended, vblank, midframe;
+    uint32_t bits;                 // where the primary surface's pixels are
     uint8_t *shot;                 // the host's copy of the picture on screen
     uint32_t shot_size;
     uint32_t heap_start, heap_pages, used, peak;
@@ -37,7 +39,9 @@ static struct
     uint32_t tls[64], tls_n;
     uint32_t last_error;
     double ms;
-    FILE *file[FILES];
+    struct { int8_t real; uint32_t pos; } file[FILES];   // the program's handles: real is 1.. or 0 when free
+    struct { FILE *f; int users; uint32_t at, size; char name[24]; } real[REALS];
+    char *names; uint32_t names_len;                     // the folder's file names, one after another
     uint32_t file_bytes;
     voice_t voice[VOICES];
     uint32_t key_ofs[KEYQ], key_val[KEYQ], key_r, key_w, key_seq;
@@ -118,22 +122,66 @@ static void gfree(uint32_t a)
 
 // ---- files: names are matched without regard to case; the folder is never written to
 
-static FILE *open_file(const char *name)
+// The kit's card allows four open files, and a table opens its picture bank several times over, so handles on the
+// same file share one real file and each keeps its own position. The folder is listed once.
+static const char *find_name(const char *name)
 {
     const char *base = name;
     for (const char *p = name; *p; p++) if (*p == '\\' || *p == '/' || *p == ':') base = p + 1;
-    DIR *d = opendir(W.folder);
-    if (!d) return 0;
-    FILE *f = 0;
-    for (struct dirent *e; !f && (e = readdir(d));)
-        if (!strcasecmp(e->d_name, base))
+    if (!W.names)
+    {
+        DIR *d = opendir(W.folder);
+        if (!d) return 0;
+        for (struct dirent *e; (e = readdir(d));)
         {
-            char path[800];
-            snprintf(path, sizeof path, "%s/%s", W.folder, e->d_name);
-            f = fopen(path, "rb");
+            uint32_t n = strlen(e->d_name) + 1;
+            char *more = realloc(W.names, W.names_len + n + 1);
+            if (!more) break;
+            W.names = more;
+            memcpy(W.names + W.names_len, e->d_name, n);
+            W.names_len += n;
+            W.names[W.names_len] = 0;
         }
-    closedir(d);
-    return f;
+        closedir(d);
+        if (!W.names) return 0;
+    }
+    for (const char *n = W.names; *n; n += strlen(n) + 1) if (!strcasecmp(n, base)) return n;
+    return 0;
+}
+
+static FILE *open_real(const char *found)
+{
+    char path[800];
+    snprintf(path, sizeof path, "%s/%s", W.folder, found);
+    return fopen(path, "rb");
+}
+
+static FILE *open_file(const char *name)
+{
+    const char *found = find_name(name);
+    return found ? open_real(found) : 0;
+}
+
+// 0: no such file or no room
+static int open_shared(const char *name)
+{
+    const char *found = find_name(name);
+    if (!found || strlen(found) >= sizeof W.real[0].name) return 0;
+    int spare = -1;                 // a closed file stays open underneath until its place is wanted: tables reopen
+    for (int i = 0; i < REALS; i++)
+        if (W.real[i].f && !strcmp(W.real[i].name, found)) { W.real[i].users++; return i + 1; }
+        else if (!W.real[i].users && (spare < 0 || !W.real[i].f)) spare = i;
+    if (spare < 0) return 0;
+    if (W.real[spare].f) { fclose(W.real[spare].f); W.real[spare].f = 0; }
+    FILE *f = open_real(found);
+    if (!f) return 0;
+    fseek(f, 0, SEEK_END);
+    W.real[spare].size = ftell(f);
+    W.real[spare].at = W.real[spare].size;
+    W.real[spare].f = f;
+    W.real[spare].users = 1;
+    strcpy(W.real[spare].name, found);
+    return spare + 1;
 }
 
 // ---- settings (the registry)
@@ -196,29 +244,46 @@ static uint32_t f_createfile(void)
         return 0xffffffffu;
     }
     for (int i = 0; i < FILES; i++)
-        if (!W.file[i])
+        if (!W.file[i].real)
         {
-            W.file[i] = open_file(S(A(0)));
-            if (winpin_trace) printf("[open %s: %s]\n", S(A(0)), W.file[i] ? "ok" : "missing");
-            if (W.file[i]) return 0x100 + i;
+            W.file[i].real = open_shared(S(A(0)));
+            W.file[i].pos = 0;
+            if (winpin_trace) printf("[open %s: %s]\n", S(A(0)), W.file[i].real ? "ok" : "missing");
+            if (W.file[i].real) return 0x100 + i;
             break;
         }
     W.last_error = 2;
     return 0xffffffffu;
 }
-static FILE *H(uint32_t h) { return h - 0x100 < FILES ? W.file[h - 0x100] : 0; }
-static uint32_t f_close(void) { FILE *f = H(A(0)); if (f) { fclose(f); W.file[A(0) - 0x100] = 0; } return 1; }
+static bool H(uint32_t h) { return h - 0x100 < FILES && W.file[h - 0x100].real; }
+static uint32_t f_close(void)
+{
+    if (H(A(0)))
+    {
+        int r = W.file[A(0) - 0x100].real - 1;
+        W.real[r].users--;
+        W.file[A(0) - 0x100].real = 0;
+    }
+    return 1;
+}
 static uint32_t f_read(void)
 {
-    FILE *f = H(A(0));
     uint32_t n = 0, want = A(2);
     static uint8_t piece[4096];
-    while (f && n < want && x86_valid(A(1), want))
+    if (H(A(0)) && x86_valid(A(1), want))
     {
-        uint32_t k = fread(piece, 1, want - n < sizeof piece ? want - n : sizeof piece, f);
-        if (!k) break;
-        x86_copy_in(A(1) + n, piece, k);
-        n += k;
+        uint32_t *pos = &W.file[A(0) - 0x100].pos, r = W.file[A(0) - 0x100].real - 1;
+        FILE *f = W.real[r].f;
+        if (W.real[r].at != *pos) fseek(f, *pos, SEEK_SET);
+        while (n < want)
+        {
+            uint32_t k = fread(piece, 1, want - n < sizeof piece ? want - n : sizeof piece, f);
+            if (!k) break;
+            x86_copy_in(A(1) + n, piece, k);
+            n += k;
+        }
+        *pos += n;
+        W.real[r].at = n < want ? 0xffffffffu : *pos;     // after a short read, seek again next time
     }
     W.file_bytes += n;
     if (A(3)) x86_w32(A(3), n);
@@ -234,10 +299,12 @@ static uint32_t f_write(void)
 }
 static uint32_t f_seek(void)
 {
-    FILE *f = H(A(0));
-    if (!f) return 0xffffffffu;
-    fseek(f, (int32_t)A(1), A(3) == 0 ? SEEK_SET : A(3) == 1 ? SEEK_CUR : SEEK_END);
-    return ftell(f);
+    if (!H(A(0))) return 0xffffffffu;
+    uint32_t *pos = &W.file[A(0) - 0x100].pos, size = W.real[W.file[A(0) - 0x100].real - 1].size;
+    int64_t to = (int32_t)A(1) + (int64_t)(A(3) == 0 ? 0 : A(3) == 1 ? *pos : size);
+    if (to < 0) return 0xffffffffu;
+    *pos = (uint32_t)to;
+    return *pos;
 }
 static uint32_t f_filetype(void) { return H(A(0)) ? 1 : 2; }
 static uint32_t f_stdhandle(void) { return 0x10 + (A(0) & 15); }
@@ -728,6 +795,7 @@ void winpin_resident(uint32_t bytes, const char *swap_file)
 bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 {
     free(W.shot);
+    free(W.names);
     memset(&W, 0, sizeof W);
     memset(mem_kind, 0, sizeof mem_kind);
     object(0, 0);
@@ -767,7 +835,9 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 
 void winpin_close(void)
 {
-    for (int i = 0; i < FILES; i++) if (W.file[i]) fclose(W.file[i]);
+    for (int i = 0; i < REALS; i++) if (W.real[i].f) { fclose(W.real[i].f); W.real[i].f = 0; W.real[i].users = 0; }
+    free(W.names);
+    W.names = 0;
     uint32_t r = x86m.page_reads, w = x86m.page_writes;
     x86_mem_free();
     x86m.page_reads = r; x86m.page_writes = w;      // still wanted by winpin_stats
@@ -785,33 +855,56 @@ const char *winpin_error(void)
     return W.error[0] ? W.error : 0;
 }
 
-bool winpin_frame(void)
+static bool keep_picture = true;
+
+int winpin_step(uint64_t budget)
 {
-    if (W.ended || x86m.error) return false;
-    for (int t = 1; t < THREADS; t++)
-        if (W.thread[t].used)
-        {
-            W.thread[t].sleeping = false;
-            switch_to(t);
-            x86m.stop = false;
-            x86_run(CPU, 5000000);
-            if (CPU->eip == X86_RETURN) W.thread[t].used = false;
-            if (x86m.error || W.ended) return false;
-        }
-    switch_to(0);
-    W.vblank = false;
+    if (W.ended || x86m.error) return -1;
+    if (!W.midframe)
+    {
+        for (int t = 1; t < THREADS; t++)
+            if (W.thread[t].used)
+            {
+                W.thread[t].sleeping = false;
+                switch_to(t);
+                x86m.stop = false;
+                x86_run(CPU, 5000000);
+                if (CPU->eip == X86_RETURN) W.thread[t].used = false;
+                if (x86m.error || W.ended) return -1;
+            }
+        switch_to(0);
+        W.vblank = false;
+    }
     x86m.stop = false;
-    x86_run(CPU, 4000000000ull);         // loading a big table takes over a billion instructions
+    x86_run(CPU, budget);
+    W.midframe = !W.vblank && !W.ended && !x86m.error && CPU->eip != X86_RETURN;
+    if (W.midframe) return 0;
     W.ms += 1000.0 / WINPIN_FPS;
     if (W.primary)
     {
         W.screen.pitch = x86_r32(W.primary + 12);
+        W.bits = x86_r32(W.primary + 16);
         uint32_t n = W.screen.pitch * W.screen.height;
-        if (n != W.shot_size) { free(W.shot); W.shot = malloc(n); W.shot_size = n; }
-        if (W.shot && x86_copy_out(W.shot, x86_r32(W.primary + 16), n)) W.screen.pixels = W.shot;
+        if (keep_picture && n != W.shot_size) { free(W.shot); W.shot = malloc(n); W.shot_size = n; }
+        if (keep_picture && W.shot && x86_copy_out(W.shot, W.bits, n)) W.screen.pixels = W.shot;
     }
     if (CPU->eip == X86_RETURN) W.ended = true;
-    return !x86m.error && !W.ended;
+    return x86m.error || W.ended ? -1 : 1;
+}
+
+bool winpin_frame(void)
+{
+    int r = winpin_step(4000000000ull);         // loading a big table takes over a billion instructions
+    W.midframe = false;                         // as before: a pass that long counts as a frame
+    return r >= 0;
+}
+
+void winpin_keep_picture(bool keep) { keep_picture = keep; }
+
+bool winpin_screen_row(int y, uint8_t *to)
+{
+    if (!W.bits || y < 0 || y >= W.screen.height) return false;
+    return x86_copy_out(to, W.bits + (uint32_t)y * W.screen.pitch, W.screen.width);
 }
 
 const winpin_screen_t *winpin_screen(void) { return &W.screen; }

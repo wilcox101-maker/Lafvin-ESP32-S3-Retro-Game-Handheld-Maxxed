@@ -1,9 +1,10 @@
-# Ultimate Pinball tables (proof of concept, PC only)
+# Ultimate Pinball tables (runs on a PC; kit build not yet tried on a kit)
 
 *Ultimate Pinball* (Wildfire Studios, 2003; also sold as *Ultimate Pinball Gold*) holds 40 pinball tables for
 Windows. This page records what was found in them, what runs today and what a version for the kit would take.
-**Nothing here runs on the kit yet.** The code is in [`tools/winpin`](../../tools/winpin/README.md); you need your
-own copy of the game, and its files never go in this repository.
+**Nothing here has run on a kit yet.** The player is in `retro-core/components/winpin` (the firmware builds it for
+the ESP32-S3), its PC test tools in [`tools/winpin`](../../tools/winpin/README.md); you need your own copy of the
+game, and its files never go in this repository.
 
 ## What the tables are
 
@@ -80,6 +81,43 @@ and 480 KB/s writing, so a page costs roughly 4 ms to read and 8 ms to write: ab
 and in play a short stall now and then (17 pages is about 70 ms). Hunting and New York stall more often and want
 5 MB or a smarter choice of what to keep. The 4 MB does not count the interpreter's own tables, the kit's screen
 buffer and the sound buffer, well under 0.5 MB together.
+
+## On the kit (written, built, never run on a kit)
+
+The launcher has an **Ultimate Pinball** tab (`upb`). Copy your own tables into `roms/upb` on the card: for each
+table its program, its sounds and its 640x480 pictures, for example `SPACERAN.EXE`, `SPACERAN.BNK` and
+`SR_G640.BNK`. The `_G800` and `_G1024` files are not needed. The tab lists every `.EXE` that has a `.BNK` of the
+same name, so the game's launcher and uninstaller stay out of the list.
+
+| Button | Does |
+|---|---|
+| D-pad left / A | Left / right flipper |
+| B or D-pad down | Plunger |
+| START | "1": one player, starts the game |
+| SELECT / D-pad right / D-pad up | Nudge from the left / from the right / up |
+| MENU, OPTION | The usual menus; OPTION shows how much of the table is in memory and the pages moved to and from the card |
+
+How it is put together (`retro-core/main/main_winpin.c`):
+
+- The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 16 MB address space waits in
+  `retro-go/cache/winpin.swp` on the card. This is the only file the player writes.
+- A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 1.5 million
+  (`winpin_step`) and shows the seconds, the instructions and the memory so far in between.
+- The 640x480 picture is read two rows at a time and every four dots become one (the same halving as the pictures
+  on this page); no copy of the full picture is kept.
+- The card allows four open files and a table opens its picture file four times over, so the player keeps one real
+  file per bank and gives each of the table's handles its own position. The folder is listed once instead of at
+  every open (358 times while Space Ranger loads).
+- Not there yet: high scores and settings are not kept (the table's writes are refused), no save state, and Eval and
+  World War need the 800x600 mode, which the kit build does not offer.
+
+Checked on the PC after these changes: Space Ranger, 3,800 frames, 4 MB in memory, run in pieces of 2 million
+instructions: the same 680,305,333 instructions and the same hash over every picture as before, and the row reader
+gave the same rows as the full picture. The firmware builds for the kit (`retro-core.bin` 1,643,088 bytes; the
+player adds 46 KB of code and 38 KB of fixed memory). **Unknown until a kit runs it:** speed (a table wants 7 to 14
+million x86 instructions a second; our guess for the ESP32-S3 is 5 to 10, so it may play slow until the shared
+drawing routines are replaced by native ones), load time (estimate from the card's bench speed: a minute or more),
+and the pauses when a page is fetched from the card. Bench rows 80 to 82.
 
 ## Screen
 
