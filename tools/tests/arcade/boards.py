@@ -349,6 +349,35 @@ def mrdo(rom, rng, flip):
     rom[0][:len(code)] = code
 
 
+@board("ladybug")
+def ladybug(rom, rng, flip):
+    # Regions: 0 program, 3 characters, 4 sprites, 5 colour PROMs. The board has no interrupt for each picture:
+    # the program watches the blanking bit and calls the usual handler itself. A coin is an NMI.
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x7000), a.jp("start")
+    a.at(0x66)
+    a.db(0xED, 0x45)                         # retn
+    a.at(0x100)
+    a.label("tick")
+    handler(a, 0x6000, [(0x9000, 0xD100), (0x9001, 0xD140), (0x9002, 0xD180), (0x9003, 0xD1C0)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x6000, 0x10)
+    a.copy(0x1000, 0xD000, 0x800)            # Characters, then their colours
+    a.copy(0x1800, 0x7000, 0x400)            # Sprites
+    a.poke(0xA000, flip)
+    for chip in (0xB000, 0xC000):
+        for v in (0x9F, 0xBF, 0xDF, 0xFF):   # all four voices off
+            a.poke(chip, v)
+    a.poke(0xB000, 0x8D), a.poke(0xB000, 0x07), a.poke(0xB000, 0x90)   # 4 MHz / 32 / 125 = 1000 Hz
+    a.label("loop"), a.ld_a_mem(0x9001), a.db(0xE6, 0x80), a.jr_z("loop")      # until the beam leaves the picture
+    a._abs(0xCD, "tick"), a.db(0xF3)
+    a.label("shown"), a.ld_a_mem(0x9001), a.db(0xE6, 0x80), a.jr_nz("shown")  # until it is back
+    a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+
+
 def cross01(data):
     """What a ROM has to hold when its socket has data lines 0 and 1 crossed."""
     return bytes((v & 0xFC) | (v & 1) << 1 | (v >> 1 & 1) for v in data)

@@ -59,6 +59,7 @@ looks in its parent's zip for files it lacks.
 | `pooyans.zip`, `pootan.zip` | Pooyan (Stern), Pootan | `pooyan.zip` for the files they share | |
 | `mrdo.zip` | Mr. Do! (Universal) | | `m_mrdo.c` |
 | `mrdot.zip` | Mr. Do! (Taito) | `mrdo.zip` for the files they share | |
+| `ladybug.zip` | Lady Bug (Universal) | | `m_ladybug.c` |
 | `dkong.zip` | Donkey Kong (US set 1) | | `m_dkong.c` |
 | `dkongo.zip`, `dkongj.zip` | Donkey Kong (US set 2, Japan set 1) | `dkong.zip` for the files they share | |
 | `dkongjr.zip` | Donkey Kong Junior (US set F-2) | | |
@@ -106,7 +107,7 @@ Action sets have an encrypted program.
 
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Mr. Do!: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Mr. Do! and Lady Bug: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
