@@ -25,6 +25,7 @@ SERVER = {
     "Contra (USA)": png("red"), "Contra (Japan)": png("blue"), "Bill _ Ted (USA)": png("green"),
     "Renamed Game (USA)": png("yellow"), "Linked (USA)": b"Contra (USA).png", "Only Japan (Japan)": png("blue"),
     "Broken (USA)": b"\x89PNG not really",
+    "Gone (USA)": None, "Gone (USA)[b2]": png("green"), "Moved (USA)": None,
 }
 
 
@@ -35,9 +36,15 @@ def fake_get(self, url, keep=True):
         return ('clrmamepro (\n)\n\ngame (\n\tname "Renamed Game (USA)"\n\trom ( name "x.nes" size 900 crc %08X )\n)\n'
                 % zlib.crc32(BODY)).encode()
     base, name = url.rsplit("/", 1)
+    if url.startswith(gc.GITHUB):  # the source of the picture library: links are text files
+        if name != "Moved%20%28USA%29.png":
+            raise urllib.error.HTTPError(url, 404, "none", {}, None)
+        return b"Contra (Japan).png"
     if not name:
         return "".join('<a href="%s.png">x</a>' % urllib.parse.quote(n) for n in SERVER).encode() if NES in \
             urllib.parse.unquote(url) else b""
+    if SERVER[urllib.parse.unquote(name)[:-4]] is None:  # listed, but not there
+        raise urllib.error.HTTPError(url, 404, "none", {}, None)
     return SERVER[urllib.parse.unquote(name)[:-4]]
 
 
@@ -49,7 +56,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         card, out, local = (os.path.join(tmp, d) for d in ("card", "out", "local"))
         for name in ("Contra (USA)", "Contra (Europe)", "Bill & Ted (USA)", "Local One (USA)", "Linked (USA)", "Only Japan (USA)",
-                     "Broken (USA)", "Had (USA)", "Hand (USA)", "My Homebrew v1.2"):
+                     "Broken (USA)", "Gone (USA)", "Moved (USA)", "Had (USA)", "Hand (USA)", "My Homebrew v1.2"):
             put(os.path.join(card, "roms/nes", name + ".nes"), b"NES\x1a" + b"\0" * 12 + name.encode())
         put(os.path.join(card, "roms/nes/odd name.nes"), b"NES\x1a" + b"\0" * 12 + BODY)  # known by checksum only
         put(os.path.join(card, "roms/nes/notes.txt"), b"not a game")
@@ -75,7 +82,9 @@ def main():
             "Local One (USA).nes": ("local", "title", "Local One, The (U) [!]"),
             "Linked (USA).nes": ("server", "file name", "Linked (USA)"),
             "Only Japan (USA).nes": ("none", "", ""),
-            "Broken (USA).nes": ("none", "file name", "Broken (USA)"),
+            "Broken (USA).nes": ("none", "", ""),
+            "Gone (USA).nes": ("server", "title", "Gone (USA)[b2]"),
+            "Moved (USA).nes": ("server", "file name", "Moved (USA)"),
             "Hand (USA).nes": ("server", "by hand", "Contra (Japan)"),
             "My Homebrew v1.2.nes": ("none", "", ""),
             "odd name.nes": ("server", "checksum", "Renamed Game (USA)"),

@@ -7,11 +7,11 @@ Reads the games in <card>/roms/<system> and writes <out>/romart/<system>/<game>.
 launcher looks for first (launcher/main/gui.c, gui_load_preview, "based on filename"). The card is
 only read: copy the finished romart folder onto it afterwards.
 
-Where the pictures come from, best match first:
-  1. --local: an EmulationStation / RetroBat / Batocera "roms" folder that has been scraped already
-     (gamelist.xml, <thumbnail> = box front). Nothing is downloaded for these.
-  2. The libretro thumbnail server (thumbnails.libretro.com, "Named_Boxarts"), which needs no account.
-     --offline leaves it out.
+Where the pictures come from (the better match wins; for an equal match the PC's own copy is used):
+  - --local: an EmulationStation / RetroBat / Batocera "roms" folder that has been scraped already
+    (gamelist.xml, <thumbnail> = box front).
+  - The libretro thumbnail server (thumbnails.libretro.com, "Named_Boxarts"), which needs no account.
+    --offline leaves it out.
 
 How a game is matched: by the CRC32 of the game file in the No-Intro lists that libretro publishes,
 else by the exact file name, else by the title without the parts in brackets, where the region has to
@@ -22,11 +22,13 @@ picture = a file on the PC or a title on the libretro server).
 Python 3.8+ and Pillow (pip install pillow). Pictures belong to their owners: they are for the card,
 not for this repository.
 """
-import argparse, csv, html, io, os, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import argparse, csv, html, io, os, re, sys, threading, time, unicodedata, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 import zipfile, zlib
+from concurrent.futures import ThreadPoolExecutor
 
 SERVER = "https://thumbnails.libretro.com/"
+GITHUB = "https://raw.githubusercontent.com/libretro-thumbnails/"
 NO_INTRO = "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/"
 BOX = (160, 168)  # docs/RETRO-GO-README.md, "Game covers": 160x168, 8 bit
 BAD = '&*/:`<>?\\|"'  # characters the server's file names have as "_" (docs.libretro.com, thumbnails)
@@ -101,21 +103,22 @@ class Index:
             self.titles.setdefault(key, []).append(art)
 
     def find(self, names, title):
-        """names: the exact names, best first. title: the name whose words and region have to fit."""
+        """Every picture that fits, best first, as (art, how it matched).
+        names: the exact names, best first. title: the name whose words and region have to fit."""
+        found = []
         for how, name in names:
             hits = self.exact.get(name.lower()) or self.exact.get(re.sub("[%s]" % re.escape(BAD), "_", name).lower())
-            if hits:
-                return max(hits, key=lambda a: a.local), how
-        want, best = regions(title), None
+            found += [(art, how) for art in sorted(hits or [], key=lambda a: not a.local)]
+        want, close = regions(title), []
         for art in self.titles.get(title_key(title), []) if title_key(title) else []:
             have = regions(art.name)
             if want and have and not want & have:
                 continue
-            score = (len(want & have) > 0, bool(UNFINISHED.search(art.name)) == bool(UNFINISHED.search(title)), art.local,
-                     -len(art.name))
-            if best is None or score > best[0]:
-                best = (score, art)
-        return (best[1], "title") if best else (None, None)
+            close.append(((not want & have, bool(UNFINISHED.search(art.name)) != bool(UNFINISHED.search(title)),
+                           not art.local, len(art.name), art.name), art))
+        have = {id(art) for art, _how in found}
+        found += [(art, "title") for _rank, art in sorted(close, key=lambda c: c[0]) if id(art) not in have]
+        return found
 
 
 class Web:
@@ -144,9 +147,13 @@ class Web:
                     raise
             time.sleep(2 ** attempt)
         if keep:
-            with open(path + ".part", "wb") as f:
+            part = "%s.%d.part" % (path, threading.get_ident())
+            with open(part, "wb") as f:
                 f.write(data)
-            os.replace(path + ".part", path)
+            try:
+                os.replace(part, path)
+            except PermissionError:  # Windows: another thread is reading the same picture, so it is there already
+                os.remove(part)
         return data
 
 
@@ -225,7 +232,15 @@ def fetch(art, web):
     if art.local:
         with open(art.where, "rb") as f:
             return f.read()
-    data = web.get(art.where)
+    try:
+        data = web.get(art.where)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        # The server lists links whose picture has another name now. Its source on GitHub keeps the link as text.
+        system, name = art.where[len(SERVER):].split("/Named_Boxarts/")
+        data = web.get(GITHUB + urllib.parse.quote(urllib.parse.unquote(system).replace(" ", "_"))
+                       + "/master/Named_Boxarts/" + name)
     if len(data) < 300 and data.strip().endswith(b".png"):  # a link in the picture library stored as text
         data = web.get(urllib.parse.urljoin(art.where, urllib.parse.quote(data.strip().decode("utf-8"))))
     return data
@@ -263,7 +278,7 @@ def main(argv=None):
         with open(args.names, newline="", encoding="utf-8-sig") as f:
             by_hand = {(r[0].strip(), r[1].strip().lower()): r[2].strip() for r in csv.reader(f) if len(r) == 3}
 
-    web, problems, rows, table = Web(os.path.join(args.out, "cache")), [], [], []
+    web, problems, rows = Web(os.path.join(args.out, "cache")), [], []
     for system in wanted:
         endings, local, servers, header = SYSTEMS[system]
         folder = os.path.join(args.card, "roms", system)
@@ -289,27 +304,34 @@ def main(argv=None):
                     crcs = crc_names(web, servers) if system != "arc" else {}
                 except (urllib.error.URLError, OSError) as e:
                     problems.append("%s: picture server: %s" % (system, e))
-            for path, stem in todo:
+
+            def one(job):
+                path, stem = job
                 hand = by_hand.get((system, os.path.basename(path).lower()))
                 known = next((crcs[c] for c in game_crcs(path, header) if c in crcs), None) if crcs else None
                 title = ARCADE.get(stem.lower(), stem) if system == "arc" else known or stem.replace("_", " ")
                 if hand and os.path.isfile(hand):
-                    art, how = Art(stem, hand, True), "by hand"
+                    fits = [(Art(stem, hand, True), "by hand")]
                 elif hand:
-                    art, how = index.find([("by hand", hand)], hand)
+                    fits = index.find([("by hand", hand)], hand)
                 else:
-                    art, how = index.find([("file name", stem)] + ([("checksum", known)] if known else []), title)
-                result = "none"
-                if art:
+                    fits = index.find([("file name", stem)] + ([("checksum", known)] if known else []), title)
+                errors = []
+                for art, how in fits[:8]:
                     try:
                         if not args.dry_run:
                             save_cover(fetch(art, web), os.path.join(art_out, stem + ".png"))
-                        result = "local" if art.local else "server"
-                    except Exception as e:  # one broken picture must not stop the run
-                        problems.append("%s/%s: %s: %s" % (system, stem, art.where, e))
-                count[result] += 1
-                rows.append((system, os.path.basename(path), result, how or "", art.name if art else "", known or ""))
-        table.append((system, count))
+                        return path, art, how, known, []
+                    except Exception as e:  # a missing or broken picture: take the next one that fits
+                        errors.append("%s/%s: %s: %s" % (system, stem, art.where, e))
+                return path, None, "", known, errors
+
+            with ThreadPoolExecutor(6) as pool:
+                for path, art, how, known, errors in pool.map(one, todo):
+                    result = ("local" if art.local else "server") if art else "none"
+                    count[result] += 1
+                    problems += errors
+                    rows.append((system, os.path.basename(path), result, how, art.name if art else "", known or ""))
         print("%-5s %5d games: %4d had a cover, %4d from this PC, %4d from the server, %4d without"
               % (system, count["games"], count["had"], count["local"], count["server"], count["none"]), flush=True)
 
