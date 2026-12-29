@@ -7,6 +7,12 @@ app, so it needs no partition of its own. It is built for the ESP32-S3 only (it 
 > controls and sound effects work, speed 100% at 60 frames a second with the processor 62% busy. That was before
 > music was added; music has only run on a PC so far. Bench rows 55 to 59 in [`bench-sheet.md`](bench-sheet.md).
 
+![The Space Cadet table at the kit's 320x240, from the PC test](images/pinball-space-cadet.png)
+
+The Full Tilt! version of the table, also from the PC test:
+
+![The Full Tilt! version of the Space Cadet table](images/pinball-full-tilt.png)
+
 ## What you need
 
 The game's own data files. They are Microsoft's and are **not** in this repository; copy them from a Windows
@@ -52,7 +58,9 @@ Too many bumps tilt the table, as on the real thing.
 - Sound effects are mixed in the firmware at 22050 Hz, up to 8 at once.
 - Music: the game's tune is a MIDI file, which is a list of notes and needs instruments to play it. The firmware has a
   small synthesizer of its own for the file's four parts (synth bass, muted guitar, vibraphone, drums), so no sound
-  bank has to be found or copied. It is the same tune played by simpler instruments than a PC's. OPTION > Music
+  bank has to be found or copied. It is the same tune played by simpler instruments than a PC's. The instruments were
+  softened after the first hearing on a kit ("a little plinky"): fade times and brightness now follow single notes
+  played by a General MIDI sound bank on a PC. OPTION > Music
   turns it off.
 
 ## Not there yet
@@ -67,8 +75,9 @@ Too many bumps tilt the table, as on the real thing.
 Full Tilt! Pinball (1995) holds the first version of Space Cadet. If you own it, copy `CADET.DAT` and the `SOUND`
 folder from its `CADET` folder into a folder of their own on the card, for example `roms/pin/fulltilt`, and pick
 `CADET.DAT` in the Pinball tab. The table file holds its pictures in three sizes; the kit loads only the smallest,
-which is what lets it fit (about 4.3 MB on a PC against 9.4 MB for all three). The music is the first of that game's
-three tunes (`SOUND/TABA1.MID`); the two mission tunes are not played. Checked on a PC only: a ball is launched,
+which is what lets it fit (about 4.3 MB on a PC against 9.4 MB for all three). The music is that game's own
+(`SOUND/TABA1.MID`), and its second tune (`TABA2.MID`) takes over while a mission is on, as on a PC. The third
+(`TABA3.MID`) is for multiball, which this port does not have yet, so it is never heard. Checked on a PC only: a ball is launched,
 scores and drains. The differences in rules between the two versions (current SpaceCadetPinball handles more of
 them than the code this port started from) have not been gone through, and it has not run on a kit.
 

@@ -12,6 +12,11 @@ Screen kept at 80 MHz, picture scaled to fit, card on SPI. Words in quotes are t
 | Butano Fighter (3.4 MB) | "played decent"; serial log: 48 to 60 frames a second emulated, 20 to 30 drawn |
 | Varooom 3D (8 MB) | runs, "maybe slow"; serial log: about 72% of full speed, about 15 drawn |
 
+The same three games in Espressif's QEMU emulator, not photos of the kit. Apotris is by akouzoukos; Butano Fighter
+and Varooom 3D are by Gustavo Valiente.
+
+![Apotris, Butano Fighter and Varooom 3D](images/gba-homebrew.png)
+
 One panic on a game menu pick in Butano Fighter on the first image; its text was not captured and it did not
 repeat. That image's log showed 2.4 KB of the GBA task's 20 KB stack left after the plain menus, so the stack is
 now 28 KB (10.7 KB left after save and both resets). Best-supported cause, not a proven one.

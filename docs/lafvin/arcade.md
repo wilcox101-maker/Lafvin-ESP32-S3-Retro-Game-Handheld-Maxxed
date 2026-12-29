@@ -55,6 +55,20 @@ looks in its parent's zip for files it lacks.
 
 Game files are not included and never will be. Use dumps of boards you own.
 
+Test screens from a PC, running this firmware's arcade code with the owner's own sets.
+
+Pac-Man board: Crush Roller, Eyes, Mr. TNT, Lizard Wizard; Pac-Man Plus, Ponpoko, Dream Shopper, Van-Van Car.
+
+![Eight games on the Pac-Man board](images/arcade-pacman-board.png)
+
+Scramble board: Scramble, The End, Super Cobra, Tazz-Mania; Lost Tomb, Anteater, Turtles, Amidar.
+
+![Eight games on the Scramble board](images/arcade-scramble-board.png)
+
+Galaxian, Moon Cresta, Jump Bug.
+
+![Galaxian, Moon Cresta and Jump Bug](images/arcade-galaxian-boards.png)
+
 ## Controls
 
 | Kit | Game |
@@ -112,7 +126,6 @@ turns with the picture. Menus stay the normal way up.
   memory and sound chips); the game starts from power-on instead.
 - Speed on the kit is not measured. Galaga and Dig Dug run three Z80s; on a PC the three take about three times
   Pac-Man's time per frame.
-- No tab logo or banner yet: the tab shows its name as text.
 
 ## How it was checked
 

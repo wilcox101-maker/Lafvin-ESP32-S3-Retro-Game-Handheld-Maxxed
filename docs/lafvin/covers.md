@@ -20,7 +20,7 @@ Then copy `D:\covers\romart` onto the root of the card. The tool only reads the 
 - **By hand.** `--names my.csv` with lines of `system,game file,picture`. The picture is a file on the PC, or a title
   from the libretro library.
 - **Other options.** `--systems nes,snes`, `--dry-run`, `--offline`, and `--replace` to redo games that have a picture.
-- **On the kit.** Options > Launcher options > Preview decides whether the cover or the last save picture comes first.
+- **On the kit.** Covers show on the owner's kit (2026-12-29) once Preview is on. Options > Launcher options > Preview decides whether the cover or the last save picture comes first.
 
 The pictures belong to their owners. They go on your card, never into this repository.
 
