@@ -10,6 +10,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef ESP_PLATFORM
+#include <esp_attr.h>
+#else
+#define EXT_RAM_BSS_ATTR
+#endif
 
 bool winpin_trace;
 bool winpin_native = true;
@@ -34,6 +39,7 @@ static struct
     uint32_t code, code_len;       // the program's first section
     uint32_t panel_height, panel_table;   // addresses inside DrawPanel800
     uint32_t natives;
+    int rate;                      // pictures a second the host asked for, 0: WINPIN_FPS
     uint32_t bits;                 // where the primary surface's pixels are
     uint8_t *shot;                 // the host's copy of the picture on screen
     uint32_t shot_size;
@@ -55,7 +61,7 @@ static struct
     uint32_t vt_dd, vt_surf, vt_pal, vt_clip, vt_di, vt_dev, primary, cmdline, envs;
 } W;
 
-static struct { char name[48], value[80]; uint32_t type, len; } setting[96];
+EXT_RAM_BSS_ATTR static struct { char name[48], value[80]; uint32_t type, len; } setting[96];
 static int settings;
 
 static void werror(const char *f, ...)
@@ -584,7 +590,7 @@ static uint32_t dd_inblank(void)
     if (n & 1) vblank();
     return 0;
 }
-static uint32_t dd_wait(void) { vblank(); return 0; }
+static uint32_t dd_wait(void) { if (A(1) != 4) vblank(); return 0; }       // 4: for the end of a refresh, which is over at once
 static uint32_t s_lock(void) { describe(A(2), A(0)); return 0; }
 static uint32_t s_desc(void) { describe(A(1), A(0)); return 0; }
 static uint32_t s_attached(void) { x86_w32(A(2), x86_r32(A(0) + 20)); return 0; }
@@ -768,7 +774,7 @@ void x86_hle(x86_t *c, uint32_t n)
     static const import_t *last;
     if (winpin_trace && i != last && i->fn != f_time) printf("[%s(%x, %x, %x) from %x]\n", i->name, (unsigned)A(0), (unsigned)A(1), (unsigned)A(2), (unsigned)x86_r32(c->r[ESP]));
     last = i;
-    if (i->args == HOOK) { i->fn(); c->eip = i->value; return; }      // the program goes on behind the replaced part
+    if (i->args == HOOK) { c->eip = i->value; i->fn(); return; }      // the program goes on there unless fn says otherwise
     uint32_t v = i->fn ? i->fn() : i->value;
     c->r[EAX] = v;
     c->eip = x86_r32(c->r[ESP]);
@@ -783,29 +789,32 @@ static uint32_t rd(const uint8_t *p, int n) { uint32_t v = 0; memcpy(&v, p, n); 
 // found by a hash of their code (the words the loader adjusts left out) and replaced with the functions below,
 // which must leave memory exactly as the original does. `harness -n` runs without them to compare.
 
+// Room the native routines share, because the chip's fast memory is short: each uses it only until it returns
+static uint8_t scratch[4096 + 1024] __attribute__((aligned(4)));
+
 // _PINGFX.TSM _drawsprite(screen, x, y, sprite, pitch): the sprite is 16-bit counts: a skip (below zero: to the
 // next line as well), then a run length (below zero: the end) followed by that many dots
 static uint32_t n_drawsprite(void)
 {
     uint32_t to = A(0) + A(1) + A(2) * A(4), from = A(3), pitch = A(4);
-    static uint8_t run[1024];
+    uint8_t *run = scratch;
     for (;;)
     {
         int16_t v;
         do
         {
-            if (!x86_copy_out(&v, from, 2)) return 0;
+            if (!x86_get16(from, &v)) return 0;
             from += 2;
             uint32_t before = to;
             to += (uint32_t)(int32_t)v;
             if (to < before) to += 1 + pitch;         // the original steps down a line on carry
-            if (!x86_copy_out(&v, from, 2)) return 0;
+            if (!x86_get16(from, &v)) return 0;
             from += 2;
         } while (v == 0);
         if (v < 0) return 0;
         for (uint32_t left = (uint16_t)v; left;)
         {
-            uint32_t k = left < sizeof run ? left : sizeof run;
+            uint32_t k = left < 1024 ? left : 1024;
             if (!x86_copy_out(run, from, k) || !x86_copy_in(to, run, k)) return 0;
             from += k; to += k; left -= k;
         }
@@ -817,7 +826,7 @@ static uint32_t n_drawsprite(void)
 static uint32_t n_drawpanel(void)
 {
     uint32_t from = A(0), to = A(1), pitch = A(2);
-    static uint8_t shade[256], dots[200], top[800], low[800];
+    uint8_t *shade = scratch, *dots = shade + 256, *top = dots + 200, *low = top + 800;
     uint8_t rows = (uint8_t)x86_r32(W.panel_height);
     if (!x86_copy_out(shade, W.panel_table, 256)) return 0;
     do
@@ -838,7 +847,7 @@ static uint32_t n_drawpanel(void)
 }
 
 // A 16-bit count from a sprite, and the step it makes: below zero also goes to the next line
-static bool n_count(uint32_t *from, int16_t *v) { bool ok = x86_copy_out(v, *from, 2); *from += 2; return ok; }
+static bool n_count(uint32_t *from, int16_t *v) { bool ok = x86_get16(*from, v); *from += 2; return ok; }
 static bool n_skip(uint32_t *at, int16_t v) { uint32_t before = *at; *at += (uint32_t)(int32_t)v; return *at < before; }
 
 // _erasesprite(screen, x, y, saved, sprite, pitch) and _erasespritedelta (the same, for a sprite of counts only):
@@ -846,7 +855,7 @@ static bool n_skip(uint32_t *at, int16_t v) { uint32_t before = *at; *at += (uin
 static uint32_t n_erase(bool with_dots)
 {
     uint32_t at = A(2) * A(5) + A(1), to = at + A(0), from = at + A(3), sprite = A(4), line = A(5) + 1;
-    static uint8_t run[1024];
+    uint8_t *run = scratch;
     for (;;)
     {
         int16_t v;
@@ -861,7 +870,7 @@ static uint32_t n_erase(bool with_dots)
         if (with_dots) sprite += (uint16_t)v;
         for (uint32_t left = (uint16_t)v; left;)
         {
-            uint32_t k = left < sizeof run ? left : sizeof run;
+            uint32_t k = left < 1024 ? left : 1024;
             if (!x86_copy_out(run, from, k) || !x86_copy_in(to, run, k)) return 0;
             from += k; to += k; left -= k;
         }
@@ -880,7 +889,7 @@ static uint32_t n_masksprite(void)
     uint32_t sprite = A(0), pitch = A(5);
     uint32_t pic = A(2) * pitch + A(1) + A(3), map = (A(2) >> 2) * pitch + A(1) + A(4);
     uint8_t bits = rol8(3, (A(2) & 3) * 2), level = rol8((uint8_t)A(6), (A(2) & 3) * 2);
-    static uint8_t dots[512], under[512], high[512];
+    uint8_t *dots = scratch, *under = dots + 512, *high = under + 512;
     for (;;)
     {
         int16_t v;
@@ -901,7 +910,7 @@ static uint32_t n_masksprite(void)
         if (v < 0) return 0;
         for (uint32_t left = (uint16_t)v; left;)
         {
-            uint32_t k = left < sizeof dots ? left : sizeof dots;
+            uint32_t k = left < 512 ? left : 512;
             if (!x86_copy_out(dots, sprite, k) || !x86_copy_out(under, pic, k) || !x86_copy_out(high, map, k)) return 0;
             bool changed = false;
             for (uint32_t i = 0; i < k; i++)
@@ -916,7 +925,7 @@ static uint32_t n_masksprite(void)
 static uint32_t n_shadowsprite(void)
 {
     uint32_t sprite = A(0), pitch = A(5), pic = A(2) * pitch + A(1) + A(3);
-    static uint8_t shade[256], dots[512];
+    uint8_t *shade = scratch, *dots = shade + 256;
     if (!x86_copy_out(shade, A(4), 256)) return 0;
     for (;;)
     {
@@ -930,7 +939,7 @@ static uint32_t n_shadowsprite(void)
         if (v < 0) return 0;
         for (uint32_t left = (uint16_t)v; left;)
         {
-            uint32_t k = left < sizeof dots ? left : sizeof dots;
+            uint32_t k = left < 512 ? left : 512;
             if (!x86_copy_out(dots, pic, k)) return 0;
             for (uint32_t i = 0; i < k; i++) dots[i] = shade[dots[i]];
             if (!x86_copy_in(sprite, dots, k)) return 0;
@@ -942,8 +951,6 @@ static uint32_t n_shadowsprite(void)
 // ---- and for its loading: 94% of the work of loading a table is in three routines of file.CPP and pixmap.CPP. They
 // take their arguments in registers. The first two are replaced in part, so that reading the file, the end of the
 // file and errors stay with the original.
-
-static uint8_t scratch[4096 + 1024];
 
 // file::lzssnextblock(), at the head of its loop: unpacks into the 4 KB ring of the file object (ESI) while less
 // than 2 KB is waiting there and the input buffer holds a whole step (3 bytes at most). The original does the rest.
@@ -1016,11 +1023,416 @@ static uint32_t n_findcolour(void)
     return found;
 }
 
+// ---- and for play: sound, collision, the balls' movement and the list of dirty rectangles (mixer.CPP, collmap.CPP,
+// motion.CPP, dq.CPP). Some do the common case and hand the rest to the original. All sums are in single precision:
+// for one + - or * rounded at once that gives the same bits as the original's registers, and the chip has the hardware.
+
+enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES };
+static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
+
+static inline float fl(uint32_t v) { float f; memcpy(&f, &v, 4); return f; }
+static inline uint32_t bits(float f) { uint32_t v; memcpy(&v, &f, 4); return v; }
+static int32_t cut(float f) { return f > -2147483648.0f && f < 2147483648.0f ? (int32_t)f : INT32_MIN; }
+
+static void give_back(int args) { CPU->eip = x86_r32(CPU->r[ESP]); CPU->r[ESP] += 4 + args * 4; }
+// Leaves a routine to the original: the jump stands on its first five instructions, each a push
+static void leave_it(void)
+{
+    static const uint8_t saved[5] = {EBX, ECX, EDX, ESI, EDI};
+    for (int i = 0; i < 5; i++) x86_push(CPU, CPU->r[saved[i]]);
+}
+
+// soundmixer::adpcm_decode(voice, to, count): 4-bit IMA ADPCM, high half first, going round at the end of a loop
+static uint32_t n_adpcm(void)
+{
+    uint32_t voice = CPU->r[EDX], to = CPU->r[EBX], v[9], s[6];     // voice: 4 sound, 0x18 value, 0x1C step, 0x20 place
+    int32_t left = CPU->r[ECX];                                     // sound: 0 data, 4 length, 8 loop, 0x10 value, 0x14 step
+    int32_t *step = (int32_t *)scratch, *move = step + 89;
+    int16_t *out = (int16_t *)(move + 16);
+    uint8_t *in = (uint8_t *)(out + 256);
+    if (!x86_copy_out(v, voice, sizeof v) || !x86_copy_out(step, native_word[N_ADPCM][0], 89 * 4)
+        || !x86_copy_out(move, native_word[N_ADPCM][1], 16 * 4)) return 0;
+    int32_t value = v[6], at = v[7];
+    if (left > 0 && !x86_copy_out(s, v[1], sizeof s)) return 0;
+    if (at < 0 || at > 88) { werror("a sound is damaged"); return 0; }
+    while (left > 0)
+    {
+        int32_t n = s[1] - v[8];
+        if (n > left) n = left;
+        uint32_t from = s[0] + (v[8] >> 1);
+        for (int32_t done = 0; done < n;)
+        {
+            int32_t k = n - done < 256 ? n - done : 256;
+            if (!x86_copy_out(in, from, (k + 1) >> 1)) return 0;
+            for (int32_t i = 0; i < k; i++)
+            {
+                uint32_t code = i & 1 ? in[i >> 1] & 15 : in[i >> 1] >> 4;
+                int32_t now = step[at], d = now >> 3;
+                if (code & 4) d += now;
+                if (code & 2) d += now >> 1;
+                if (code & 1) d += now >> 2;
+                value += code & 8 ? -d : d;
+                if (value > 32767) value = 32767;
+                if (value < -32768) value = -32768;
+                at += move[code];
+                if (at < 0) at = 0;
+                if (at > 88) at = 88;
+                out[i] = value;
+            }
+            if (!x86_copy_in(to, out, k * 2)) return 0;
+            to += k * 2; from += k >> 1; done += k;
+        }
+        left -= n;
+        v[8] += n;
+        if (v[8] < s[1]) continue;
+        if (s[2] == 0xFFFFFFFF) { x86_zero(to, left > 0 ? left * 2 : 0); break; }
+        if (s[2] >= s[1] || s[5] > 88) { werror("a sound is damaged"); return 0; }
+        v[8] = s[2]; value = s[4]; at = s[5];
+    }
+    v[6] = value; v[7] = at;
+    x86_copy_in(voice + 0x18, &v[6], 12);
+    return 0;
+}
+
+// collisionmap::operator()(layer, x, y): which wall is at a place, or -1, and which part of it (0 to 3)
+static int32_t wall_at(uint32_t map, int32_t layer, int32_t x, int32_t y, uint32_t *part)
+{
+    uint32_t m[11], rec[3], span[3];                     // 0 rows, 8 spans, 0x10 walls, 0x18 dots, 0x20 dx, 0x24 dy, 0x28 rows a layer
+    if (!x86_copy_out(m, map, sizeof m) || !m[8] || !m[9]) return -1;
+    int32_t row = y / (int32_t)m[9], col = x / (int32_t)m[8];
+    uint32_t at = m[0] + (layer * m[10] + row) * 12;
+    if (!x86_copy_out(rec, at, 12)) return -1;
+    int32_t low = rec[2], high = rec[1] + low - 1;
+    while (high >= low)
+    {
+        int32_t mid = (low + high) / 2;
+        uint32_t sp = m[2] + mid * 12;
+        if (!x86_copy_out(span, sp, 12)) return -1;
+        if (col < (int32_t)span[0]) { high = mid - 1; continue; }
+        if (col > (int32_t)span[1]) { low = mid + 1; continue; }
+        uint32_t found[2] = {at, sp};
+        x86_copy_in(map + 0x2C, found, 8);
+        uint8_t dot; uint16_t wall;
+        if (!x86_copy_out(&dot, m[6] + (col - (int32_t)span[0]) + span[2], 1)) return -1;
+        if (!x86_copy_out(&wall, m[4] + (rec[0] + (dot & 63)) * 2 - 2, 2)) return -1;
+        *part = dot >> 6;
+        return wall;
+    }
+    return -1;
+}
+static uint32_t n_pix(void)
+{
+    uint32_t to = CPU->r[EDX], r[2];
+    int32_t wall = wall_at(CPU->r[EAX], CPU->r[EBX], CPU->r[ECX], A(0), &r[1]);
+    r[0] = wall;
+    x86_copy_in(to, r, wall < 0 ? 4 : 8);
+    CPU->r[EAX] = to;
+    give_back(1);
+    return 0;
+}
+
+// checkpoint(time, ball, point, moving part): what lies at a point of the ball's edge. Returns true when it is a wall
+// to bounce off, which is the original's work; `last` is the wall found before this one.
+static bool wall_hit(uint32_t ball, int32_t layer, float x, float y, uint32_t moving, uint32_t *last)
+{
+    const uint32_t *w = native_word[N_POINT];            // 2 map, 4 walls, 5 groups, 6 last wall
+    uint32_t part, edge, set[9];
+    int32_t wall = wall_at(w[2], layer, cut(x), cut(y), &part);
+    if (wall < 0) return false;
+    edge = x86_r32(w[4]) + wall * 40;
+    if (edge == *last) return false;
+    uint32_t group = x86_r32(edge + 0x20);
+    if (!x86_copy_out(set, x86_r32(w[5]) + group * 44 + 0x18, 16)) return false;      // 0x18 on, 0x20 moving, 0x24 action
+    if (set[0] && (moving ? set[2] && x86_r32(moving + 12) == group : !set[2]))
+    {
+        if (part < 3) return true;
+        if (!moving && !x86_r32(ball + 0xC4) && x86_r32(edge + 0x24) && set[3])
+        {
+            x86_w32(ball + 0xC4, edge);
+            x86_w32(ball + 0xC0, x86_r32(w[5]) + group * 44);
+        }
+    }
+    *last = edge;
+    return false;
+}
+static bool ball_next(uint32_t ball, float time)         // where the ball would be after `time`
+{
+    uint32_t b[5];
+    if (!x86_copy_out(b, ball + 0x1C, 16)) return false;
+    float x = time * fl(b[2]), y = time * fl(b[3]);
+    b[0] = bits(fl(b[0]) + x); b[1] = bits(fl(b[1]) + y);
+    return x86_copy_in(ball + 0xAC, b, 8);
+}
+static uint32_t n_checkpoint(void)
+{
+    uint32_t ball = A(1), at[2], last = x86_r32(native_word[N_POINT][6]), before = last;
+    if (!x86_copy_out(at, A(2), 8) || !ball_next(ball, fl(A(0)))
+        || wall_hit(ball, x86_r32(ball + 0x10), fl(at[0]), fl(at[1]), A(3), &last)) { leave_it(); return 0; }
+    if (last != before) x86_w32(native_word[N_POINT][6], last);
+    give_back(4);
+    return 0;
+}
+
+// checklines(time, ball, moving part): checkpoint at the middle of the ball and one dot of the map around it
+static uint32_t n_checklines(void)
+{
+    const uint32_t *w = native_word[N_LINES];
+    uint32_t ball = A(1), at[2], last = 0;
+    if (!native_word[N_POINT][2] || !x86_copy_out(at, ball + 0x1C, 8) || !ball_next(ball, fl(A(0)))) { leave_it(); return 0; }
+    float x = fl(at[0]), y = fl(at[1]);
+    int32_t layer = x86_r32(ball + 0x10), dy = x86_r32(w[2]), dx = x86_r32(w[4]);
+    if (wall_hit(ball, layer, x, y, A(2), &last) || wall_hit(ball, layer, x, y + (float)dy, A(2), &last)
+        || wall_hit(ball, layer, x + (float)dx, y, A(2), &last) || wall_hit(ball, layer, x, y + (float)-dy, A(2), &last)
+        || wall_hit(ball, layer, x + (float)-dx, y, A(2), &last)) { leave_it(); return 0; }
+    x86_w32(w[0], last);
+    give_back(3);
+    return 0;
+}
+
+// checkmovingparts(time, ball): nothing to do while no flipper or other moving part is near
+static uint32_t n_checkparts(void)
+{
+    const uint32_t *w = native_word[N_PARTS];            // 0 list of parts, 1 groups, 2 ball's radius
+    uint32_t ball = A(1), list[3], at[2], groups = x86_r32(w[1]), layer = x86_r32(ball + 0x10);
+    float radius = (float)(int32_t)x86_r32(w[2]);
+    if (!x86_copy_out(list, w[0], 12) || !x86_copy_out(at, ball + 0x1C, 8)) { leave_it(); return 0; }
+    for (uint32_t i = 0; i < list[2]; i++)
+    {
+        uint32_t part = x86_r32(list[0] + i * 4), p[8];                 // from 0xC: group, radius, x, y; 0x24: shift
+        if (!part) continue;
+        if (!x86_copy_out(p, part + 12, 32)) { leave_it(); return 0; }
+        uint32_t group = groups + p[0] * 44;
+        if (!x86_r32(group + 0x18) || x86_r32(group + 0x10) != layer) continue;
+        float reach = radius + fl(p[1]);
+        float dx = (fl(p[2]) + fl(p[6])) - fl(at[0]), dy = (fl(p[3]) + fl(p[7])) - fl(at[1]);
+        if (!(dx * dx + dy * dy > reach * reach * 1.0001f) || reach < 0) { leave_it(); return 0; }    // near or close to it
+    }
+    give_back(2);
+    return 0;
+}
+
+// computeframe(time), its loops over the balls. Ball: 0 in play, 8 held, 0x1C place, 0x24 speed, 0x2C pull,
+// 0x38 drag, 0xA4 old place, 0xAC next place, 0xB8 and 0xBC last touched, 0xC0 and 0xC4 touched
+#define BALL 0xE8
+static bool ball_on(uint32_t ball) { uint8_t on = 0; x86_copy_out(&on, ball, 1); return on == 1; }
+
+static uint32_t n_frame2(void)                           // moves the balls, notes what they touched
+{
+    uint32_t local = CPU->r[EBP], table[2], b[8], push[4];
+    if (!x86_copy_out(table, native_word[N_FRAME2][1], 8)) return 0;
+    float time = fl(x86_r32(local + 0x6E));
+    bool touched = false;
+    for (uint32_t i = 0, ball = table[0]; i < table[1]; i++, ball += BALL)
+    {
+        if (!ball_on(ball)) continue;
+        if (x86_r32(ball + 0xC4)) touched = true;
+        if (x86_r32(ball + 8) || !x86_copy_out(b, ball + 0x1C, 32)) continue;
+        for (int k = 0; k < 2; k++)
+        {
+            float way = time * fl(b[2 + k]), pull = time * fl(b[4 + k]);
+            b[k] = push[k] = bits(fl(b[k]) + way);
+            float speed = fl(b[2 + k]) + pull;
+            b[2 + k] = bits(speed * fl(b[7]));
+        }
+        x86_copy_in(ball + 0x1C, b, 16);
+        x86_copy_in(ball + 0xAC, push, 8);
+    }
+    CPU->r[EAX] = 0;
+    if (touched)                                         // the original's third loop tells the table's own program
+    {
+        CPU->r[ESI] = native_word[N_FRAME2][1];
+        CPU->eip += 0x4149C2 - 0x414B61;
+        return 0;
+    }
+    for (uint32_t i = 0, ball = table[0]; i < table[1]; i++, ball += BALL)
+    {
+        if (!ball_on(ball)) continue;
+        uint32_t t[2];
+        if (!x86_copy_out(t, ball + 0xB8, 8)) continue;
+        if (t[1]) x86_w32(ball + 0xB4, 1);
+        t[0] = x86_r32(ball + 0xC0); t[1] = 0;
+        x86_copy_in(ball + 0xB8, t, 8);
+    }
+    return 0;
+}
+
+static uint32_t n_frame1(void)                           // gets the balls ready and finds the first one in play
+{
+    uint32_t local = CPU->r[EBP], table[2], first = 0;
+    if (!x86_copy_out(table, native_word[N_FRAME1][0], 8)) return 0;
+    for (uint32_t i = 0, ball = table[0]; i < table[1]; i++, ball += BALL)
+    {
+        uint32_t none[2] = {0, 0}, at[2];
+        x86_copy_in(ball + 0xC0, none, 8);
+        if (x86_copy_out(at, ball + 0x1C, 8)) x86_copy_in(ball + 0xA4, at, 8);
+    }
+    while (first < table[1] && !ball_on(table[0] + first * BALL)) first++;
+    CPU->r[EAX] = first < table[1];
+    x86_w32(local + 0x2A, native_word[N_FRAME1][0]);
+    x86_w32(local + 0x2E, first < table[1] ? first : 0);
+    if (first == table[1]) CPU->eip += 0x414831 - 0x414632;
+    return 0;
+}
+
+// _blitquadtoscreen(shift, line shift, x, y, width, height, picture, pitch): copies a rectangle, in whole words
+static void quad(uint32_t to, uint32_t lines, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t from, uint32_t pitch)
+{
+    const uint32_t *word = native_word[N_BLIT];
+    uint32_t row = x86_r32(word[0]);
+    to += (y + lines) * row + (x & ~3u) + x86_r32(word[1]);
+    from += y * pitch + (x & ~3u);
+    w = (w + 7) >> 2 << 2;
+    for (; h; h--, to += row, from += pitch)
+        for (uint32_t done = 0; done < w;)
+        {
+            uint32_t k = w - done < 1024 ? w - done : 1024;
+            if (!x86_copy_out(scratch, from + done, k) || !x86_copy_in(to + done, scratch, k)) return;
+            done += k;
+        }
+}
+static uint32_t n_blit(void) { quad(A(0), A(1), A(2), A(3), A(4), A(5), A(6), A(7)); return 0; }
+
+// dq::dq, its search for the place of a new rectangle: lists are {items, room, count}
+static uint32_t n_place(void)
+{
+    uint32_t list[3], i = 0;
+    int32_t key = x86_r32(CPU->r[EBP]);
+    if (x86_copy_out(list, CPU->r[ESI], 12))
+        while (i < list[2] && key >= (int32_t)x86_r32(x86_r32(list[0] + i * 4))) i++;
+    CPU->r[EAX] = i;
+    return 0;
+}
+
+// dq::update, its sort by height (item: 4 x, 8 y, 0xC width, 0x10 height)
+static uint32_t n_sort(void)
+{
+    uint32_t *item = (uint32_t *)scratch;
+    int32_t *y = (int32_t *)scratch + 256;
+    uint32_t list[3];
+    if (!x86_copy_out(list, native_word[N_SORT][0], 12)) return 0;
+    uint32_t n = list[2];
+    if (n > 256) { werror("too many rectangles"); return 0; }
+    if (!n || !x86_copy_out(item, list[0], n * 4)) return 0;
+    for (uint32_t i = 0; i < n; i++) y[i] = x86_r32(item[i] + 8);
+    bool moved = false;
+    for (uint32_t i = 0; i < n; i++)
+        for (uint32_t j = i + 1; j < n; j++)
+            if (y[j] < y[i])
+            {
+                uint32_t a = item[i]; item[i] = item[j]; item[j] = a;
+                int32_t b = y[i]; y[i] = y[j]; y[j] = b;
+                moved = true;
+            }
+    if (moved) x86_copy_in(list[0], item, n * 4);
+    return 0;
+}
+
+// dq::update, its drawing loop: a rectangle that overlaps the next one is joined to it when that is less work
+static uint32_t n_draw(void)
+{
+    const uint32_t *w = native_word[N_DRAW];             // 3 view, 5 and 6 the hidden page's pitch and dots
+    uint32_t local = CPU->r[EBP], list[3], i = x86_r32(local - 0x3C), j = x86_r32(local - 0x44);
+    bool half = x86_r32(w[3]) == 2 || !native_word[N_BLIT][0];
+    uint32_t pitch = x86_r32(w[5]), page = x86_r32(w[6]);
+    if (!x86_copy_out(list, x86_r32(local - 0x40), 12)) return 0;
+    for (; i < list[2]; i = j++)
+    {
+        int32_t a[4], b[4];
+        if (!x86_copy_out(a, x86_r32(list[0] + i * 4) + 4, 16)) return 0;
+        if (!a[2] || !a[3]) continue;
+        if (j < list[2])
+        {
+            uint32_t next = x86_r32(list[0] + j * 4) + 4;
+            if (!x86_copy_out(b, next, 16)) return 0;
+            int32_t right = a[0] + a[2], right2 = b[0] + b[2], low = a[1] + a[3], low2 = b[1] + b[3];
+            if (low > b[1] && b[0] < right && a[0] < right2)
+            {
+                int32_t x = a[0] < b[0] ? a[0] : b[0], wide = (right > right2 ? right : right2) - x;
+                int32_t high = (low > low2 ? low : low2) - a[1];
+                if (b[2] * b[3] + a[2] * a[3] > wide * high)
+                {
+                    b[0] = x; b[1] = a[1]; b[2] = wide; b[3] = high;
+                    x86_copy_in(next, b, 16);
+                    continue;
+                }
+            }
+        }
+        if (half)                                        // the half-size views stay with the original
+        {
+            x86_w32(local - 0x3C, i);
+            x86_w32(local - 0x44, j);
+            CPU->eip += 0x42D6A0 - 0x42D79C;
+            return 0;
+        }
+        quad(0, CPU->r[ESI], a[0], a[1], a[2], a[3], page, pitch);
+    }
+    return 0;
+}
+
+// _Unpack(from, to): the score panel's pictures. Three bits a dot, in runs of (skip 8 bits, length 8 bits), or whole
+static uint32_t n_panelpicture(void)
+{
+    uint32_t from = A(0), to = A(1), runs = x86_r32(from), have = 0;
+    uint64_t hold = 0;
+    from += 4;
+    if (!runs)
+    {
+        for (int i = 0; i < 600; i++, from += 3, to += 8)
+        {
+            uint32_t v = x86_r32(from);
+            uint8_t dots[8];
+            for (int k = 0; k < 8; k++, v >>= 3) dots[k] = (v & 7) + 0xF8;
+            if (!x86_copy_in(to, dots, 8)) return 0;
+        }
+        return from;
+    }
+    #define BITS(n) ({ if (have < (n)) { hold |= (uint64_t)x86_r32(from) << have; from += 4; have += 32; } \
+                       uint32_t v_ = hold & ((1u << (n)) - 1); hold >>= (n); have -= (n); v_; })
+    for (; runs && !x86m.error; runs--)
+    {
+        uint8_t dots[256];
+        to += BITS(8);
+        uint32_t n = BITS(8);
+        for (uint32_t i = 0; i < n; i++) dots[i] = BITS(3) + 0xF8;
+        if (n && !x86_copy_in(to, dots, n)) return 0;
+        to += n;
+    }
+    #undef BITS
+    return from;                                         // the original leaves this in EAX, and its caller goes on from there
+}
+
+// The C library's __CHP (cuts off a fraction) and __STOSD (fills words), and itrackcontainerbase::find
+static uint32_t n_chp(void) { CPU->st[CPU->top] = trunc(CPU->st[CPU->top]); return CPU->r[EAX]; }
+static uint32_t n_stosd(void)
+{
+    uint32_t to = CPU->r[EAX], left = CPU->r[ECX], some[64];
+    for (int i = 0; i < 64; i++) some[i] = CPU->r[EDX];
+    CPU->r[ECX] = 0;
+    while (left)
+    {
+        uint32_t k = left < 64 ? left : 64;
+        if (!x86_copy_in(to, some, k * 4)) break;
+        to += k * 4; left -= k;
+    }
+    return to;
+}
+static uint32_t n_find(void)
+{
+    uint32_t list[3], what = CPU->r[EDX], item[32];
+    if (!x86_copy_out(list, CPU->r[EAX], 12)) return 0;
+    for (uint32_t i = 0; i < list[2]; i++)
+    {
+        if (!(i & 31) && !x86_copy_out(item, list[0] + i * 4, (list[2] - i < 32 ? list[2] - i : 32) * 4)) return 0;
+        if (item[i & 31] == what) return i;
+    }
+    return 0xFFFFFFFF;
+}
+
 #define CDECL_0 {0xC8, 0, 0, 0, 0x56, 0x57, 0x53, 0x8B}          // enter 0,0; push esi, edi, ebx; mov
 #define CDECL_4 {0xC8, 4, 0, 0, 0x56, 0x57, 0x53, 0x8B}          // enter 4,0; ...
 // len, hash: of the whole routine, with the 4 bytes at each `skip` left out (addresses the loader adjusts, calls).
 // at, on: for a part of a routine, where the jump goes and where the program goes on (0, 0: the whole routine)
-static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; uint8_t start[8]; uint16_t skip[6], at, on; } natives[] = {
+static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; uint8_t start[8]; uint16_t skip[12], at, on; } natives[] = {
     {"drawsprite", n_drawsprite, 76, 0xa3bc738e, CDECL_0, {0}, 0, 0},
     {"DrawPanel800", n_drawpanel, 147, 0x8a25ff7d, CDECL_0, {33, 51, 71, 94, 115}, 0, 0},
     {"erasesprite", n_erasesprite, 92, 0x2c0dc1a6, CDECL_4, {0}, 0, 0},
@@ -1030,6 +1442,23 @@ static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; 
     {"lzssnextblock", n_unpack, 651, 0x73d505f2, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x83, 0xEC}, {0x7B, 0xFE, 0x18C, 0x202}, 0x0E, 0x14},
     {"readblock", n_takeblock, 270, 0x414287a3, {0x51, 0x56, 0x57, 0x55, 0x83, 0xEC, 0x0C, 0x89}, {0x4D, 0xCF, 0xF5, 0x100}, 0x8A, 0xA5},
     {"findcolour", n_findcolour, 149, 0xdef5ffb7, {0x56, 0x57, 0x55, 0x83, 0xEC, 0x18, 0x89, 0x54}, {0}, 0, 0},
+    [N_ADPCM] = {"adpcm_decode", n_adpcm, 409, 0x36b326ed, {0x56, 0x57, 0x55, 0x83, 0xEC, 0x20, 0x89, 0x54}, {0x1F, 0x94, 0x103, 0x15E, 0x179}, 0, 0},
+    [N_BLIT] = {"blitquadtoscreen", n_blit, 103, 0x8c3e4d7c, {0xC8, 8, 0, 0, 0x56, 0x57, 0x53, 0x8B}, {0x12, 0x29, 0x49}, 0, 0},
+    [N_SORT] = {"dq::update sort", n_sort, 155, 0x5a90cb90, {0xB8, 0x01, 0x00, 0x00, 0x00, 0xEB, 0x02, 0x89}, {0xe}, 0x0D, 0x9B},
+    [N_DRAW] = {"dq::update draw", n_draw, 439, 0x7761cf38, {0x8B, 0x45, 0xC0, 0x8B, 0x55, 0xC4, 0x8B, 0x00}, {0x12, 0x1D, 0x170, 0x181, 0x196, 0x19C, 0x1A3, 0x1B0}, 0, 0x270},
+    [N_POINT] = {"checkpoint", n_checkpoint, 438, 0x00b7af9e, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x83, 0xEC}, {0x89, 0x95, 0x9E, 0xB3, 0xD5, 0xEA, 0xF0, 0x142, 0x153, 0x164, 0x1A0, 0x1A6}, 0, 5},
+    [N_LINES] = {"checklines", n_checklines, 304, 0xef8b0878, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x89, 0xE5}, {0x16, 0x23, 0x28, 0x64, 0x69, 0x9D, 0xA2, 0xE1, 0xE6, 0x121}, 0, 5},
+    [N_PARTS] = {"checkmovingparts", n_checkparts, 387, 0xb32eeb98, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x83, 0xEC}, {0x10, 0x69, 0x83, 0xFE, 0x11B, 0x133, 0x147}, 0, 5},
+    [N_FRAME1] = {"computeframe 1", n_frame1, 55, 0xbbd1811e, {0x3B, 0x5D, 0x2A, 0x74, 0x12, 0x8B, 0x55, 0x2A}, {0x1E, 0x29, 0x33}, 0, 0x37},
+    [N_FRAME2] = {"computeframe 2", n_frame2, 826, 0xe3289655, {0xB8, 0x01, 0x00, 0x00, 0x00, 0xE9, 0xF9, 0xFD}, {0x6, 0xb, 0x197, 0x1b1, 0x221}, 0x0A, 0x33A},
+    [N_STEP] = {"Frametime", 0, 20, 0x37c6404b, {0x8B, 0x7D, 0xD0, 0x4F, 0x89, 0x7D, 0xD0, 0x85}, {0x0D}, 0, 0},     // only looked up, see winpin_rate
+    [N_SLICES] = {"Timeslices", 0, 39, 0x5b148726, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x89, 0xE5}, {0x13, 0x1F}, 0, 0},
+    {"collisionmap", n_pix, 254, 0x647b662c, {0x56, 0x57, 0x55, 0x83, 0xEC, 0x10, 0x89, 0xC5}, {0}, 0, 5},
+    {"dq::dq", n_place, 46, 0x13893921, {0x89, 0xF2, 0x31, 0xC0, 0x31, 0xDB, 0xEB, 0x04}, {0}, 0, 0x2E},
+    {"unpack", n_panelpicture, 245, 0x723a6d64, {0xC8, 0, 0, 0, 0x56, 0x57, 0x53, 0x55}, {0x21, 0x2D, 0x3D}, 0, 0},
+    {"chp", n_chp, 29, 0xd0016e9d, {0x50, 0x9B, 0xD9, 0x3C, 0x24, 0x9B, 0xFF, 0x34}, {0}, 0, 0},
+    {"stosd", n_stosd, 108, 0x8be90ee0, {0x09, 0xC9, 0x74, 0x67, 0xA8, 0x1F, 0x74, 0x08}, {0}, 0, 0},
+    {"find", n_find, 62, 0x81222813, {0x53, 0x51, 0x56, 0x57, 0x89, 0xC1, 0x89, 0xD6}, {0}, 0, 0},
 };
 #define NATIVES (sizeof natives / sizeof natives[0])
 static import_t native_call[NATIVES];
@@ -1037,6 +1466,8 @@ static import_t native_call[NATIVES];
 static void natives_install(void)
 {
     uint8_t *code = scratch;
+    memset(native_call, 0, sizeof native_call);
+    memset(native_word, 0, sizeof native_word);
     for (uint32_t at = 0; at < W.code_len; at += 4096)
     {
         uint32_t have = W.code_len - at < sizeof scratch ? W.code_len - at : sizeof scratch;
@@ -1044,12 +1475,12 @@ static void natives_install(void)
         for (uint32_t i = 0; i < 4096 && i < have; i++)
             for (unsigned n = 0; n < NATIVES; n++)
             {
-                if (code[i] != natives[n].start[0] || i + natives[n].len > have || memcmp(code + i, natives[n].start, 8)) continue;
+                if (code[i] != natives[n].start[0] || native_call[n].name || i + natives[n].len > have || memcmp(code + i, natives[n].start, 8)) continue;
                 uint32_t h = 2166136261u;
                 for (uint32_t k = 0, s = 0; k < natives[n].len; k++)
                 {
-                    while (s < 6 && natives[n].skip[s] && k >= natives[n].skip[s] + 4u) s++;
-                    bool skip = s < 6 && natives[n].skip[s] && k >= natives[n].skip[s];
+                    while (s < 12 && natives[n].skip[s] && k >= natives[n].skip[s] + 4u) s++;
+                    bool skip = s < 12 && natives[n].skip[s] && k >= natives[n].skip[s];
                     h = (h ^ (skip ? 0 : code[i + k])) * 16777619u;
                 }
                 if (h != natives[n].hash) continue;
@@ -1059,6 +1490,13 @@ static void natives_install(void)
                     W.panel_height = rd(code + i + 33, 4);
                     W.panel_table = rd(code + i + 51, 4);
                 }
+                for (int k = 0; k < 12 && natives[n].skip[k]; k++) native_word[n][k] = rd(code + i + natives[n].skip[k], 4);
+                if (!natives[n].fn)
+                {
+                    native_call[n].name = natives[n].name;
+                    continue;
+                }
+                if (!winpin_native) continue;
                 native_call[n] = (import_t){natives[n].name, natives[n].on ? HOOK : 0, natives[n].fn, fn + natives[n].on};
                 uint8_t jump[5] = {0xE9};                           // jmp to the stand-in's call number
                 uint32_t rel = hle_add(&native_call[n]) - (from + 5);
@@ -1116,7 +1554,7 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
             x86_w32(X86_BASE + at + k, hle_add(i));
         }
     }
-    if (winpin_native) natives_install();
+    natives_install();
     return !x86m.error;
 }
 
@@ -1134,6 +1572,11 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     free(W.names);
     memset(&W, 0, sizeof W);
     memset(mem_kind, 0, sizeof mem_kind);
+    // A table measures the refresh rate and moves the ball 56 / rate a picture (kernel.CPP startup). It takes the rate
+    // it stored last time when the two are within 5 Hz, so a measurement that is off by one does not count.
+    char rate[8];
+    snprintf(rate, sizeof rate, "%d", WINPIN_FPS);
+    winpin_setting("Refresh rate", rate);
     object(0, 0);
     snprintf(W.folder, sizeof W.folder, "%s", folder);
     bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
@@ -1199,6 +1642,11 @@ int winpin_step(uint64_t budget)
     if (W.ended || x86m.error) return -1;
     if (!W.midframe)
     {
+        if (W.rate)                                      // the table sets these itself while it loads
+        {
+            x86_w32(native_word[N_STEP][0], bits(56.0f / W.rate));
+            x86_w32(native_word[N_SLICES][0], 6 * WINPIN_FPS / W.rate);
+        }
         for (int t = 1; t < THREADS; t++)
             if (W.thread[t].used)
             {
@@ -1216,7 +1664,8 @@ int winpin_step(uint64_t budget)
     x86_run(CPU, budget);
     W.midframe = !W.vblank && !W.ended && !x86m.error && CPU->eip != X86_RETURN;
     if (W.midframe) return 0;
-    W.ms += 1000.0 / WINPIN_FPS;
+    double rate = W.rate ? W.rate : WINPIN_FPS;
+    W.ms = (floor(W.ms * rate / 1000.0 + 1e-6) + 1) * 1000.0 / rate;      // to the next refresh, whatever time the frame took itself
     if (W.primary)
     {
         W.screen.pitch = x86_r32(W.primary + 12);
@@ -1234,6 +1683,13 @@ bool winpin_frame(void)
     int r = winpin_step(4000000000ull);         // loading a big table takes over a billion instructions
     W.midframe = false;                         // as before: a pass that long counts as a frame
     return r >= 0;
+}
+
+bool winpin_rate(int fps)
+{
+    if (!native_word[N_STEP][0] || !native_word[N_SLICES][0]) return false;
+    W.rate = fps;
+    return true;
 }
 
 void winpin_keep_picture(bool keep) { keep_picture = keep; }

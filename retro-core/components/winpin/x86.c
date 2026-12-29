@@ -158,8 +158,23 @@ void *x86_ptr(uint32_t a, uint32_t n)
     return touch((a - X86_BASE) / PG, true) + (a - X86_BASE) % PG;
 }
 
+bool x86_get16(uint32_t a, int16_t *v)
+{
+    WATCH(a, 2);
+    uint32_t o = a - X86_BASE;
+    if (o < x86m.size && o % PG < PG - 1 && !(x86m.map[o / PG] & NOREAD)) { *v = *(const int16_t *)(FRAME(x86m.map[o / PG]) + o % PG); return true; }
+    return x86_copy_out(v, a, 2);
+}
+
 bool x86_copy_out(void *to, uint32_t a, uint32_t n)
 {
+    uint32_t at = a - X86_BASE;
+    if (at < x86m.size && n <= PG - at % PG && !(x86m.map[at / PG] & NOREAD))      // nearly always: within one page
+    {
+        WATCH(a, n);
+        memcpy(to, FRAME(x86m.map[at / PG]) + at % PG, n);
+        return true;
+    }
     if (!x86_valid(a, n)) return false;
     WATCH(a, n);
     for (uint8_t *d = to; n;)

@@ -11,7 +11,7 @@ int main(int argc, char **argv)
     uint32_t last_reads = 0, worst_reads = 0, play_reads = 0, play_writes = 0;
     int frames_reading = 0, frames_stalled = 0, play_from = 1100;
     if (argc < 4) return fprintf(stderr, "usage: harness FOLDER EXE FRAMES [options]\n"), 2;
-    int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0;
+    int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0, fps = WINPIN_FPS;
     const char *out = ".", *wav = 0, *saved = 0;
     bool half = false;
     uint64_t budget = 0;            // -b: run each frame in pieces of this many instructions, as the kit does
@@ -21,6 +21,7 @@ int main(int argc, char **argv)
     {
         if (!strcmp(argv[i], "-t")) winpin_trace = true;
         else if (!strcmp(argv[i], "-n")) winpin_native = false;
+        else if (!strcmp(argv[i], "-f")) fps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-2")) half = true;
         else if (i + 1 >= argc) break;
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
@@ -34,6 +35,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-s")) { char *v = strchr(argv[++i], '='); if (v) { *v = 0; winpin_setting(argv[i], v + 1); } }
     }
     if (!winpin_open(argv[1], argv[2], mb << 20)) return fprintf(stderr, "%s\n", winpin_error()), 1;
+    if (fps != WINPIN_FPS && !winpin_rate(fps)) return fprintf(stderr, "this table keeps its own rate\n"), 1;
     FILE *w = wav ? fopen(wav, "wb") : 0;
     if (w) { static const uint8_t h[44]; fwrite(h, 1, 44, w); }
     uint32_t bytes = 0;
@@ -44,8 +46,8 @@ int main(int argc, char **argv)
     {
         for (int k = 0; k < keys; k++)
         {
-            if (f == key[k].at) winpin_key(key[k].code, true);
-            if (f == key[k].at + key[k].len) winpin_key(key[k].code, false);
+            if (f == key[k].at * fps / WINPIN_FPS) winpin_key(key[k].code, true);
+            if (f == (key[k].at + key[k].len) * fps / WINPIN_FPS) winpin_key(key[k].code, false);
         }
         bool ok;
         if (budget)
@@ -55,8 +57,8 @@ int main(int argc, char **argv)
             ok = r > 0;
         }
         else ok = winpin_frame();
-        int16_t pcm[WINPIN_RATE / WINPIN_FPS * 2];
-        winpin_audio(pcm, WINPIN_RATE / WINPIN_FPS);
+        int16_t pcm[WINPIN_RATE / fps * 2];
+        winpin_audio(pcm, WINPIN_RATE / fps);
         if (w) bytes += fwrite(pcm, 1, sizeof pcm, w);
         const winpin_screen_t *s = winpin_screen();
         if (s->pixels && every && f >= from && f % every == 0)
