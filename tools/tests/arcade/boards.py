@@ -280,6 +280,10 @@ def timeplt(rom, rng, flip):
     code = a.done()
     rom[0][:len(code)] = code
     rom[0][0x193F] = 121                     # That sprite lies across the middle line
+    timeplt_sound(rom)
+
+
+def timeplt_sound(rom):
     a = Asm()
     a.db(0xF3), a.ld_sp(0x3400), a.jp("start")
     a.at(0x38)
@@ -295,6 +299,30 @@ def timeplt(rom, rng, flip):
     a.label("loop"), a.jr("loop")
     code = a.done()
     rom[1][:len(code)] = code
+
+
+@board("pooyan", "pooyans", "pootan")
+def pooyan(rom, rng, flip):
+    # Regions: 0 program, 1 sound program (the same as Time Pilot's test), 3 characters, 4 sprites, 5 colour PROMs
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x9000), a.jp("start")
+    a.at(0x66)
+    handler(a, 0x8800, [(0xA080, 0x8500), (0xA0A0, 0x8540), (0xA0E0, 0x8580), (0xA000, 0x85C0)],
+            [(0xA180, 0)], [(0xA180, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x8800, 0x10)
+    a.copy(0x1000, 0x8000, 0x800)            # Colours, then characters
+    a.copy(0x1800, 0x9000, 0x100)            # Sprites: place and picture
+    a.copy(0x1900, 0x9400, 0x100)            # Sprites: colour and line
+    a.poke(0xA187, 0 if flip else 1), a.poke(0xA182, 0)
+    a.poke(0xA100, 93)                       # Sound command
+    a.poke(0xA181, 0), a.poke(0xA181, 1)     # Interrupt the sound CPU
+    a.poke(0xA180, 1)
+    a.label("loop"), a.ld_mem_a(0xA000), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    timeplt_sound(rom)
 
 
 def cross01(data):
