@@ -30,6 +30,7 @@ FONT57 = {  # 5 wide, 7 high
     "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
     "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+    "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
     "V": ["10001", "10001", "10001", "10001", "01010", "01010", "00100"],
     "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
@@ -39,7 +40,7 @@ FONT57 = {  # 5 wide, 7 high
 }
 FONT35 = {  # 3 wide, 5 high
     "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
-    "2": ["111", "001", "111", "100", "111"], "5": ["111", "100", "111", "001", "111"],
+    "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"], "5": ["111", "100", "111", "001", "111"],
     "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
     "A": ["111", "101", "111", "101", "101"], "B": ["110", "101", "110", "101", "110"],
     "C": ["111", "100", "100", "100", "111"], "E": ["111", "100", "110", "100", "111"],
@@ -155,6 +156,22 @@ def logo_c64():
     d.line([(13, 36), (29, 36)], fill=keys)                              # space bar
     d.line([(36, 30), (36, 30)], fill=(220, 50, 40))                     # power light
     d.line([(36, 32), (37, 35)], fill=keys)
+    return im
+
+
+def logo_music():
+    im, d = card("MUSIC", (200, 60, 120), "MP3", "1995")
+    d.ellipse([7, 13, 33, 39], fill=(34, 34, 42), outline=(90, 90, 104))  # record
+    d.ellipse([11, 17, 29, 35], outline=(66, 66, 78))
+    d.ellipse([16, 22, 24, 30], fill=(220, 70, 120))
+    d.point([(20, 26)], fill=(255, 255, 255))
+    note = (30, 90, 200)
+    d.rectangle([29, 16, 30, 33], fill=note)
+    d.rectangle([38, 14, 39, 31], fill=note)
+    d.polygon([(29, 16), (39, 14), (39, 18), (29, 20)], fill=note)
+    d.ellipse([24, 31, 30, 36], fill=note)
+    d.ellipse([33, 29, 39, 34], fill=note)
+    return im
 
 
 def logo_tyrian():
@@ -191,6 +208,7 @@ def banner(name):
 def background(kind):
     """320x240 in two tones like the other tabs' backgrounds: a large tilted outline of the machine."""
     base, shade = {"arc": ((142, 68, 173), (120, 52, 150)), "pin": ((22, 160, 133), (17, 135, 112)),
+                   "music": ((176, 58, 106), (150, 44, 88)),
                    "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
     d = ImageDraw.Draw(big)
@@ -203,6 +221,12 @@ def background(kind):
         d.ellipse([260, 256, 278, 274], fill=base)
         d.ellipse([296, 256, 314, 274], fill=base)
         d.rectangle([205, 320, 275, 390], fill=base)
+    elif kind == "music":
+        d.rectangle([190, 110, 214, 350], fill=shade)
+        d.rectangle([336, 80, 360, 320], fill=shade)
+        d.polygon([(190, 110), (360, 80), (360, 135), (190, 165)], fill=shade)
+        d.ellipse([120, 310, 214, 390], fill=shade)
+        d.ellipse([266, 280, 360, 360], fill=shade)
     elif kind == "tyrian":
         d.polygon([(232, 60), (248, 60), (290, 210), (290, 360), (190, 360), (190, 210)], fill=shade)
         d.polygon([(175, 220), (175, 360), (70, 390), (70, 340)], fill=shade)
@@ -242,4 +266,7 @@ if __name__ == "__main__":
     save(banner("COMMODORE 64"), "banner_c64.png")
     save(background("arc"), "background_arc.png")
     save(background("pin"), "background_pin.png")
+    save(logo_music(), "logo_music.png")
+    save(banner("MUSIC"), "banner_music.png")
+    save(background("music"), "background_music.png")
     save(background("tyrian"), "background_tyrian.png")
