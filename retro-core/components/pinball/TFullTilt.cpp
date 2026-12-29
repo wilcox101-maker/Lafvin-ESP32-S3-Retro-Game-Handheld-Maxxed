@@ -7,6 +7,7 @@
 #include "loader.h"
 #include "render.h"
 #include "TBall.h"
+#include "TCircle.h"
 #include "TLight.h"
 #include "TLightGroup.h"
 #include "TLine.h"
@@ -120,6 +121,86 @@ int TAccelerator::FieldEffect(TBall* ball, vector_type* vecDst)
 		TBall::throw_ball(ball, &ThrowDirection, ThrowAngle, ThrowSpeed, ThrowSpread);
 	}
 	return 0;
+}
+
+// ---- Magnet. Visual circle x, y, radius; attribute 305: strength; attribute 306: share of the radius that counts
+// as "at the centre" (0.1 when absent) ----
+
+TMagnet::TMagnet(TPinballTable* table, int groupIndex) : TCollisionComponent(table, groupIndex, false)
+{
+	visualStruct visual{};
+	loader::query_visual(groupIndex, 0, &visual);
+	ActiveFlag = 0;
+	Pull = loader::query_float_attribute(groupIndex, 0, 305, 0.0f);
+	float share = loader::query_float_attribute(groupIndex, 0, 306, 0.1f);
+	Circle.Center.X = visual.FloatArr[0];
+	Circle.Center.Y = visual.FloatArr[1];
+	float inner = share * visual.FloatArr[2];
+	auto centre = new TCircle(this, &ActiveFlag, visual.CollisionGroup, reinterpret_cast<vector_type*>(visual.FloatArr),
+	                          inner > 0.0f ? inner : 0.001f);
+	centre->place_in_grid();
+	EdgeList.push_back(centre);
+
+	Circle.RadiusSq = visual.FloatArr[2] * visual.FloatArr[2];
+	Field.Flag2Ptr = &ActiveFlag;
+	Field.CollisionComp = this;
+	Field.Mask = visual.CollisionGroup;
+	TTableLayer::edges_insert_circle(&Circle, nullptr, &Field);
+}
+
+int TMagnet::Message(int code, float value)
+{
+	switch (code)
+	{
+	case FtPartOn:
+		ActiveFlag = 1;
+		break;
+	case FtPartOff:
+	case 1011:
+	case 1024:
+		ActiveFlag = 0;
+		Resting = 0;
+		if (Timer)
+			timer::kill(Timer);
+		Timer = 0;
+		break;
+	default:
+		break;
+	}
+	return 0;
+}
+
+void TMagnet::Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef, TEdgeSegment* edge)
+{
+	pass_through(ball, nextPosition, coef, edge);
+	if (Resting)
+		return;
+	Resting = 1;
+	Timer = timer::set(1.0f, this, RestOver);
+	if (!PinballTable->TiltLockFlag)
+		control::handler(63, this);
+}
+
+int TMagnet::FieldEffect(TBall* ball, vector_type* vecDst)
+{
+	if (Resting)
+		return 0;
+	vector_type direction{};
+	direction.X = Circle.Center.X - ball->Position.X;
+	direction.Y = Circle.Center.Y - ball->Position.Y;
+	if (direction.Y * direction.Y + direction.X * direction.X > Circle.RadiusSq)
+		return 0;
+	maths::normalize_2d(&direction);
+	vecDst->X = direction.X * Pull - ball->Acceleration.X * ball->Speed;
+	vecDst->Y = direction.Y * Pull - ball->Acceleration.Y * ball->Speed;
+	return 1;
+}
+
+void TMagnet::RestOver(int, void* caller)
+{
+	auto magnet = static_cast<TMagnet*>(caller);
+	magnet->Timer = 0;
+	magnet->Resting = 0;
 }
 
 // ---- Diverter. Attribute 604: records of "2, x1, y1, x2, y2, z", closed by a 0 ----

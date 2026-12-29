@@ -27,7 +27,10 @@ TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 	MaxPullback = pb::FullTiltMode ? 50 : 100;
 	Elasticity = 0.5f;
 	Smoothness = 0.5f;
-	PullbackIncrement = std::max(1, static_cast<int>(MaxPullback / (ListBitmap->size() * 8.0)));
+	Launcher = !ListBitmap || ListBitmap->empty();
+	if (pb::FullTiltTable)
+		MaxPullback = static_cast<int>(loader::query_float_attribute(groupIndex, 0, 402, 50.0f));
+	PullbackIncrement = Launcher ? MaxPullback : std::max(1, static_cast<int>(MaxPullback / (ListBitmap->size() * 8.0)));
 	Unknown4F = 0.025f;
 	float* floatArr = loader::query_float_attribute(groupIndex, 0, 601);
 	table->PlungerPositionX = floatArr[0];
@@ -58,6 +61,19 @@ int TPlunger::Message(int code, float value)
 		// Full Tilt!: nothing to pull back with no ball in play, or after a tilt
 		if (pb::FullTiltMode && !pb::FullTiltTable && (PinballTable->MultiballCount <= 0 || PinballTable->TiltLockFlag))
 			return 0;
+		if (Launcher)
+		{
+			// one press: full strength, let go at once
+			if (PinballTable->MultiballCount > 0 && !PinballTable->TiltLockFlag)
+			{
+				Threshold = 0.0;
+				Boost = static_cast<float>(MaxPullback);
+				loader::play_sound(SoundIndexP2);
+				timer::set(0.2f, this, PlungerReleasedTimer);
+				control::handler(1005, this);
+			}
+			return 0;
+		}
 		if (!PullbackTimer_)
 		{
 			Boost = 0.0;
@@ -140,14 +156,17 @@ int TPlunger::Message(int code, float value)
 			PullbackTimer_ = 0;
 			if (code == 1005)
 				loader::play_sound(SoundIndexP2);
-			auto bmp = ListBitmap->at(0);
-			auto zMap = ListZMap->at(0);
-			render::sprite_set(
-				RenderSprite,
-				bmp,
-				zMap,
-				bmp->XPosition - PinballTable->XOffset,
-				bmp->YPosition - PinballTable->YOffset);
+			if (!Launcher)
+			{
+				auto bmp = ListBitmap->at(0);
+				auto zMap = ListZMap->at(0);
+				render::sprite_set(
+					RenderSprite,
+					bmp,
+					zMap,
+					bmp->XPosition - PinballTable->XOffset,
+					bmp->YPosition - PinballTable->YOffset);
+			}
 
 			timer::set(Unknown4F, this, PlungerReleasedTimer);
 			break;
@@ -178,6 +197,8 @@ void TPlunger::PullbackTimer(int timerId, void* caller)
 		plunger->PullbackTimer_ = 0;
 		plunger->Boost = static_cast<float>(plunger->MaxPullback);
 	}
+	if (plunger->Launcher)
+		return;
 	int index = static_cast<int>(floor(
 		static_cast<float>(plunger->ListBitmap->size() - 1) *
 		(plunger->Boost / static_cast<float>(plunger->MaxPullback))));

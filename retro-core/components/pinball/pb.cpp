@@ -269,6 +269,37 @@ void pb::timed_frame(float timeNow, float timeDelta, bool drawBalls)
 {
 	vector_type vec1{}, vec2{};
 
+	// Full Tilt's other tables: a ball that lies still for half a second is handed to the table's rules, which push
+	// it on or, after twenty tries, take it away and serve it again (as the original engine does; the same logic is
+	// in today's SpaceCadetPinball, pb::timed_frame and control::UnstuckBall)
+	if (FullTiltTable)
+	{
+		for (auto ball : MainTable->BallList)
+		{
+			if (!ball->ActiveFlag)
+				continue;
+			float dx = ball->Position.X - ball->PrevX, dy = ball->Position.Y - ball->PrevY;
+			float radius = ball->Offset;
+			if (ball->CollisionComp || ball->Speed >= 0.8f)
+			{
+				if (ball->StuckCounter > 0 && dx * dx + dy * dy > radius * radius * 4.0f)
+					ball->StuckCounter = 0;
+				ball->LastActiveTime = time_ticks;
+			}
+			else if (time_ticks - ball->LastActiveTime > 500)
+			{
+				ball->PrevX = ball->Position.X;
+				ball->PrevY = ball->Position.Y;
+				if (dx * dx + dy * dy > radius * radius / 4.0f)
+					ball->StuckCounter = 0;
+				else
+					ball->StuckCounter++;
+				ft_rules::ball_stuck(ball);
+			}
+			ft_rules::ball_check(ball);
+		}
+	}
+
 	for (auto ball : MainTable->BallList)
 	{
 		if (ball->ActiveFlag != 0)

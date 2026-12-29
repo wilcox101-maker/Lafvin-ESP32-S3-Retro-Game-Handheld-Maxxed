@@ -130,6 +130,8 @@ const char* pin_init(const char* folder, int sample_rate)
 	ft_text::unload();
 	if (pb::FullTiltTable == 1)
 		ft_text::load(pinball::make_path_name("DRAGON.EXE"));
+	if (pb::FullTiltTable == 2)
+		ft_text::load(pinball::make_path_name("PIRATES.EXE"));
 
 	pin_sound_rate(sample_rate);
 	pin_music_rate(sample_rate);

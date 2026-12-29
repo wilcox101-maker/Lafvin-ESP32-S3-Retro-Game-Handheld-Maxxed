@@ -4,6 +4,7 @@
 
 #include "control.h"
 #include "loader.h"
+#include "pb.h"
 #include "TBall.h"
 #include "TEdgeSegment.h"
 #include "TLine.h"
@@ -179,7 +180,11 @@ void TRamp::Collision(TBall* ball, vector_type* nextPosition, vector_type* direc
 		ball->RampFieldForce.Y = plane->FieldForce.Y;
 		ball->Position.Z = ball->Position.X * ball->CollisionOffset.X + ball->Position.Y * ball->CollisionOffset.Y +
 			ball->Offset + ball->CollisionOffset.Z;
+		// Full Tilt's other tables: the rules hear when a ball gets onto the ramp
+		bool entered = pb::FullTiltTable && ball->FieldFlag != CollisionGroup;
 		ball->FieldFlag = CollisionGroup;
+		if (entered)
+			control::handler(84, this);
 		return;
 	}
 
@@ -197,17 +202,18 @@ void TRamp::Collision(TBall* ball, vector_type* nextPosition, vector_type* direc
 		if (edge == Line2)
 		{
 			ball->FieldFlag = Wall1PointFirst;
-			if (!RampFlag1)
-				return;
-			ball->Position.Z = ball->Offset + Wall1PointLast;
+			if (RampFlag1)
+				ball->Position.Z = ball->Offset + Wall1PointLast;
 		}
 		else
 		{
 			ball->FieldFlag = Wall2PointFirst;
-			if (!RampFlag1)
-				return;
-			ball->Position.Z = ball->Offset + Wall2PointLast;
+			if (RampFlag1)
+				ball->Position.Z = ball->Offset + Wall2PointLast;
 		}
+		// ... and by which of its two ends a ball leaves it
+		if (pb::FullTiltTable)
+			control::handler(edge == Line2 ? 85 : 86, this);
 	}
 }
 

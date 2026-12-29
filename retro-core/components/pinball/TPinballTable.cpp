@@ -96,6 +96,7 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				new TWall(this, groupIndex);
 				break;
 			case 1001:
+			case 1034: // Full Tilt: the same part without a picture, fired by one press
 				Plunger = new TPlunger(this, groupIndex);
 				break;
 			case 1002:
@@ -193,10 +194,16 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 			case 1043:
 				new TDiverter(this, groupIndex);
 				break;
+			case 1042:
+				new TMagnet(this, groupIndex);
+				break;
 			case 1038:
 				new TLightSweep(this, groupIndex);
 				break;
 			default:
+#ifdef FT_TRACE
+				fprintf(stderr, "part type %d not built (group %d)\n", objectType, groupIndex);
+#endif
 				continue;
 			}
 		}
