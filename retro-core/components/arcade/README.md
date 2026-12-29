@@ -20,6 +20,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_ladybug.c` | Universal Lady Bug board |
 | `m_dkong.c` | Nintendo Donkey Kong board, with an 8257 and the three sound circuits; Donkey Kong Junior with its four |
 | `m_rallyx.c` | Namco Rally-X board (Rally-X, New Rally-X) |
+| `m_invaders.c` | Midway's 8080 board as built for Space Invaders, with its sound board (op-amps, 555s, SN76477) |
 | `mcs48.c`, `mcs48.h` | Intel 8035/8048 microcontroller (Donkey Kong's sound CPU); each instruction checked against MAME's |
 | `games.c` | The list of sets |
 
@@ -61,12 +62,18 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
   `src/machine/namcoio.c`
 - `src/mame/namco/rallyx.cpp`, `rallyx_v.cpp`: Nicola Salmoria; `src/devices/sound/disc_dev.hxx`: Derrick
   Renaud, Couriersud (the 74LS624 formula in Donkey Kong Junior's sounds)
+- `src/mame/midw8080/mw8080bw.cpp`, `mw8080bw_v.cpp`, `mw8080bw_a.cpp`: Nicola Salmoria, Tormod Tjaberg, Mirko
+  Buffoni, Michael Strutts, Zsolt Vasvari, Derrick Renaud; `src/devices/machine/mb14241.cpp`;
+  `src/devices/sound/sn76477.cpp`: Zsolt Vasvari, Derrick Renaud; the `disc_*.hxx` files above (Space Invaders: the
+  sound board's part values and how each stage is worked out); `src/mame/layout/invaders.lay` (where the coloured
+  film sits)
 - What the 51xx and 53xx answer: the description in MAME 0.126's `src/mame/machine/namcoio.c`
 
 MAME: https://www.mamedev.org, https://github.com/mamedev/mame
 
-Other projects looked at for how they did it, with no code taken: harbaum/galagino (GPL-3.0) and superzazu/z80 (MIT,
-used as the second opinion in `test_z80.c`, fetched by hand and not part of this repository).
+Other projects looked at for how they did it, with no code taken: harbaum/galagino (GPL-3.0), FinalBurn Neo (its
+Space Invaders driver can run the 8080 program on a Z80 core too, and plays the sounds from recordings) and
+superzazu/z80 (MIT, used as the second opinion in `test_z80.c`, fetched by hand and not part of this repository).
 
 Cross-check: FinalBurn Neo's `src/burn/drv/pre90s/d_pacman.cpp` was read to see that it treats the Pac-Man board's
 relatives the same way (protection answers, sound chip ports, NMI). None of its code is used.

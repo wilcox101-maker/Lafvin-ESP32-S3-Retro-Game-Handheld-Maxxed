@@ -15,7 +15,8 @@ BOARDS = {}
 KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start",
         "losttomb": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
                     "1 Player Start|Coin 1|2 Players Start"}
-DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "0xFF")}
+DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "0xFF"),
+        "invaders": ("0x00", "0x01")}  # Space Invaders: without the colour film, which MAME keeps in a layout file
 
 
 def board(*sets):
@@ -133,6 +134,38 @@ def pengo(rom, rng, flip):
     a.poke(0x9042, banks & 1), a.poke(0x9046, banks >> 1 & 1), a.poke(0x9047, banks >> 2)
     a.db(0xED, 0x56), a.poke(0x9040, 1), a.db(0xFB)  # im 1; ei
     a.label("loop"), a.ld_mem_a(0x9070), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+
+
+@board("invaders")
+def invaders(rom, rng, flip):
+    # Region 0: program. An Intel 8080 in MAME, so only 8080 instructions here. Ports are I/O ports.
+    def copy(a, src, dst, size, name):       # lxi h; lxi d; lxi b; mov a,m; stax d; inx h; inx d; dcx b; mov a,b; ora c; jnz
+        a.ld_hl(src), a.ld_de(dst), a.ld_bc(size), a.label(name)
+        a.db(0x7E, 0x12, 0x23, 0x13, 0x0B, 0x78, 0xB1), a._abs(0xC2, name)
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x2400), a.jp("start")
+    a.at(0x08), a.db(0xFB, 0xC9)             # Middle of the picture: ei; ret
+    a.at(0x10), a.jp("tick")                 # End of the picture
+    a.at(0x100)
+    a.label("tick")
+    a.db(0xF5, 0xE5, 0xD5), a.ld_hl(0x2000), a.db(0x34, 0x7E, 0xFE, 96), a._abs(0xD2, "skip")
+    a.db(0xE6, 7, 0xFE, 4), a._abs(0xC2, "skip")
+    a.db(0x7E, 0x0F, 0x0F, 0x0F, 0xE6, 0x1F, 0x5F, 0x16, 0)
+    for port, dst in ((0, 0x2A00), (1, 0x2A40), (2, 0x2A80), (5, 0x2AC0)):
+        a.ld_hl(dst), a.db(0x19, 0xDB, port, 0x77)
+    a.label("skip"), a.db(0xD1, 0xE1, 0xF1, 0xFB, 0xC9)
+    a.at(0x200)
+    a.label("start")
+    a.ld_a(0), a.ld_mem_a(0x2000)
+    copy(a, 0x0400, 0x2400, 0x1C00, "fill")
+    for i, (first, second, count) in enumerate(((0xA5, 0x3C, 0), (0x81, 0xFF, 3), (0x5A, 0x0F, 5), (0x12, 0x34, 7))):
+        a.ld_a(first), a.db(0xD3, 4), a.ld_a(second), a.db(0xD3, 4), a.ld_a(count), a.db(0xD3, 2)
+        a.db(0xDB, 3), a.ld_mem_a(0x2B00 + i), a.db(0xDB, 7), a.ld_mem_a(0x2B20 + i)   # the shift register chip
+    a.ld_a(0), a.db(0xD3, 5), a.ld_a(0x30), a.db(0xD3, 3)   # amplifier on, the extra-base tone (480 Hz in bursts)
+    a.db(0xFB)
+    a.label("loop"), a.db(0xD3, 6), a.jp("loop")
     code = a.done()
     rom[0][:len(code)] = code
 
