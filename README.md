@@ -23,6 +23,7 @@ Not affiliated with LAFVIN or with the Retro-Go project. Their names say what th
 | Status light on the dev board's RGB LED | Options > LED options |
 | Updates from a `.img` on the card, or from this repository's releases over Wi-Fi | MENU in the launcher |
 | Bluetooth LE game controllers (off until switched on) | Options > Bluetooth pad |
+| Arcade tab: Pac-Man, Ms. Pac-Man, Galaga, Dig Dug, Frogger, 1942, Pinball Action, Donkey Kong from your own sets ([`docs/lafvin/arcade.md`](docs/lafvin/arcade.md)) | Launcher |
 | Bench trials: screen at 80 MHz, card in SD 1-bit mode, with a speed test | MENU > Bench |
 | Optional battery gauge (two resistors) | build option |
 | Game Boy Advance games (gpSP with an ARM to Xtensa translator), with OPTION and MENU as L and R: [`docs/lafvin/gba.md`](docs/lafvin/gba.md) | `roms/gba` on the card |
