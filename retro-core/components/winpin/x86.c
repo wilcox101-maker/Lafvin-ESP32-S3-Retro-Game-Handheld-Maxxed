@@ -8,8 +8,6 @@ x86_mem_t x86m;
 
 enum { F_NONE, F_ADD, F_SUB, F_LOGIC, F_INC, F_DEC, F_ADC, F_SBB, F_EXPL, F_RAW };
 
-static uint32_t sink[4];
-
 static void fail(const char *why, uint32_t at)
 {
     if (!x86m.error)
@@ -31,26 +29,30 @@ void x86_watch(uint32_t addr, uint32_t len);
 // ---- memory: the program's address space is cut into 4 KB pages. Only `frames` of them are held in memory; the
 // rest wait in a swap file and are fetched when touched (clock / second chance). With enough frames for every
 // page nothing is ever swapped and page n simply lives at mem + n * 4096.
+//
+// map[page] is where the page is in memory. Frames start at multiples of 4096, so the low bits are free: NOREAD and
+// NOWRITE send an access to touch() first, which fetches the page, notes that it is in use or changed, and clears
+// them. Every other access costs one look at the map.
 
 #define PG X86_PAGE
-enum { P_SWAPPED = 1, P_DIRTY = 2, P_USED = 4 };
+enum { P_SWAPPED = 1, P_DIRTY = 2 };
+enum { NOREAD = 1, NOWRITE = 2, ABSENT = NOREAD | NOWRITE };
+#define FRAME(e) ((uint8_t *)((e) & ~(uintptr_t)3))
+#define NO_PAGE 0xFFFFFFFFu
 
-static uint8_t bounce[32];         // stands in for a few bytes that lie across two pages
-static uint32_t pend_addr, pend_n;
-
-static uint8_t *fault(uint32_t page)
+static void fault(uint32_t page)
 {
     x86_mem_t *m = &x86m;
     uint32_t f;
     if (m->frames_used < m->frames) f = m->frames_used++;
     else
     {
-        for (;;)
+        for (;; m->hand = (m->hand + 1) % m->frames)
         {
             uint32_t v = m->frame_page[m->hand];
-            if (m->state[v] & P_USED) m->state[v] &= ~P_USED;
-            else break;
-            m->hand = (m->hand + 1) % m->frames;
+            if (v == m->code_page) continue;            // x86_run holds a pointer into it
+            if (m->map[v] & NOREAD) break;              // not used since the hand came by last
+            m->map[v] |= ABSENT;
         }
         f = m->hand;
         m->hand = (m->hand + 1) % m->frames;
@@ -61,7 +63,7 @@ static uint8_t *fault(uint32_t page)
             m->state[v] = P_SWAPPED;
             m->page_writes++;
         }
-        m->map[v] = 0;
+        m->map[v] = ABSENT;
     }
     uint8_t *p = m->mem + (size_t)f * PG;
     if (m->state[page] & P_SWAPPED)
@@ -71,42 +73,17 @@ static uint8_t *fault(uint32_t page)
     }
     else memset(p, 0, PG);
     m->frame_page[f] = page;
-    m->map[page] = p;
+    m->map[page] = (uintptr_t)p | ABSENT;
+}
+
+static __attribute__((noinline)) uint8_t *touch(uint32_t page, bool write)
+{
+    if (!FRAME(x86m.map[page])) fault(page);
+    if (write) x86m.state[page] |= P_DIRTY;
+    uint8_t *p = FRAME(x86m.map[page]);
+    x86m.map[page] = (uintptr_t)p | (x86m.state[page] & P_DIRTY ? 0 : NOWRITE);
     return p;
 }
-
-static void flush(void)
-{
-    uint32_t a = pend_addr, n = pend_n;
-    pend_n = 0;
-    x86_copy_in(a, bounce, n);
-}
-
-static inline uint8_t *PX(uint32_t a, uint32_t n, uint32_t write)
-{
-    WATCH(a, n);
-    uint32_t o = a - X86_BASE;
-    if (__builtin_expect(pend_n, 0)) flush();
-    if (__builtin_expect(o > x86m.size - n, 0))
-    {
-        fail("bad address", a);
-        memset(sink, 0, sizeof sink);
-        return (uint8_t *)sink;
-    }
-    uint32_t page = o / PG, in = o % PG;
-    if (__builtin_expect(in + n > PG && !x86m.flat, 0))
-    {
-        x86_copy_out(bounce, a, n);
-        if (write) { pend_addr = a; pend_n = n; }
-        return bounce;
-    }
-    uint8_t *p = x86m.map[page];
-    if (__builtin_expect(!p, 0)) p = fault(page);
-    x86m.state[page] |= P_USED | write;
-    return p + in;
-}
-static inline uint8_t *P(uint32_t a, uint32_t n) { return PX(a, n, 0); }
-static inline uint8_t *PW(uint32_t a, uint32_t n) { return PX(a, n, P_DIRTY); }
 
 bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path)
 {
@@ -116,14 +93,17 @@ bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path)
     m->frames = resident / PG;
     if (m->frames >= pages) { m->frames = pages; m->flat = true; }
     else if (m->frames < 16) return false;
-    m->mem = calloc(m->frames, PG);
+    m->block = calloc(m->frames + 1, PG);
+    m->mem = (uint8_t *)(((uintptr_t)m->block + PG - 1) & ~(uintptr_t)(PG - 1));
     m->map = calloc(pages, sizeof *m->map);
     m->state = calloc(pages, 1);
     m->frame_page = calloc(m->frames, sizeof *m->frame_page);
-    if (!m->mem || !m->map || !m->state || !m->frame_page) return false;
+    if (!m->block || !m->map || !m->state || !m->frame_page) return false;
+    for (uint32_t i = 0; i < pages; i++) m->map[i] = ABSENT;
+    m->code_page = NO_PAGE;
     if (m->flat)
     {
-        for (uint32_t i = 0; i < pages; i++) { m->map[i] = m->mem + (size_t)i * PG; m->frame_page[i] = i; }
+        for (uint32_t i = 0; i < pages; i++) { m->map[i] = (uintptr_t)(m->mem + (size_t)i * PG); m->frame_page[i] = i; }
         m->frames_used = pages;
     }
     else
@@ -139,9 +119,8 @@ void x86_mem_free(void)
 {
     x86_mem_t *m = &x86m;
     if (m->swap) fclose(m->swap);
-    free(m->mem); free(m->map); free(m->state); free(m->frame_page);
+    free(m->block); free(m->map); free(m->state); free(m->frame_page);
     memset(m, 0, sizeof *m);
-    pend_n = 0;
 }
 
 bool x86_valid(uint32_t a, uint32_t n)
@@ -154,7 +133,8 @@ bool x86_valid(uint32_t a, uint32_t n)
 void *x86_ptr(uint32_t a, uint32_t n)
 {
     if (!x86_valid(a, n) || (!x86m.flat && (a - X86_BASE) % PG + n > PG)) return 0;
-    return PX(a, n ? n : 1, P_DIRTY);
+    WATCH(a, n);
+    return touch((a - X86_BASE) / PG, true) + (a - X86_BASE) % PG;
 }
 
 bool x86_copy_out(void *to, uint32_t a, uint32_t n)
@@ -164,9 +144,7 @@ bool x86_copy_out(void *to, uint32_t a, uint32_t n)
     for (uint8_t *d = to; n;)
     {
         uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
-        uint8_t *p = x86m.map[page];
-        if (!p) p = fault(page);
-        x86m.state[page] |= P_USED;
+        const uint8_t *p = x86m.map[page] & NOREAD ? touch(page, false) : FRAME(x86m.map[page]);
         memcpy(d, p + in, k);
         d += k; a += k; n -= k;
     }
@@ -180,13 +158,8 @@ bool x86_copy_in(uint32_t a, const void *from, uint32_t n)
     for (const uint8_t *s = from; n;)
     {
         uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
-        uint8_t *p = x86m.map[page];
-        if (!p)
-        {
-            if (k == PG) x86m.state[page] = 0;     // the whole page is replaced: nothing to fetch
-            p = fault(page);
-        }
-        x86m.state[page] |= P_USED | P_DIRTY;
+        if (k == PG && !FRAME(x86m.map[page])) x86m.state[page] = 0;     // the whole page is replaced: nothing to fetch
+        uint8_t *p = x86m.map[page] & NOWRITE ? touch(page, true) : FRAME(x86m.map[page]);
         if (s) { memcpy(p + in, s, k); s += k; } else memset(p + in, 0, k);
         a += k; n -= k;
     }
@@ -200,19 +173,56 @@ bool x86_zero(uint32_t a, uint32_t n)
     while (n)
     {
         uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
-        if (k == PG && !x86m.map[page]) x86m.state[page] = 0;
+        if (k == PG && !FRAME(x86m.map[page])) x86m.state[page] = 0;
         else x86_copy_in(a, 0, k);
         a += k; n -= k;
     }
     return true;
 }
 
-static inline uint32_t R8(uint32_t a) { return *P(a, 1); }
-static inline uint32_t R16(uint32_t a) { uint16_t v; memcpy(&v, P(a, 2), 2); return v; }
-static inline uint32_t R32(uint32_t a) { uint32_t v; memcpy(&v, P(a, 4), 4); return v; }
-static inline void W8(uint32_t a, uint32_t v) { *PW(a, 1) = v; }
-static inline void W16(uint32_t a, uint32_t v) { uint16_t x = v; memcpy(PW(a, 2), &x, 2); }
-static inline void W32(uint32_t a, uint32_t v) { memcpy(PW(a, 4), &v, 4); }
+// The way for bytes that lie across two pages or outside the program's memory
+static __attribute__((noinline)) uint32_t read_far(uint32_t a, uint32_t n)
+{
+    uint32_t v = 0;
+    if (!x86_copy_out(&v, a, n)) fail("bad address", a);
+    return v;
+}
+static __attribute__((noinline)) void write_far(uint32_t a, uint32_t v, uint32_t n)
+{
+    if (!x86_copy_in(a, &v, n)) fail("bad address", a);
+}
+
+// x86 is little-endian and does not mind odd addresses; the same goes for the ESP32-S3 (core-isa.h:
+// XCHAL_UNALIGNED_LOAD_HW), but its compiler does not know that and would go byte by byte
+#ifdef __XTENSA__
+static inline uint32_t load32(const void *p) { uint32_t v; __asm__("l32i %0, %1, 0" : "=a"(v) : "a"(p), "m"(*(const char (*)[4])p)); return v; }
+static inline uint32_t load16(const void *p) { uint32_t v; __asm__("l16ui %0, %1, 0" : "=a"(v) : "a"(p), "m"(*(const char (*)[2])p)); return v; }
+static inline void store32(void *p, uint32_t v) { __asm__("s32i %2, %1, 0" : "=m"(*(char (*)[4])p) : "a"(p), "a"(v)); }
+static inline void store16(void *p, uint32_t v) { __asm__("s16i %2, %1, 0" : "=m"(*(char (*)[2])p) : "a"(p), "a"(v)); }
+#else
+static inline uint32_t load32(const void *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline uint32_t load16(const void *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static inline void store32(void *p, uint32_t v) { memcpy(p, &v, 4); }
+static inline void store16(void *p, uint32_t v) { uint16_t x = v; memcpy(p, &x, 2); }
+#endif
+
+#define FAR(o, n) __builtin_expect((o) >= x86m.size || ((n) > 1 && (o) % PG > PG - (n)), 0)
+static inline const uint8_t *for_read(uint32_t o)
+{
+    uintptr_t e = x86m.map[o / PG];
+    return (__builtin_expect(e & NOREAD, 0) ? touch(o / PG, false) : (uint8_t *)(e & ~(uintptr_t)NOWRITE)) + o % PG;
+}
+static inline uint8_t *for_write(uint32_t o)
+{
+    uintptr_t e = x86m.map[o / PG];
+    return (__builtin_expect(e & NOWRITE, 0) ? touch(o / PG, true) : (uint8_t *)e) + o % PG;
+}
+static inline uint32_t R8(uint32_t a) { WATCH(a, 1); uint32_t o = a - X86_BASE; return FAR(o, 1) ? read_far(a, 1) : *for_read(o); }
+static inline uint32_t R16(uint32_t a) { WATCH(a, 2); uint32_t o = a - X86_BASE; return FAR(o, 2) ? read_far(a, 2) : load16(for_read(o)); }
+static inline uint32_t R32(uint32_t a) { WATCH(a, 4); uint32_t o = a - X86_BASE; return FAR(o, 4) ? read_far(a, 4) : load32(for_read(o)); }
+static inline void W8(uint32_t a, uint32_t v) { WATCH(a, 1); uint32_t o = a - X86_BASE; if (FAR(o, 1)) write_far(a, v, 1); else *for_write(o) = v; }
+static inline void W16(uint32_t a, uint32_t v) { WATCH(a, 2); uint32_t o = a - X86_BASE; if (FAR(o, 2)) write_far(a, v, 2); else store16(for_write(o), v); }
+static inline void W32(uint32_t a, uint32_t v) { WATCH(a, 4); uint32_t o = a - X86_BASE; if (FAR(o, 4)) write_far(a, v, 4); else store32(for_write(o), v); }
 uint32_t x86_r32(uint32_t a) { return R32(a); }
 void x86_w32(uint32_t a, uint32_t v) { W32(a, v); }
 
@@ -300,6 +310,18 @@ static void set_flags(x86_t *c, uint32_t f, bool with_of)
 static bool cond(x86_t *c, int n)
 {
     bool v;
+    if (c->fkind == (F_SUB | 4 << 8))                    // after CMP or SUB of 32 bits, by far the most common
+    {
+        switch (n >> 1)
+        {
+        case 1: return (c->fa < c->fb) ^ (n & 1);
+        case 2: return (c->fr == 0) ^ (n & 1);
+        case 3: return (c->fa <= c->fb) ^ (n & 1);
+        case 4: return ((int32_t)c->fr < 0) ^ (n & 1);
+        case 6: return ((int32_t)c->fa < (int32_t)c->fb) ^ (n & 1);
+        case 7: return ((int32_t)c->fa <= (int32_t)c->fb) ^ (n & 1);
+        }
+    }
     switch (n >> 1)
     {
     case 0: v = OF(c); break;
@@ -316,11 +338,11 @@ static bool cond(x86_t *c, int n)
 
 static inline uint32_t setf(x86_t *c, int op, uint32_t a, uint32_t b, uint32_t r, int s)
 {
-    c->fop = op; c->fa = a; c->fb = b; c->fr = r; c->fsize = s;
+    c->fkind = op | s << 8; c->fa = a; c->fb = b; c->fr = r;
     return r;
 }
 
-static uint32_t alu(x86_t *c, int op, uint32_t a, uint32_t b, int s)
+static inline __attribute__((always_inline)) uint32_t alu_op(x86_t *c, int op, uint32_t a, uint32_t b, int s)
 {
     uint32_t m = mask(s);
     switch (op)
@@ -335,7 +357,9 @@ static uint32_t alu(x86_t *c, int op, uint32_t a, uint32_t b, int s)
     }
 }
 
-static uint32_t incdec(x86_t *c, uint32_t a, bool dec, int s)
+static uint32_t alu(x86_t *c, int op, uint32_t a, uint32_t b, int s) { return alu_op(c, op, a, b, s); }
+
+static inline uint32_t incdec(x86_t *c, uint32_t a, bool dec, int s)
 {
     c->cf = CF(c);
     return dec ? setf(c, F_DEC, a, 1, (a - 1) & mask(s), s) : setf(c, F_INC, a, 1, (a + 1) & mask(s), s);
@@ -368,34 +392,36 @@ static inline uint32_t pop(x86_t *c) { uint32_t v = R32(c->r[ESP]); c->r[ESP] +=
 
 // ---- decoding
 
-typedef struct { uint8_t mod, reg, rm; uint32_t ea; } modrm_t;
+typedef struct { uint32_t mod, reg, rm, ea; } modrm_t;
 
-#define FETCH8() R8(c->eip++)
-static inline uint32_t FETCH32(x86_t *c) { uint32_t v = R32(c->eip); c->eip += 4; return v; }
-static inline uint32_t FETCHI(x86_t *c, int s)
-{
-    if (s == 4) return FETCH32(c);
-    if (s == 1) return FETCH8();
-    uint32_t v = R16(c->eip); c->eip += 2; return v;
-}
+// x86_run reads an instruction through a pointer; these take the next bytes of it and move the pointer on
+typedef const uint8_t *code_t;
+#define FETCH8() (*ip++)
+static inline uint32_t fetch16(code_t *ip) { uint32_t v = load16(*ip); *ip += 2; return v; }
+static inline uint32_t fetch32(code_t *ip) { uint32_t v = load32(*ip); *ip += 4; return v; }
+#define FETCHI(s) ((s) == 4 ? fetch32(&ip) : (s) == 1 ? FETCH8() : fetch16(&ip))
 
-static inline modrm_t modrm(x86_t *c, uint32_t seg)
+static inline __attribute__((always_inline)) modrm_t modrm(x86_t *c, code_t *at, uint32_t seg)
 {
-    uint32_t b = FETCH8();
+    code_t ip = *at;
+    uint32_t b = *ip++;
     modrm_t m = {b >> 6, (b >> 3) & 7, b & 7, 0};
-    if (m.mod == 3) return m;
-    uint32_t a;
-    if (m.rm == 4)
+    if (m.mod != 3)
     {
-        uint32_t s = FETCH8(), i = (s >> 3) & 7, bs = s & 7;
-        a = (bs == 5 && m.mod == 0) ? FETCH32(c) : c->r[bs];
-        if (i != 4) a += c->r[i] << (s >> 6);
+        uint32_t a;
+        if (m.rm == 4)
+        {
+            uint32_t s = *ip++, i = (s >> 3) & 7, bs = s & 7;
+            a = (bs == 5 && m.mod == 0) ? fetch32(&ip) : c->r[bs];
+            if (i != 4) a += c->r[i] << (s >> 6);
+        }
+        else if (m.rm == 5 && m.mod == 0) a = fetch32(&ip);
+        else a = c->r[m.rm];
+        if (m.mod == 1) a += (int8_t)*ip++;
+        else if (m.mod == 2) a += fetch32(&ip);
+        m.ea = a + seg;
     }
-    else if (m.rm == 5 && m.mod == 0) a = FETCH32(c);
-    else a = c->r[m.rm];
-    if (m.mod == 1) a += (int8_t)FETCH8();
-    else if (m.mod == 2) a += FETCH32(c);
-    m.ea = a + seg;
+    *at = ip;
     return m;
 }
 static inline uint32_t getrm(x86_t *c, modrm_t *m, int s) { return m->mod == 3 ? RR(c, m->rm, s) : RM(m->ea, s); }
@@ -439,10 +465,10 @@ static double fround(x86_t *c, double v)
     default: return trunc(v);
     }
 }
-static double rf32(uint32_t a) { float f; memcpy(&f, P(a, 4), 4); return f; }
-static double rf64(uint32_t a) { double f; memcpy(&f, P(a, 8), 8); return f; }
-static void wf32(uint32_t a, double v) { float f = (float)v; memcpy(PW(a, 4), &f, 4); }
-static void wf64(uint32_t a, double v) { memcpy(PW(a, 8), &v, 8); }
+static double rf32(uint32_t a) { uint32_t v = R32(a); float f; memcpy(&f, &v, 4); return f; }
+static double rf64(uint32_t a) { uint32_t v[2] = {R32(a), R32(a + 4)}; double f; memcpy(&f, v, 8); return f; }
+static void wf32(uint32_t a, double v) { float f = (float)v; uint32_t x; memcpy(&x, &f, 4); W32(a, x); }
+static void wf64(uint32_t a, double v) { uint32_t x[2]; memcpy(x, &v, 8); W32(a, x[0]); W32(a + 4, x[1]); }
 static int64_t toint(x86_t *c, double v, int bits)
 {
     double r = fround(c, v), lim = ldexp(1, bits - 1);
@@ -475,9 +501,8 @@ static double farith(int op, double a, double b)
 }
 static uint32_t fstatus(x86_t *c) { return (c->fsw & ~0x3800) | c->top << 11; }
 
-static bool fpu(x86_t *c, int op, uint32_t seg)
+static bool fpu(x86_t *c, int op, modrm_t m)
 {
-    modrm_t m = modrm(c, seg);
     int i = m.rm;
     if (m.mod != 3)
     {
@@ -692,14 +717,13 @@ static void muldiv(x86_t *c, modrm_t *m, int s)
     else { WR(c, EAX, q, s); WR(c, EDX, r, s); }
 }
 
-static bool op0f(x86_t *c, int s, uint32_t seg)
+static bool op0f(x86_t *c, code_t *at, int s, uint32_t seg)      // all but the jumps
 {
-    uint32_t op = FETCH8();
+    uint32_t op = *(*at)++;
     modrm_t m;
-    if ((op & 0xf0) == 0x80) { uint32_t d = FETCH32(c); if (cond(c, op & 15)) c->eip += d; return true; }
-    if ((op & 0xf0) == 0x90) { m = modrm(c, seg); setrm(c, &m, cond(c, op & 15), 1); return true; }
+    if ((op & 0xf0) == 0x90) { m = modrm(c, at, seg); setrm(c, &m, cond(c, op & 15), 1); return true; }
     if ((op & 0xf8) == 0xc8) { c->r[op & 7] = __builtin_bswap32(c->r[op & 7]); return true; }
-    if ((op & 0xf0) == 0x40) { m = modrm(c, seg); uint32_t v = getrm(c, &m, s); if (cond(c, op & 15)) WR(c, m.reg, v, s); return true; }
+    if ((op & 0xf0) == 0x40) { m = modrm(c, at, seg); uint32_t v = getrm(c, &m, s); if (cond(c, op & 15)) WR(c, m.reg, v, s); return true; }
     switch (op)
     {
     case 0xA0: x86_push(c, 0x3b); return true;
@@ -715,7 +739,7 @@ static bool op0f(x86_t *c, int s, uint32_t seg)
     case 0xB6: case 0xB7: case 0xBE: case 0xBF: case 0xBC: case 0xBD: break;
     default: return false;
     }
-    m = modrm(c, seg);
+    m = modrm(c, at, seg);
     switch (op)
     {
     case 0xAF:
@@ -740,7 +764,7 @@ static bool op0f(x86_t *c, int s, uint32_t seg)
     }
     case 0xA4: case 0xA5: case 0xAC: case 0xAD:
     {
-        uint32_t a = getrm(c, &m, s), b = RR(c, m.reg, s), n = ((op & 1) ? c->r[ECX] : FETCH8()) & 31, r, bits = s * 8;
+        uint32_t a = getrm(c, &m, s), b = RR(c, m.reg, s), n = ((op & 1) ? c->r[ECX] : *(*at)++) & 31, r, bits = s * 8;
         if (!n) return true;
         if (n > bits) return false;
         if (op < 0xA8) { r = (a << n | (n < 32 ? b >> (bits - n) : 0)) & mask(s); c->cf = (a >> (bits - n)) & 1; }
@@ -751,7 +775,7 @@ static bool op0f(x86_t *c, int s, uint32_t seg)
     }
     default: // BT, BTS, BTR, BTC
     {
-        uint32_t n = op == 0xBA ? FETCH8() : RR(c, m.reg, s), k = op == 0xBA ? m.reg & 3 : (op >> 3) & 3, bits = s * 8;
+        uint32_t n = op == 0xBA ? *(*at)++ : RR(c, m.reg, s), k = op == 0xBA ? m.reg & 3 : (op >> 3) & 3, bits = s * 8;
         if (op != 0xBA && m.mod != 3) m.ea += (sx(n, s) >> (s == 4 ? 5 : 4)) * s;
         n &= bits - 1;
         uint32_t a = getrm(c, &m, s), f = get_flags(c);
@@ -771,149 +795,344 @@ void x86_init(x86_t *c)
     c->fsize = 4;
 }
 
+// Which first bytes are followed by a mod/reg/rm byte
+#define Y4 1, 1, 1, 1
+#define N4 0, 0, 0, 0
+static const uint8_t has_modrm[256] = {
+    Y4, N4, Y4, N4, Y4, N4, Y4, N4, Y4, N4, Y4, N4, Y4, N4, Y4, N4, N4, N4, N4, N4, N4, N4, N4, N4,                 // 00 to 5F
+    N4, N4, 0, 1, 0, 1, N4, N4, N4, N4, N4, Y4, Y4, Y4, Y4, N4, N4, N4, N4, N4, N4, N4, N4, N4, N4, N4, N4,         // 60 to BF
+    1, 1, 0, 0, 0, 0, 1, 1, N4, N4, Y4, N4, Y4, Y4, N4, N4, N4, N4, N4, 0, 0, 1, 1, N4, 0, 0, 1, 1,                 // C0 to FF
+};
+
+#define GUEST(p) ((uint32_t)(uintptr_t)(p) + bias)
+
+// Runs the instruction at `ip`, whatever it is. Returns where the next one is, or 0 with its address in c->eip
+static __attribute__((noinline)) code_t any(x86_t *c, code_t ip, uint32_t bias)
+{
+    const code_t first = ip;
+    uint32_t seg = 0, a, b, op = *ip++;
+    int os = 4, rep = 0;
+    modrm_t m;
+#define s ((op & 1) ? os : 1)
+again:
+    if (has_modrm[op]) m = modrm(c, &ip, seg);
+    switch (op)
+    {
+    case 0x66: os = 2; op = *ip++; goto again;
+    case 0xF2: case 0xF3: rep = op; op = *ip++; goto again;
+    case 0x64: seg = c->fs_base; op = *ip++; goto again;
+    case 0x2E: case 0x3E: case 0x26: case 0x36: case 0x65: case 0xF0: op = *ip++; goto again;
+
+    // The eight two-operand instructions, once for bytes, once for 32 bits and once for the rest
+#define ALU(k) \
+    case k << 3: a = alu_op(c, k, getrm(c, &m, 1), RR(c, m.reg, 1), 1); if (k != 7) setrm(c, &m, a, 1); break; \
+    case k << 3 | 2: a = alu_op(c, k, RR(c, m.reg, 1), getrm(c, &m, 1), 1); if (k != 7) WR(c, m.reg, a, 1); break; \
+    case k << 3 | 1: \
+        if (os == 4) { a = alu_op(c, k, getrm(c, &m, 4), c->r[m.reg], 4); if (k != 7) setrm(c, &m, a, 4); } \
+        else { a = alu(c, k, getrm(c, &m, 2), RR(c, m.reg, 2), 2); if (k != 7) setrm(c, &m, a, 2); } \
+        break; \
+    case k << 3 | 3: \
+        if (os == 4) { a = alu_op(c, k, c->r[m.reg], getrm(c, &m, 4), 4); if (k != 7) c->r[m.reg] = a; } \
+        else { a = alu(c, k, RR(c, m.reg, 2), getrm(c, &m, 2), 2); if (k != 7) WR(c, m.reg, a, 2); } \
+        break; \
+    case k << 3 | 4: case k << 3 | 5: b = FETCHI(s); a = alu(c, k, RR(c, EAX, s), b, s); if (k != 7) WR(c, EAX, a, s); break;
+    ALU(0) ALU(1) ALU(2) ALU(3) ALU(4) ALU(5) ALU(6) ALU(7)
+    case 0x06: case 0x0E: case 0x16: case 0x1E: x86_push(c, op == 0x0E ? 0x23 : 0x2b); break;
+    case 0x07: case 0x17: case 0x1F: pop(c); break;
+    case 0x0F:
+        if ((*ip & 0xf0) == 0x80) { b = FETCH8(); a = fetch32(&ip); if (cond(c, b & 15)) ip += (int32_t)a; return ip; }
+        if (!op0f(c, &ip, os, seg)) goto bad;
+        break;
+    case 0x40 ... 0x47: WR(c, op & 7, incdec(c, RR(c, op & 7, os), false, os), os); break;
+    case 0x48 ... 0x4F: WR(c, op & 7, incdec(c, RR(c, op & 7, os), true, os), os); break;
+    case 0x50 ... 0x57:
+        if (os == 2) { a = c->r[op & 7]; c->r[ESP] -= 2; W16(c->r[ESP], a); }
+        else { a = c->r[op & 7]; W32(c->r[ESP] -= 4, a); }
+        break;
+    case 0x58 ... 0x5F:
+        if (os == 2) { a = R16(c->r[ESP]); c->r[ESP] += 2; WR(c, op & 7, a, 2); }
+        else { a = pop(c); c->r[op & 7] = a; }
+        break;
+    case 0x60: a = c->r[ESP]; for (int i = 0; i < 8; i++) x86_push(c, i == ESP ? a : c->r[i]); break;
+    case 0x61: for (int i = 7; i >= 0; i--) { a = pop(c); if (i != ESP) c->r[i] = a; } break;
+    case 0x68: a = FETCHI(os); if (os == 2) goto bad; x86_push(c, a); break;
+    case 0x6A: x86_push(c, (int8_t)FETCH8()); break;
+    case 0x69: case 0x6B:
+    {
+        a = getrm(c, &m, os);
+        b = op == 0x6B ? (uint32_t)(int8_t)FETCH8() : FETCHI(os);
+        int64_t r = (int64_t)sx(a, os) * sx(b, os);
+        a = r & mask(os);
+        c->cf = c->of = r != sx(a, os);
+        WR(c, m.reg, setf(c, F_EXPL, 0, 0, a, os), os);
+        break;
+    }
+    case 0x74: a = (int8_t)FETCH8(); if (ZF(c)) ip += (int32_t)a; return ip;
+    case 0x75: a = (int8_t)FETCH8(); if (!ZF(c)) ip += (int32_t)a; return ip;
+    case 0x70 ... 0x73: case 0x76 ... 0x7F: a = (int8_t)FETCH8(); if (cond(c, op & 15)) ip += (int32_t)a; return ip;
+    case 0x80: case 0x81: case 0x83:
+        b = op == 0x83 ? (uint32_t)(int8_t)FETCH8() & mask(s) : FETCHI(s);
+        a = alu(c, m.reg, getrm(c, &m, s), b, s);
+        if (m.reg != 7) setrm(c, &m, a, s);
+        break;
+    case 0x84: case 0x85: alu(c, 4, getrm(c, &m, s), RR(c, m.reg, s), s); break;
+    case 0x86: case 0x87: a = getrm(c, &m, s); b = RR(c, m.reg, s); setrm(c, &m, b, s); WR(c, m.reg, a, s); break;
+    case 0x88: setrm(c, &m, RR(c, m.reg, 1), 1); break;
+    case 0x89: if (os == 4) setrm(c, &m, c->r[m.reg], 4); else setrm(c, &m, RR(c, m.reg, 2), 2); break;
+    case 0x8A: WR(c, m.reg, getrm(c, &m, 1), 1); break;
+    case 0x8B: if (os == 4) c->r[m.reg] = getrm(c, &m, 4); else WR(c, m.reg, getrm(c, &m, 2), 2); break;
+    case 0x8C: setrm(c, &m, m.reg == 1 ? 0x23 : 0x2b, m.mod == 3 ? os : 2); break;
+    case 0x8D: if (m.mod == 3) goto bad; WR(c, m.reg, m.ea - seg, os); break;
+    case 0x8E: break;
+    case 0x8F: a = pop(c); setrm(c, &m, a, 4); break;
+    case 0x90: break;
+    case 0x91 ... 0x97: a = RR(c, EAX, os); b = RR(c, op & 7, os); WR(c, EAX, b, os); WR(c, op & 7, a, os); break;
+    case 0x98: if (os == 4) c->r[EAX] = (int16_t)c->r[EAX]; else WR(c, EAX, (int8_t)c->r[EAX], 2); break;
+    case 0x99: WR(c, EDX, sx(RR(c, EAX, os), os) < 0 ? 0xffffffffu : 0, os); break;
+    case 0x9B: break;
+    case 0x9C: x86_push(c, get_flags(c)); break;
+    case 0x9D: set_flags(c, pop(c), true); break;
+    case 0x9E: set_flags(c, RR(c, 4, 1), false); break;
+    case 0x9F: WR(c, 4, get_flags(c), 1); break;
+    case 0xA0: case 0xA1: a = fetch32(&ip); WR(c, EAX, RM(a + seg, s), s); break;
+    case 0xA2: case 0xA3: a = fetch32(&ip); WM(a + seg, RR(c, EAX, s), s); break;
+    case 0xA4: case 0xA5: case 0xA6: case 0xA7: case 0xAA: case 0xAB: case 0xAC: case 0xAD: case 0xAE: case 0xAF:
+        strop(c, op & ~1, s, rep, seg); break;
+    case 0xA8: case 0xA9: b = FETCHI(s); alu(c, 4, RR(c, EAX, s), b, s); break;
+    case 0xB0 ... 0xB7: WR(c, op & 7, FETCH8(), 1); break;
+    case 0xB8 ... 0xBF: WR(c, op & 7, FETCHI(os), os); break;
+    case 0xC0: case 0xC1: b = FETCH8(); setrm(c, &m, shift(c, m.reg, getrm(c, &m, s), b, s), s); break;
+    case 0xD0: case 0xD1: setrm(c, &m, shift(c, m.reg, getrm(c, &m, s), 1, s), s); break;
+    case 0xD2: case 0xD3: setrm(c, &m, shift(c, m.reg, getrm(c, &m, s), c->r[ECX], s), s); break;
+    case 0xC2: a = fetch16(&ip); b = pop(c); c->r[ESP] += a; { c->eip = b; return 0; }
+    case 0xC3: a = pop(c); { c->eip = a; return 0; }
+    case 0xC6: case 0xC7: a = FETCHI(s); setrm(c, &m, a, s); break;
+    case 0xC8: a = fetch16(&ip); ip++; x86_push(c, c->r[EBP]); c->r[EBP] = c->r[ESP]; c->r[ESP] -= a; break;
+    case 0xC9: c->r[ESP] = c->r[EBP]; c->r[EBP] = pop(c); break;
+    case 0xD4: b = FETCH8(); if (!b) goto bad; a = c->r[EAX] & 0xff; WR(c, EAX, (a / b) << 8 | a % b, 2); alu(c, 4, a % b, a % b, 1); break;
+    case 0xD5: b = FETCH8(); a = ((c->r[EAX] & 0xff) + ((c->r[EAX] >> 8) & 0xff) * b) & 0xff; WR(c, EAX, a, 2); alu(c, 4, a, a, 1); break;
+    case 0xD7: WR(c, EAX, R8(c->r[EBX] + (c->r[EAX] & 0xff)), 1); break;
+    case 0xD8 ... 0xDF: if (!fpu(c, op & 7, m)) goto bad; break;
+    case 0xE0: case 0xE1: a = (int8_t)FETCH8(); if (--c->r[ECX] && ZF(c) == (op == 0xE1)) ip += (int32_t)a; return ip;
+    case 0xE2: a = (int8_t)FETCH8(); if (--c->r[ECX]) ip += (int32_t)a; return ip;
+    case 0xE3: a = (int8_t)FETCH8(); if (!c->r[ECX]) ip += (int32_t)a; return ip;
+    case 0xE8: a = fetch32(&ip); b = GUEST(ip); W32(c->r[ESP] -= 4, b); { c->eip = b + a; return 0; }
+    case 0xE9: a = fetch32(&ip); { c->eip = GUEST(ip) + a; return 0; }
+    case 0xEB: a = (int8_t)FETCH8(); ip += (int32_t)a; return ip;
+    case 0xF5: a = get_flags(c); set_flags(c, a ^ 1, true); break;
+    case 0xF6: case 0xF7:
+        if (m.reg < 2) { a = getrm(c, &m, s); b = FETCHI(s); alu(c, 4, a, b, s); }
+        else if (m.reg == 2) setrm(c, &m, ~getrm(c, &m, s), s);
+        else if (m.reg == 3) setrm(c, &m, alu(c, 5, 0, getrm(c, &m, s), s), s);
+        else { c->eip = GUEST(first); muldiv(c, &m, s); }
+        break;
+    case 0xF8: case 0xF9: a = get_flags(c); set_flags(c, (a & ~1u) | (op & 1), true); break;
+    case 0xFA: case 0xFB: break;
+    case 0xFC: case 0xFD: c->df = op & 1; break;
+    case 0xFE: case 0xFF:
+        if (m.reg < 2) { setrm(c, &m, incdec(c, getrm(c, &m, s), m.reg, s), s); break; }
+        if (op == 0xFE) goto bad;
+        a = getrm(c, &m, 4);
+        if (m.reg == 2) { x86_push(c, GUEST(ip)); { c->eip = a; return 0; } }
+        else if (m.reg == 4) { c->eip = a; return 0; }
+        else if (m.reg == 6) x86_push(c, a);
+        else goto bad;
+        break;
+    default:
+    bad:
+        fail("instruction not supported", GUEST(first));
+    }
+#undef s
+    return ip;
+}
+
+// The address of a memory operand from its mod/reg/rm byte b (mod is not 3)
+static inline __attribute__((always_inline)) uint32_t operand(x86_t *c, code_t *at, uint32_t b)
+{
+    code_t ip = *at;
+    uint32_t a, reg = b & 7, scaled = 0;
+    if (reg == 4)
+    {
+        uint32_t sib = *ip++, i = (sib >> 3) & 7;
+        reg = sib & 7;
+        if (i != 4) scaled = c->r[i] << (sib >> 6);
+    }
+    a = c->r[reg];
+    if (b & 0x40) a += (int8_t)*ip++;
+    else if (b & 0x80) a += fetch32(&ip);
+    else if (reg == 5) a = fetch32(&ip);
+    *at = ip;
+    return a + scaled;
+}
+
 void x86_run(x86_t *c, uint64_t limit)
 {
-    uint64_t end = c->count + limit;
-    while (!x86m.stop && c->count < end)
+    static const void *const go[256] = {
+        [0x00 ... 0xFF] = &&rest,
+        [0x8B] = &&op_8B, [0x89] = &&op_89, [0x8D] = &&op_8D, [0x03] = &&op_03, [0x0B] = &&op_03,
+        [0x23] = &&op_03, [0x2B] = &&op_03, [0x33] = &&op_03, [0x3B] = &&op_03, [0x85] = &&op_03,
+        [0x01] = &&op_01, [0x09] = &&op_01, [0x21] = &&op_01, [0x29] = &&op_01, [0x31] = &&op_01,
+        [0x39] = &&op_01, [0x81] = &&op_01, [0x83] = &&op_01, [0x74] = &&op_74, [0x75] = &&op_75,
+        [0x70 ... 0x73] = &&op_70, [0x76 ... 0x7F] = &&op_70, [0xEB] = &&op_EB, [0x50 ... 0x57] = &&op_50,
+        [0x58 ... 0x5F] = &&op_58, [0xB8 ... 0xBF] = &&op_B8, [0xC3] = &&op_C3, [0xE8] = &&op_E8,
+        [0xE9] = &&op_E9, [0x0F] = &&op_0F, [0x40 ... 0x47] = &&op_40, [0x48 ... 0x4F] = &&op_48, [0x8A] = &&op_8A,
+        [0x88] = &&op_88, [0xA8] = &&op_A8, [0xC1] = &&op_C1, [0x9B] = &&op_9B, [0x90] = &&op_9B,
+    };
+    const uint64_t end = c->count + limit;
+    uint32_t left = 0, block = 0;       // instructions are counted down here and added to c->count now and then
+    // `ip` points at the program itself, at byte ip - code of its page; ip + bias is its address in the program
+    code_t ip = 0, code = 0, first = 0;
+    uint32_t pc = c->eip, base = 0, bias = 0;
+    uint8_t copy[16];
+#define COUNT() (c->count += block - left, block = left)
+#define JUMP(to) { pc = (to); if (pc - base > PG - 16) goto enter; ip = code + (pc - base); continue; }
+
+enter:                                  // at address pc: outside the page of the last instruction, or time to stop
+    for (;;)
     {
-        if (pend_n) flush();
-        uint32_t start = c->eip, seg = 0;
-        int os = 4, rep = 0;
-        if (start >= X86_HLE_BASE)
+        if (x86m.stop) goto out;
+        if (!left)
         {
-            if (start == X86_RETURN) return;
-            x86_hle(c, start - X86_HLE_BASE);
-            continue;
+            COUNT();
+            if (c->count >= end) goto out;
+            block = left = end - c->count > 1u << 30 ? 1u << 30 : end - c->count;
         }
-        c->count++;
-        uint32_t op;
-        for (;;)
-        {
-            op = FETCH8();
-            if (op == 0x66) os = 2;
-            else if (op == 0xF2 || op == 0xF3) rep = op;
-            else if (op == 0x64) seg = c->fs_base;
-            else if (op == 0x2E || op == 0x3E || op == 0x26 || op == 0x36 || op == 0x65 || op == 0xF0) ;
-            else break;
-        }
-        int s = (op & 1) ? os : 1;
-        modrm_t m;
-        uint32_t a, b;
-        if (op < 0x40 && (op & 7) < 6)
-        {
-            int k = op >> 3;
-            switch (op & 7)
-            {
-            case 0: case 1: m = modrm(c, seg); a = alu(c, k, getrm(c, &m, s), RR(c, m.reg, s), s); if (k != 7) setrm(c, &m, a, s); break;
-            case 2: case 3: m = modrm(c, seg); a = alu(c, k, RR(c, m.reg, s), getrm(c, &m, s), s); if (k != 7) WR(c, m.reg, a, s); break;
-            default: b = FETCHI(c, s); a = alu(c, k, RR(c, EAX, s), b, s); if (k != 7) WR(c, EAX, a, s); break;
-            }
-            continue;
-        }
+        if (pc < X86_HLE_BASE) break;
+        COUNT();
+        c->eip = pc;
+        if (pc == X86_RETURN) return;
+        first = 0;
+        x86_hle(c, pc - X86_HLE_BASE);
+        pc = c->eip;
+    }
+    uint32_t in = pc - X86_BASE;
+    if (in < x86m.size && in % PG <= PG - 16)
+    {
+        x86m.code_page = in / PG;       // stays in memory while we point into it
+        code = for_read(in - in % PG);
+        base = pc - in % PG;
+        ip = code + in % PG;
+    }
+    else                                // an instruction that may cross into the next page runs from a copy
+    {
+        if (in >= x86m.size) fail("bad address", pc);
+        memset(copy, 0, sizeof copy);
+        x86_copy_out(copy, pc, in < x86m.size && x86m.size - in < 16 ? x86m.size - in : 16);
+        ip = copy;
+        code = (code_t)-(uintptr_t)PG;  // no pointer and no address is in this page
+        base = 0x80000000u;
+    }
+    bias = pc - (uint32_t)(uintptr_t)ip;
+    goto run;
+
+    // The common instructions with 32-bit operands are done right here, in as few steps as possible. The kit's
+    // compiler keeps this loop in registers only as long as it stays small, so the rest goes through any().
+    for (;;)
+    {
+        if (__builtin_expect((uintptr_t)ip - (uintptr_t)code > PG - 16 || !left || x86m.stop, 0)) { pc = GUEST(ip); goto enter; }
+    run:
+        left--;
+        first = ip;
+        uint32_t op = *ip++, a, b, v;
+        WATCH(GUEST(ip - 1), 1);
+        goto *go[op];
+    op_8B:
+        b = *ip++;
+        if (b >= 0xC0) v = c->r[b & 7]; else { a = operand(c, &ip, b); v = R32(a); }
+        c->r[(b >> 3) & 7] = v;
+        continue;
+    op_89:
+        b = *ip++;
+        v = c->r[(b >> 3) & 7];
+        if (b >= 0xC0) c->r[b & 7] = v; else { a = operand(c, &ip, b); W32(a, v); }
+        continue;
+    op_8D:
+        b = *ip++;
+        if (b >= 0xC0) goto rest;
+        a = operand(c, &ip, b);
+        c->r[(b >> 3) & 7] = a;
+        continue;
+    op_03:
+        b = *ip++;
+        if (b >= 0xC0) v = c->r[b & 7]; else { a = operand(c, &ip, b); v = R32(a); }
+        a = c->r[(b >> 3) & 7];
         switch (op)
         {
-        case 0x06: case 0x0E: case 0x16: case 0x1E: x86_push(c, op == 0x0E ? 0x23 : 0x2b); break;
-        case 0x07: case 0x17: case 0x1F: pop(c); break;
-        case 0x0F: if (!op0f(c, os, seg)) goto bad; break;
-        case 0x40 ... 0x47: WR(c, op & 7, incdec(c, RR(c, op & 7, os), false, os), os); break;
-        case 0x48 ... 0x4F: WR(c, op & 7, incdec(c, RR(c, op & 7, os), true, os), os); break;
-        case 0x50 ... 0x57:
-            if (os == 2) { a = c->r[op & 7]; c->r[ESP] -= 2; W16(c->r[ESP], a); }
-            else x86_push(c, c->r[op & 7]);
-            break;
-        case 0x58 ... 0x5F:
-            if (os == 2) { a = R16(c->r[ESP]); c->r[ESP] += 2; WR(c, op & 7, a, 2); }
-            else { a = pop(c); c->r[op & 7] = a; }
-            break;
-        case 0x60: a = c->r[ESP]; for (int i = 0; i < 8; i++) x86_push(c, i == ESP ? a : c->r[i]); break;
-        case 0x61: for (int i = 7; i >= 0; i--) { a = pop(c); if (i != ESP) c->r[i] = a; } break;
-        case 0x68: a = FETCHI(c, os); if (os == 2) goto bad; x86_push(c, a); break;
-        case 0x6A: x86_push(c, (int8_t)FETCH8()); break;
-        case 0x69: case 0x6B:
+        case 0x03: c->r[(b >> 3) & 7] = setf(c, F_ADD, a, v, a + v, 4); continue;
+        case 0x0B: c->r[(b >> 3) & 7] = setf(c, F_LOGIC, a, v, a | v, 4); continue;
+        case 0x23: c->r[(b >> 3) & 7] = setf(c, F_LOGIC, a, v, a & v, 4); continue;
+        case 0x2B: c->r[(b >> 3) & 7] = setf(c, F_SUB, a, v, a - v, 4); continue;
+        case 0x33: c->r[(b >> 3) & 7] = setf(c, F_LOGIC, a, v, a ^ v, 4); continue;
+        case 0x3B: setf(c, F_SUB, a, v, a - v, 4); continue;
+        default: setf(c, F_LOGIC, a, v, a & v, 4); continue;
+        }
+    op_01:
         {
-            m = modrm(c, seg);
-            a = getrm(c, &m, os);
-            b = op == 0x6B ? (uint32_t)(int8_t)FETCH8() : FETCHI(c, os);
-            int64_t r = (int64_t)sx(a, os) * sx(b, os);
-            a = r & mask(os);
-            c->cf = c->of = r != sx(a, os);
-            WR(c, m.reg, setf(c, F_EXPL, 0, 0, a, os), os);
-            break;
+        uint32_t to = 0, kind = op >> 3;
+        b = *ip++;
+        if (b >= 0xC0) a = c->r[b & 7]; else { to = operand(c, &ip, b); a = R32(to); }
+        if (op < 0x80) v = c->r[(b >> 3) & 7];
+        else
+        {
+            kind = (b >> 3) & 7;
+            if (kind == 2 || kind == 3) goto rest;      // ADC, SBB
+            if (op == 0x83) v = (int8_t)*ip++; else v = fetch32(&ip);
         }
-        case 0x70 ... 0x7F: a = (int8_t)FETCH8(); if (cond(c, op & 15)) c->eip += a; break;
-        case 0x80: case 0x81: case 0x83:
-            m = modrm(c, seg);
-            b = op == 0x83 ? (uint32_t)(int8_t)FETCH8() & mask(s) : FETCHI(c, s);
-            a = alu(c, m.reg, getrm(c, &m, s), b, s);
-            if (m.reg != 7) setrm(c, &m, a, s);
-            break;
-        case 0x84: case 0x85: m = modrm(c, seg); alu(c, 4, getrm(c, &m, s), RR(c, m.reg, s), s); break;
-        case 0x86: case 0x87: m = modrm(c, seg); a = getrm(c, &m, s); b = RR(c, m.reg, s); setrm(c, &m, b, s); WR(c, m.reg, a, s); break;
-        case 0x88: case 0x89: m = modrm(c, seg); setrm(c, &m, RR(c, m.reg, s), s); break;
-        case 0x8A: case 0x8B: m = modrm(c, seg); WR(c, m.reg, getrm(c, &m, s), s); break;
-        case 0x8C: m = modrm(c, seg); setrm(c, &m, m.reg == 1 ? 0x23 : 0x2b, m.mod == 3 ? os : 2); break;
-        case 0x8D: m = modrm(c, 0); if (m.mod == 3) goto bad; WR(c, m.reg, m.ea, os); break;
-        case 0x8E: m = modrm(c, seg); break;
-        case 0x8F: m = modrm(c, seg); a = pop(c); setrm(c, &m, a, 4); break;
-        case 0x90: break;
-        case 0x91 ... 0x97: a = RR(c, EAX, os); b = RR(c, op & 7, os); WR(c, EAX, b, os); WR(c, op & 7, a, os); break;
-        case 0x98: if (os == 4) c->r[EAX] = (int16_t)c->r[EAX]; else WR(c, EAX, (int8_t)c->r[EAX], 2); break;
-        case 0x99: WR(c, EDX, sx(RR(c, EAX, os), os) < 0 ? 0xffffffffu : 0, os); break;
-        case 0x9B: break;
-        case 0x9C: x86_push(c, get_flags(c)); break;
-        case 0x9D: set_flags(c, pop(c), true); break;
-        case 0x9E: set_flags(c, RR(c, 4, 1), false); break;
-        case 0x9F: WR(c, 4, get_flags(c), 1); break;
-        case 0xA0: case 0xA1: a = FETCH32(c); WR(c, EAX, RM(a + seg, s), s); break;
-        case 0xA2: case 0xA3: a = FETCH32(c); WM(a + seg, RR(c, EAX, s), s); break;
-        case 0xA4: case 0xA5: case 0xA6: case 0xA7: case 0xAA: case 0xAB: case 0xAC: case 0xAD: case 0xAE: case 0xAF:
-            strop(c, op & ~1, s, rep, seg); break;
-        case 0xA8: case 0xA9: b = FETCHI(c, s); alu(c, 4, RR(c, EAX, s), b, s); break;
-        case 0xB0 ... 0xB7: WR(c, op & 7, FETCH8(), 1); break;
-        case 0xB8 ... 0xBF: WR(c, op & 7, FETCHI(c, os), os); break;
-        case 0xC0: case 0xC1: m = modrm(c, seg); b = FETCH8(); setrm(c, &m, shift(c, m.reg, getrm(c, &m, s), b, s), s); break;
-        case 0xD0: case 0xD1: m = modrm(c, seg); setrm(c, &m, shift(c, m.reg, getrm(c, &m, s), 1, s), s); break;
-        case 0xD2: case 0xD3: m = modrm(c, seg); setrm(c, &m, shift(c, m.reg, getrm(c, &m, s), c->r[ECX], s), s); break;
-        case 0xC2: a = R16(c->eip); c->eip = pop(c); c->r[ESP] += a; break;
-        case 0xC3: c->eip = pop(c); break;
-        case 0xC6: case 0xC7: m = modrm(c, seg); a = FETCHI(c, s); setrm(c, &m, a, s); break;
-        case 0xC8: a = R16(c->eip); c->eip += 3; x86_push(c, c->r[EBP]); c->r[EBP] = c->r[ESP]; c->r[ESP] -= a; break;
-        case 0xC9: c->r[ESP] = c->r[EBP]; c->r[EBP] = pop(c); break;
-        case 0xD4: b = FETCH8(); if (!b) goto bad; a = c->r[EAX] & 0xff; WR(c, EAX, (a / b) << 8 | a % b, 2); alu(c, 4, a % b, a % b, 1); break;
-        case 0xD5: b = FETCH8(); a = ((c->r[EAX] & 0xff) + ((c->r[EAX] >> 8) & 0xff) * b) & 0xff; WR(c, EAX, a, 2); alu(c, 4, a, a, 1); break;
-        case 0xD7: WR(c, EAX, R8(c->r[EBX] + (c->r[EAX] & 0xff)), 1); break;
-        case 0xD8 ... 0xDF: if (!fpu(c, op & 7, seg)) goto bad; break;
-        case 0xE0: case 0xE1: a = (int8_t)FETCH8(); if (--c->r[ECX] && ZF(c) == (op == 0xE1)) c->eip += a; break;
-        case 0xE2: a = (int8_t)FETCH8(); if (--c->r[ECX]) c->eip += a; break;
-        case 0xE3: a = (int8_t)FETCH8(); if (!c->r[ECX]) c->eip += a; break;
-        case 0xE8: a = FETCH32(c); x86_push(c, c->eip); c->eip += a; break;
-        case 0xE9: a = FETCH32(c); c->eip += a; break;
-        case 0xEB: a = (int8_t)FETCH8(); c->eip += a; break;
-        case 0xF5: a = get_flags(c); set_flags(c, a ^ 1, true); break;
-        case 0xF6: case 0xF7:
-            m = modrm(c, seg);
-            if (m.reg < 2) { a = getrm(c, &m, s); b = FETCHI(c, s); alu(c, 4, a, b, s); }
-            else if (m.reg == 2) setrm(c, &m, ~getrm(c, &m, s), s);
-            else if (m.reg == 3) setrm(c, &m, alu(c, 5, 0, getrm(c, &m, s), s), s);
-            else muldiv(c, &m, s);
-            break;
-        case 0xF8: case 0xF9: a = get_flags(c); set_flags(c, (a & ~1u) | (op & 1), true); break;
-        case 0xFA: case 0xFB: break;
-        case 0xFC: case 0xFD: c->df = op & 1; break;
-        case 0xFE: case 0xFF:
-            m = modrm(c, seg);
-            if (m.reg < 2) { setrm(c, &m, incdec(c, getrm(c, &m, s), m.reg, s), s); break; }
-            if (op == 0xFE) goto bad;
-            a = getrm(c, &m, 4);
-            if (m.reg == 2) { x86_push(c, c->eip); c->eip = a; }
-            else if (m.reg == 4) c->eip = a;
-            else if (m.reg == 6) x86_push(c, a);
-            else goto bad;
-            break;
-        default:
-        bad:
-            fail("instruction not supported", start);
+        switch (kind)
+        {
+        case 0: v = setf(c, F_ADD, a, v, a + v, 4); break;
+        case 1: v = setf(c, F_LOGIC, a, v, a | v, 4); break;
+        case 4: v = setf(c, F_LOGIC, a, v, a & v, 4); break;
+        case 5: v = setf(c, F_SUB, a, v, a - v, 4); break;
+        case 6: v = setf(c, F_LOGIC, a, v, a ^ v, 4); break;
+        default: setf(c, F_SUB, a, v, a - v, 4); continue;
         }
-        if (__builtin_expect(x86m.stop && x86m.error, 0)) c->eip = start;
+        if (b >= 0xC0) c->r[b & 7] = v; else W32(to, v);
+        continue;
+        }
+    op_74: a = (int8_t)*ip++; if (c->fr == 0) ip += (int32_t)a; continue;
+    op_75: a = (int8_t)*ip++; if (c->fr != 0) ip += (int32_t)a; continue;
+    op_70: a = (int8_t)*ip++; if (cond(c, op & 15)) ip += (int32_t)a; continue;
+    op_EB: a = (int8_t)*ip++; ip += (int32_t)a; continue;
+    op_50: v = c->r[op & 7]; a = c->r[ESP] -= 4; W32(a, v); continue;
+    op_58: a = c->r[ESP]; c->r[ESP] = a + 4; v = R32(a); c->r[op & 7] = v; continue;
+    op_B8: v = fetch32(&ip); c->r[op & 7] = v; continue;
+    op_40: c->cf = CF(c); a = c->r[op & 7]; c->r[op & 7] = setf(c, F_INC, a, 1, a + 1, 4); continue;
+    op_48: c->cf = CF(c); a = c->r[op & 7]; c->r[op & 7] = setf(c, F_DEC, a, 1, a - 1, 4); continue;
+    op_8A:
+        b = *ip++;
+        if (b >= 0xC0) v = RR(c, b & 7, 1); else { a = operand(c, &ip, b); v = R8(a); }
+        WR(c, (b >> 3) & 7, v, 1);
+        continue;
+    op_88:
+        b = *ip++;
+        v = RR(c, (b >> 3) & 7, 1);
+        if (b >= 0xC0) WR(c, b & 7, v, 1); else { a = operand(c, &ip, b); W8(a, v); }
+        continue;
+    op_A8: v = *ip++; a = c->r[EAX] & 0xff; setf(c, F_LOGIC, a, v, a & v, 1); continue;
+    op_C1:                                  // SHL, SHR, SAR of a register by 1 to 31
+        b = *ip++;
+        v = *ip++ & 31;
+        if (b < 0xC0 || !v || (b & 0x38) < 0x20 || (b & 0x38) == 0x30) goto rest;
+        a = c->r[b & 7];
+        if ((b & 0x38) == 0x20) { c->cf = (a >> (32 - v)) & 1; pc = a << v; c->of = (pc >> 31) ^ c->cf; }
+        else if ((b & 0x38) == 0x28) { c->cf = (a >> (v - 1)) & 1; pc = a >> v; c->of = a >> 31; }
+        else { c->cf = (a >> (v - 1)) & 1; pc = (int32_t)a >> v; c->of = 0; }
+        c->r[b & 7] = setf(c, F_EXPL, a, v, pc, 4);
+        continue;
+    op_9B: continue;
+    op_C3: a = c->r[ESP]; c->r[ESP] = a + 4; v = R32(a); JUMP(v)
+    op_E8: v = fetch32(&ip); b = GUEST(ip); a = c->r[ESP] -= 4; W32(a, b); JUMP(b + v)
+    op_E9: v = fetch32(&ip); JUMP(GUEST(ip) + v)
+    op_0F:
+        if ((*ip & 0xf0) == 0x80) { b = *ip++ & 15; v = fetch32(&ip); if (b == 4 ? c->fr == 0 : cond(c, b)) ip += (int32_t)v; continue; }
+        if (*ip == 0x31) COUNT();       // RDTSC reads the count
+    rest:
+        ip = any(c, first, bias);
+        if (!ip) JUMP(c->eip)
     }
+
+out:
+    COUNT();
+    c->eip = x86m.error && first ? GUEST(first) : pc;       // after an error, the instruction that failed
 }

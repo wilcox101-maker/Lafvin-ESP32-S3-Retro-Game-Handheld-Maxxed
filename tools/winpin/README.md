@@ -24,7 +24,7 @@ mkdir /tmp/out
   the two Shift keys (flippers), `0x2C`, `0x35` and `0x39` the nudges.
 - `-e EVERY:FROM` saves a picture every so many frames, `-w` the sound, `-t` lists every Windows call.
 - `-S FILE` loads the table's settings and high scores from FILE and saves them there at the end.
-- `-n` runs without the native drawing routines, to compare pictures and instruction counts.
+- `-n` runs without the native routines (drawing and loading), to compare pictures and instruction counts.
 - `-b N` runs each frame in pieces of N instructions (`winpin_step`, as the kit does) and checks the row reader.
 - `-m MB` sets the size of the program's address space (16), `-r MB` how much of it is kept in memory: the rest
   goes to a temporary swap file, 4 KB pages at a time, as it would on the kit's card. The run ends with the pages

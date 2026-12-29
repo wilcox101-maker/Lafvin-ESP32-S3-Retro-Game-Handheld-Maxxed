@@ -105,8 +105,8 @@ How it is put together (`retro-core/main/main_winpin.c`):
 - A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 25,000
   (`winpin_step`), looks at the buttons after each, and shows the seconds, the instructions and the memory so far.
   **MENU leaves a table while it loads**, straight back to the list; a short tap is enough.
-- First kit figures (2026-12-29, image 1.46-lafvin.13): Space Ranger loads correctly but slowly, about 0.5 million
-  x86 instructions a second against 308 million needed, so about ten minutes.
+- First kit figures (2026-12-29, image 1.46-lafvin.13, before the work below): Space Ranger loaded in 8 minutes 11
+  seconds (308 million x86 instructions, 0.63 million a second) and played at 19% speed, 11 pictures a second.
 - The 640x480 picture is read two rows at a time and every four dots become one (the same halving as the pictures
   on this page); no copy of the full picture is kept.
 - The card allows four open files and a table opens its picture file four times over, so the player keeps one real
@@ -122,10 +122,7 @@ How it is put together (`retro-core/main/main_winpin.c`):
 Checked on the PC after these changes: Space Ranger, 3,800 frames, 4 MB in memory, run in pieces of 2 million
 instructions: the same 680,305,333 instructions and the same hash over every picture as before, and the row reader
 gave the same rows as the full picture. The firmware builds for the kit (`retro-core.bin` 1,643,088 bytes; the
-player adds 46 KB of code and 38 KB of fixed memory). **Unknown until a kit runs it:** speed (a table wants 7 to 14
-million x86 instructions a second; our guess for the ESP32-S3 is 5 to 10, so it may play slow until the shared
-drawing routines are replaced by native ones), load time (estimate from the card's bench speed: a minute or more),
-and the pauses when a page is fetched from the card. Bench rows 82 to 84.
+player adds 46 KB of code and 38 KB of fixed memory). Kit figures are in the list above; what was done about them is below. Bench rows 82 to 84.
 
 ## Native drawing routines
 
@@ -144,6 +141,37 @@ the draw list. Not measured on a kit.
 
 One thing learned on the way: a table idles unless its sound is drawn off every frame, so `profile.c` now does that
 and runs the sound threads too. The profile figures further up were taken before the native routines.
+
+## Loading
+
+Of the 315 million instructions Space Ranger runs before it plays, 94% were in three shared routines: `lzssnextblock`
+(unpacks the picture files, 52%), `readblock` (copies out of the unpacker's ring, 23%) and `palette::findcolour`
+(nearest of 256 colours, 20%). They are native now, found by hash like the drawing routines and the same bytes in all
+40 tables. The first two are replaced only in their inner loop; reading the file, its end and errors stay with the
+game's own code. Space Ranger now loads in 25 million instructions.
+
+## The interpreter's speed
+
+A count of the PC build's instructions under cachegrind, with the ESP32-S3's cache sizes (32 KB and 64 KB), showed
+why the kit was so slow: about 185 PC instructions for each x86 instruction in play, and hardly any cache misses. So
+the time went into the interpreter itself, not into the kit's slow memory. `x86.c` now:
+
+- reads the program through a pointer into its page instead of looking up every byte of it (the page stays in memory
+  while the program runs in it; the few instructions that cross into the next page run from a copy);
+- needs one look at one table for each memory access, with "in use" and "changed" kept as marks in that table;
+- does the common 32-bit instructions in one small loop with a jump table, and hands the rest to `any()`;
+- loads and stores 32 bits at any address in one step, which the ESP32-S3 does in hardware (ESP-IDF's `core-isa.h`,
+  `XCHAL_UNALIGNED_LOAD_HW`).
+
+That is about 65 PC instructions for each x86 instruction. The sound mixer lost its double precision arithmetic, which
+the ESP32-S3 does in software, and now always takes the exact source sample (the old one was one off now and then).
+
+Checked on the PC: 3 million random instruction sequences on random registers and memory, with and without a swap
+file, gave the same registers, flags, floating point and memory as the old core; 800,000 instructions of Space Ranger
+in step with Unicorn (QEMU) gave the same result as the old core; all 40 tables, 3,800 frames with 4 MB in memory,
+gave the same pictures and the same number of instructions. **Not measured on a kit yet**: the estimate is a load of
+about a minute and play at about half speed. What is left for full speed is the shared engine's ball physics,
+collisions, sound decoding and draw list (54% of the work in play), as native routines.
 
 ## Screen
 
