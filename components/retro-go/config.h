@@ -32,6 +32,8 @@
 #include "targets/crokpocket/config.h"
 #elif defined(RG_TARGET_LAFVIN_RETRO_GAME)
 #include "targets/lafvin-retro-game/config.h"
+#elif defined(RG_TARGET_LAFVIN_QEMU)
+#include "targets/lafvin-qemu/config.h"
 #elif defined(RG_TARGET_REDROID_GO)
 #include "targets/redroid-go/config.h"
 #else

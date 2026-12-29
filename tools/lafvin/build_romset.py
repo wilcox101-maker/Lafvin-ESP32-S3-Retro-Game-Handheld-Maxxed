@@ -14,12 +14,13 @@ You must own the games you copy. No game files are part of this repository.
 import argparse, csv, os, shutil, sys, zipfile, zlib
 
 # Collection folder name (any letter case) -> (Retro-Go folder, file endings the launcher lists)
-# From launcher/main/applications.c, applications_init(). GBA is left out: its emulator (gbsp) is not
-# in this build. Famicom Disk System is left out: it needs a BIOS file.
+# From launcher/main/applications.c, applications_init(). GBA needs the image with the gbsp partition
+# (docs/lafvin/gba.md). Famicom Disk System is left out: it needs a BIOS file.
 SYSTEMS = {
     "fc": ("nes", ("nes",)), "nes": ("nes", ("nes",)),
     "sfc": ("snes", ("smc", "sfc")), "snes": ("snes", ("smc", "sfc")),
     "gb": ("gb", ("gb",)), "gbc": ("gbc", ("gbc", "gb")),
+    "gba": ("gba", ("gba",)),
     "gw": ("gw", ("gw",)),
     "sms": ("sms", ("sms", "sg")), "gg": ("gg", ("gg",)),
     "md": ("md", ("md", "gen", "bin")),
@@ -38,6 +39,9 @@ snes  no Super FX, SA-1, S-DD1, SPC7110 or ST01x chip: retro-core/components/sne
       DSP-1, C4, OBC1 and S-RTC. Speed on this board is not measured.
 md    at most 4 MB. gwenesis allows 8 MB (gwenesis_bus.h MAX_ROM_SIZE) but the board has 8 MB of
       PSRAM in all, so larger games are left out until one is proven on the bench.
+gba   byte 0xB2 of the header must be 0x96 (GBATEK, "GBA Cartridge Header") and the size at most
+      32 MB. Zipped games are unpacked: gbsp reads plain .gba files. Games over about 3 MB do not
+      fit the memory cache whole and read from the card as they play (docs/lafvin/gba.md).
 msx   needs MSX.ROM, MSX2.ROM, MSX2EXT.ROM in retro-go/bios/msx (fmsx/main/main.c); copied if found
 other size above zero and below 4 MB
 """
@@ -112,6 +116,14 @@ def check_md(data):
     return None
 
 
+def check_gba(data):
+    if len(data) > 32 * 1024 * 1024:
+        return "over 32 MB"
+    if len(data) < 0xC0 or data[0xB2] != 0x96:
+        return "not a GBA cartridge header"
+    return None
+
+
 def check_other(data):
     if not data:
         return "empty file"
@@ -120,7 +132,7 @@ def check_other(data):
     return None
 
 
-CHECKS = {"nes": check_nes, "gb": check_gb, "gbc": check_gb, "snes": check_snes, "md": check_md}
+CHECKS = {"nes": check_nes, "gb": check_gb, "gbc": check_gb, "snes": check_snes, "md": check_md, "gba": check_gba}
 
 
 def read_game(path, endings):
@@ -135,8 +147,8 @@ def read_game(path, endings):
                 for info in z.infolist():
                     inner = info.filename.rsplit(".", 1)[-1].lower()
                     if inner in endings and not info.is_dir():
-                        if info.file_size > 16 * 1024 * 1024:
-                            return None, "over 16 MB inside the zip"
+                        if info.file_size > 32 * 1024 * 1024:
+                            return None, "over 32 MB inside the zip"
                         name = os.path.splitext(os.path.basename(path))[0] + "." + inner
                         return name, z.read(info)
         except (zipfile.BadZipFile, zlib.error, OSError, NotImplementedError) as e:
