@@ -11,7 +11,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_pacman.c` | Namco Pac-Man board, with the games other makers ran on it (Crush Roller, Eyes, Ponpoko and others) |
 | `m_galaga.c` | Namco Galaga board, also Dig Dug |
 | `m_frogger.c` | Konami Frogger board |
-| `m_scramble.c` | Konami Scramble board in its three layouts (Scramble, Super Cobra, Turtles) and the games on them |
+| `m_scramble.c` | Konami Scramble board in its three layouts (Scramble, Super Cobra, Turtles) and the games on them; Namco Galaxian, Moon Cresta and Jump Bug, with the Galaxian sound circuit |
 | `m_1942.c` | Capcom 1942 board |
 | `m_pbaction.c` | Tehkan Pinball Action board, with a Z80 CTC |
 | `m_dkong.c` | Nintendo Donkey Kong board, with an 8257 and the three sound circuits |
@@ -33,7 +33,10 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
 - `src/mame/namco/namco06.cpp`, `namco51.cpp`, `namco53.cpp`, `namco54.cpp`: Mike Harris, Aaron Giles
 - `src/mame/namco/starfield_05xx.cpp`: Robert Hildinger (with the chip notes of Wolfgang Scherr)
 - `src/devices/sound/namco.cpp`: Nicola Salmoria, Aaron Giles
-- `src/mame/galaxian/galaxian.cpp`, `galaxian_v.cpp`: Aaron Giles, Couriersud and others (Frogger, Scramble and relatives)
+- `src/mame/galaxian/galaxian.cpp`, `galaxian_v.cpp`: Aaron Giles, Couriersud and others (Frogger, Scramble and relatives, Galaxian, Moon Cresta, Jump Bug)
+- `src/mame/galaxian/galaxian_a.cpp`: Couriersud; `src/devices/sound/disc_dev.hxx`, `disc_flt.hxx`, `disc_mth.hxx`,
+  `disc_wav.hxx`: K. Wilkins, Derrick Renaud, Couriersud (the Galaxian sound circuit: part values and how each
+  stage is worked out)
 - `src/mame/capcom/1942.cpp`, `1942_v.cpp`: Paul Leaman, Couriersud
 - `src/mame/tehkan/pbaction.cpp`: Nicola Salmoria; `src/devices/machine/z80ctc.cpp`: Wilbert Pol
 - `src/mame/nintendo/dkong.cpp`, `dkong_v.cpp`, `dkong_a.cpp`: Couriersud; `src/devices/machine/i8257.cpp`: Curt
