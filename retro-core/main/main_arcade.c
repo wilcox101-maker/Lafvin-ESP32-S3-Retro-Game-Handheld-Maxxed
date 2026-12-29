@@ -207,7 +207,7 @@ void arcade_main(void)
 
     // The buffer that the drawing code works in gains most from internal RAM. It comes before the game's own data,
     // which would break up the one block that is large enough. MEM_FAST falls back to the PSRAM.
-    borrow_emulator_memory();
+    borrow_emulator_memory(NULL);
     if (board->rotate)
         raster = rg_alloc(board->width * board->height, MEM_FAST);
     else

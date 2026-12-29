@@ -5,24 +5,35 @@
 #include "borrow.h"
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
+#include <esp_heap_caps.h>
 #include <esp_heap_caps_init.h>
 
 // Made by the linker from borrow.lf
 #define EACH_EMULATOR(X) X(nes) X(gb) X(pce) X(gw) X(lynx) X(sms) X(snes) X(pinball) X(winpin)
 #define DECLARE(name) extern uint8_t _emulator_##name##_start[], _emulator_##name##_end[];
-#define RANGE(name) {_emulator_##name##_start, _emulator_##name##_end},
+#define RANGE(name) {_emulator_##name##_start, _emulator_##name##_end, #name},
 EACH_EMULATOR(DECLARE)
 
-size_t borrow_emulator_memory(void)
+size_t borrow_emulator_memory(const char *running)
 {
-    struct { uint8_t *start, *end; } r[] = {EACH_EMULATOR(RANGE)}, swap;
-    const int count = sizeof(r) / sizeof(r[0]);
+    struct { uint8_t *start, *end; const char *name; } r[] = {EACH_EMULATOR(RANGE)}, swap;
+    int count = sizeof(r) / sizeof(r[0]);
     size_t largest = 0, total = 0;
 
     static bool done;
     if (done) // The heap refuses the same block twice, but it would have been written to by then
         return 0;
     done = true;
+
+    // The one that runs keeps its own block. The gap this leaves splits the loan in two if it sat in the middle.
+    for (int i = 0; running && i < count; i++)
+        if (strcmp(r[i].name, running) == 0)
+            r[i] = r[--count];
+    if (running && count == sizeof(r) / sizeof(r[0])) // Not in the list: its own data would be lent out under it
+    {
+        RG_LOGE("No emulator is called '%s'", running);
+        return 0;
+    }
 
     for (int i = 1; i < count; i++) // By address
         for (int j = i; j > 0 && r[j].start < r[j - 1].start; j--)
@@ -41,11 +52,15 @@ size_t borrow_emulator_memory(void)
         total += size;
         largest = RG_MAX(largest, size);
     }
+    // malloc() gives blocks up to 32 KB internal RAM first. A Game Boy Color game over 2 MB loads the rest of its 16 KB
+    // banks while it plays, and four of those would use up the loan: from 16 KB on the PSRAM comes first now.
+    if (running)
+        heap_caps_malloc_extmem_enable(16 * 1024 - 1);
     RG_LOGI("Borrowed %d bytes of internal RAM from idle emulators, largest block %d", (int)total, (int)largest);
     return largest;
 }
 #else
-size_t borrow_emulator_memory(void)
+size_t borrow_emulator_memory(const char *running)
 {
     return 0;
 }
