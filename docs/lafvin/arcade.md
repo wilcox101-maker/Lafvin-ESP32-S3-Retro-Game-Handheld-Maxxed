@@ -6,6 +6,7 @@ its own.
 > **Status: built and checked on a PC against MAME with made-up test files. On the kit, Pac-Man plays (the owner,
 > 2026-12-29).** The eight other games on the Pac-Man board (Pac-Man Plus to Van-Van Car below) and the eight on
 > the Scramble board have started and taken a coin on a PC from the owner's own sets, and have not run on the kit.
+> The same goes for Galaxian, Moon Cresta and Jump Bug.
 > Bench rows 37 to 42, 51 to 54 and 60
 > on in [`bench-sheet.md`](bench-sheet.md) list what is still to try.
 
@@ -43,6 +44,9 @@ looks in its parent's zip for files it lacks.
 | `anteater.zip` | Anteater | | |
 | `turtles.zip` | Turtles | | |
 | `amidar.zip` | Amidar (Konami) | | |
+| `galaxian.zip` | Galaxian (Namco set 1) | | |
+| `mooncrst.zip` | Moon Cresta (Nichibutsu) | | |
+| `jumpbug.zip` | Jump Bug | | |
 | `1942.zip` | 1942 (Capcom, revision B) | | `m_1942.c` |
 | `1942a.zip`, `1942b.zip` | 1942 (revision A, first version) | `1942.zip` for the files they share | |
 | `pbaction.zip` | Pinball Action (Tehkan, set 1) | | `m_pbaction.c` |
@@ -66,6 +70,8 @@ Game files are not included and never will be. Use dumps of boards you own.
 **Scramble** and **Super Cobra**: A fires, B drops bombs. **Lost Tomb** had two sticks: the D-pad walks, and while
 B is held the D-pad shoots in that direction instead; A is the whip. On these Konami boards, do not hold START while
 the game starts up: the board's self-test takes that as a fault and stops at the grid picture.
+**Galaxian** and **Moon Cresta**: left, right and A to fire. **Jump Bug**: left and right set the speed, A jumps,
+up and down move the car while it is in the air.
 
 **Pinball Action** has four buttons and no stick: D-pad left and A are the two flippers (MAME's buttons 1 and 2),
 B and D-pad up are its buttons 3 and 4. One of those two serves the ball and the other shakes the table; the board's
@@ -92,6 +98,13 @@ turns with the picture. Menus stay the normal way up.
   from the board's own sound processor and are exact.
 - **Scramble's protection chip** (also in The End) is MAME's working model of it, not the chip's known logic.
 - **The Scramble board's sound has no tone filters** either, and its level is set to match MAME's.
+- **Galaxian's and Moon Cresta's sound is a model of a circuit**, not of a chip: timers, a counter chain, noise and
+  a filter. Each stage is worked out the way MAME does it from the board's part values. Held on, the note, the
+  hum, the shot and the hit each come out as they do in MAME (pitch and level; the noise itself is this code's own
+  sequence). How they fade and how a real game strings them together has been compared with nothing. MAME's own
+  notes say its hit sound is quieter than recordings of the board; that holds here too.
+- **Jump Bug's sky stays black.** MAME marks this game's sound as imperfect and gives it no blue background
+  switch; this code follows it.
 - **Frogger's sound has no tone filter.** The board switches capacitors across the sound chip's outputs to soften
   some notes; here every note has the chip's plain square edge. 1942's fixed output filter is left out as well.
 - **Ponpoko** is the one game here whose monitor lay flat, so its picture is wide and OPTION has no Screen entry.
@@ -120,10 +133,14 @@ turns with the picture. Menus stay the normal way up.
   order and unturned monitor, and the Sanritsu boards' extra memory, NMI and sound chips (AY-3-8910, two SN76496).
   For the Scramble board: its three memory layouts, both 8255s, the protection chip's answers, the blinking and the
   drifting stars, the blue and coloured backgrounds, shots, Anteater's and Lost Tomb's graphics order, and the sound
-  board with two AY-3-8910.
+  board with two AY-3-8910. For Galaxian, Moon Cresta and Jump Bug: their memory layouts and switches, the
+  drifting stars, Moon Cresta's scrambled program and both games' banked graphics, Jump Bug's protection answers
+  and sound chip, and the note voice of the sound circuit. The hum, shot and hit were each compared with MAME's
+  sound by hand (held on: same pitch and level), and are not part of the automatic run.
   It does not cover what only a real game does.
 - A real set can be run on the PC with `run_board SET ZIPFOLDER OUT FRAMES` and `ARC_PRESS` for a coin and a start;
-  the sixteen games on the Pac-Man and Scramble boards were started that way from the owner's sets and looked at,
+  the sixteen games on the Pac-Man and Scramble boards, and Galaxian, Moon Cresta and Jump Bug, were started that
+  way from the owner's sets and looked at,
   not compared with MAME.
 
 ## Licence and sources
