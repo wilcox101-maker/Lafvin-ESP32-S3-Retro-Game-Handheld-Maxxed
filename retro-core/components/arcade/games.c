@@ -16,7 +16,7 @@ extern const arc_game_t arc_higemaru, arc_vulgus, arc_exedexes, arc_savgbees, ar
 extern const arc_game_t arc_xevious;
 extern const arc_game_t arc_bombjack, arc_bombjack2;
 extern const arc_game_t arc_timeplt, arc_timepltc, arc_timeplta, arc_pooyan, arc_pooyans, arc_pootan;
-extern const arc_game_t arc_mrdo, arc_mrdot, arc_ladybug, arc_pengo, arc_pengoj, arc_invaders;
+extern const arc_game_t arc_mrdo, arc_mrdot, arc_ladybug, arc_pengo, arc_pengoj, arc_invaders, arc_phoenix;
 
 const arc_game_t *const arc_game_list[] = {
     &arc_pacman, &arc_puckman, &arc_mspacman, &arc_mspacmab,
@@ -31,5 +31,5 @@ const arc_game_t *const arc_game_list[] = {
     &arc_rallyx, &arc_nrallyx, &arc_jungler, &arc_locomotn, &arc_tactcian, &arc_commsega, &arc_higemaru, &arc_vulgus, &arc_exedexes, &arc_savgbees, &arc_jrpacman, &arc_jrpacmanf, &arc_ckong,
     &arc_xevious, &arc_bombjack, &arc_bombjack2,
     &arc_timeplt, &arc_timepltc, &arc_timeplta, &arc_pooyan, &arc_pooyans, &arc_pootan,
-    &arc_mrdo, &arc_mrdot, &arc_ladybug, &arc_pengo, &arc_pengoj, &arc_invaders, NULL,
+    &arc_mrdo, &arc_mrdot, &arc_ladybug, &arc_pengo, &arc_pengoj, &arc_invaders, &arc_phoenix, NULL,
 };

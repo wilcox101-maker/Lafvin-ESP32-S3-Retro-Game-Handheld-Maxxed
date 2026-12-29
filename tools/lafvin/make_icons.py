@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the launcher's own system icons and banners (GBA, Arcade, Pinball, Quake, MSX banner).
+"""Draws the launcher's own system icons and banners (GBA, Arcade, Pinball, Quake, Tyrian, MSX banner).
 
 Everything here is drawn by this script: no maker's logo or artwork is used. Run from the repository root,
 then run tools/gen_images.py to rebuild launcher/main/images.c:
@@ -31,6 +31,7 @@ FONT57 = {  # 5 wide, 7 high
     "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
     "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
     "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
     "V": ["10001", "10001", "10001", "10001", "01010", "01010", "00100"],
     "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
@@ -47,7 +48,8 @@ FONT35 = {  # 3 wide, 5 high
     "G": ["111", "100", "101", "101", "111"], "I": ["111", "010", "010", "010", "111"],
     "L": ["100", "100", "100", "100", "111"], "N": ["111", "101", "101", "101", "101"],
     "O": ["111", "101", "101", "101", "111"], "P": ["111", "101", "111", "100", "100"],
-    "S": ["111", "100", "111", "001", "111"], "T": ["111", "010", "010", "010", "010"], "-": ["000", "000", "111", "000", "000"],
+    "S": ["111", "100", "111", "001", "111"], "H": ["101", "101", "111", "101", "101"],
+    "T": ["111", "010", "010", "010", "010"], "-": ["000", "000", "111", "000", "000"],
     " ": ["000"] * 5,
 }
 
@@ -158,6 +160,27 @@ def logo_quake():
     return im
 
 
+def logo_tyrian():
+    """A small fighter of our own over a planet's edge: not the game's artwork."""
+    im, d = card("TYRIAN", (200, 90, 30), "SHIP", "1995")
+    hull, dark, glass = (205, 205, 220), (110, 110, 135), (70, 190, 250)
+    d.rectangle([3, 13, 42, 39], fill=(12, 12, 34))
+    for x, y in [(6, 16), (12, 22), (37, 15), (33, 21), (40, 27), (8, 30), (30, 17)]:
+        d.point([(x, y)], fill=(230, 230, 255))
+    for y, x in ((36, 15), (37, 10), (38, 6), (39, 3)):                 # planet
+        d.rectangle([x, y, 45 - x, y], fill=(190, 80, 40))
+    d.polygon([(22, 18), (23, 18), (26, 27), (26, 34), (19, 34), (19, 27)], fill=hull)
+    d.polygon([(18, 26), (18, 34), (10, 35), (10, 32)], fill=dark)      # wings
+    d.polygon([(27, 26), (27, 34), (35, 35), (35, 32)], fill=dark)
+    d.rectangle([22, 23, 23, 27], fill=glass)
+    d.rectangle([20, 35, 21, 37], fill=(255, 170, 40))                  # engines
+    d.rectangle([24, 35, 25, 37], fill=(255, 170, 40))
+    for x in (12, 33):                                                  # shots
+        d.rectangle([x, 26, x, 29], fill=(255, 230, 90))
+        d.rectangle([x, 18, x, 21], fill=(255, 230, 90))
+    return im
+
+
 def banner(name):
     im = Image.new("RGB", (272, 24), KEY)
     d = ImageDraw.Draw(im)
@@ -171,7 +194,8 @@ def banner(name):
 def background(kind):
     """320x240 in two tones like the other tabs' backgrounds: a large tilted outline of the machine."""
     base, shade = {"arc": ((142, 68, 173), (120, 52, 150)), "pin": ((22, 160, 133), (17, 135, 112)),
-                   "quake": ((121, 85, 61), (98, 67, 47))}[kind]
+                   "quake": ((121, 85, 61), (98, 67, 47)),
+                   "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
     d = ImageDraw.Draw(big)
     if kind == "arc":
@@ -189,6 +213,13 @@ def background(kind):
         d.pieslice([170, 110, 310, 250], 180, 360, fill=base)
         d.rectangle([170, 180, 310, 430], fill=base)
         d.polygon([(200, 430), (280, 430), (255, 300), (225, 300)], fill=shade)
+    elif kind == "tyrian":
+        d.polygon([(232, 60), (248, 60), (290, 210), (290, 360), (190, 360), (190, 210)], fill=shade)
+        d.polygon([(175, 220), (175, 360), (70, 390), (70, 340)], fill=shade)
+        d.polygon([(305, 220), (305, 360), (410, 390), (410, 340)], fill=shade)
+        d.ellipse([222, 150, 258, 240], fill=base)
+        d.rectangle([205, 372, 230, 420], fill=shade)
+        d.rectangle([250, 372, 275, 420], fill=shade)
     else:
         d.polygon([(170, 40), (310, 40), (370, 440), (110, 440)], fill=shade)
         for x, y in [(215, 120), (270, 105), (245, 170)]:
@@ -214,9 +245,12 @@ if __name__ == "__main__":
     save(logo_quake(), "logo_quake.png")
     save(banner("QUAKE"), "banner_quake.png")
     save(background("quake"), "background_quake.png")
+    save(logo_tyrian(), "logo_tyrian.png")
     save(banner("GAME BOY ADVANCE"), "banner_gba.png")
     save(banner("ARCADE"), "banner_arc.png")
     save(banner("PINBALL"), "banner_pin.png")
+    save(banner("TYRIAN"), "banner_tyrian.png")
     save(banner("MSX"), "banner_msx.png")
     save(background("arc"), "background_arc.png")
     save(background("pin"), "background_pin.png")
+    save(background("tyrian"), "background_tyrian.png")

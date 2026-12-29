@@ -207,6 +207,37 @@ def invaders(rom, rng, flip):
     rom[0][:len(code)] = code
 
 
+@board("phoenix")
+def phoenix(rom, rng, flip):
+    # Regions: 0 program, 1 and 2 graphics, 3 colour PROMs. An Intel 8085 in MAME, so only 8080 instructions, and it
+    # has no interrupts: the program watches the vertical blank bit. The second run shows the other player's page.
+    def copy(a, src, dst, size, name):
+        a.ld_hl(src), a.ld_de(dst), a.ld_bc(size), a.label(name)
+        a.db(0x7E, 0x12, 0x23, 0x13, 0x0B, 0x78, 0xB1), a._abs(0xC2, name)
+    for prom in (0, 0x100):                  # Black and white are in the palette, as in the real one
+        rom[3][prom], rom[3][prom + 1] = 0, 0xFF
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4BF0)
+    for page in (1 - flip, flip):            # Video register: page, palette half
+        a.poke(0x5000, page | flip << 1)
+        copy(a, 0x1000 + page * 0x1000, 0x4000, 0x340, "front%d" % page)
+        copy(a, 0x1400 + page * 0x1000, 0x4800, 0x340, "back%d" % page)
+    a.poke(0x5800, rng.randrange(256))
+    a.poke(0x6000, 0x0F), a.poke(0x6800, 0x08)  # Effect 1 on a steady note, everything else quiet
+    a.ld_a(0), a.ld_mem_a(0x4B80)
+    a.label("loop")
+    a.label("picture"), a.ld_a_mem(0x7800), a.db(0x17), a._abs(0xD2, "picture")  # ral: wait for bit 7 to be 1 ...
+    a.label("blank"), a.ld_a_mem(0x7800), a.db(0x17), a._abs(0xDA, "blank")      # ... and then 0
+    a.ld_hl(0x4B80), a.db(0x34, 0x7E, 0xFE, 96), a._abs(0xD2, "loop")
+    a.db(0xE6, 7, 0xFE, 4), a._abs(0xC2, "loop")
+    a.db(0x7E, 0x0F, 0x0F, 0x0F, 0xE6, 0x1F, 0x5F, 0x16, 0)
+    for port, dst in ((0x7000, 0x4100), (0x73FF, 0x4140), (0x7800, 0x4180)):
+        a.ld_hl(dst), a.db(0x19), a.ld_a_mem(port), a.db(0x77)
+    a.jp("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+
+
 def namco(a, stack, cell, irq_latch):
     """Start of a Galaga board program: counts its interrupts in a video memory cell."""
     a.db(0xF3), a.ld_sp(stack), a.jp("start")
