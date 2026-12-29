@@ -100,6 +100,9 @@ static const char *SETTING_BOOT_ARGS = "BootArgs";
 static const char *SETTING_BOOT_FLAGS = "BootFlags";
 static const char *SETTING_TIMEZONE = "Timezone";
 static const char *SETTING_INDICATOR_MASK = "Indicators";
+static const char *SETTING_AUTO_SLEEP = "AutoSleep";
+static int autoSleepMinutes = 0;
+static volatile bool sleepPending = false;
 
 #define logbuf_putc(buf, c) (buf)->console[(buf)->cursor++] = c, (buf)->cursor %= RG_LOGBUF_SIZE;
 #define logbuf_puts(buf, str) for (const char *ptr = str; *ptr; ptr++) logbuf_putc(buf, *ptr);
@@ -222,6 +225,68 @@ static void update_statistics(void)
     update_memory_statistics();
 }
 
+#if defined(ESP_PLATFORM) && defined(RG_GPIO_LED_WS2812)
+// One WS2812 RGB LED (the "RGB" LED on ESP32-S3 dev boards), driven by the RMT peripheral.
+// Bit timings are the ones in esp-idf examples/peripherals/rmt/led_strip (0.3/0.9 us).
+// RG_GPIO_LED_WS2812 is a list of pins: Espressif moved the LED from GPIO48 (DevKitC-1 v1.0)
+// to GPIO38 (v1.1) and clones follow either, so a target may name both if both are otherwise unused.
+#include <driver/rmt_tx.h>
+static const gpio_num_t ws2812_pins[] = RG_GPIO_LED_WS2812;
+static rmt_channel_handle_t ws2812_chan[RG_COUNT(ws2812_pins)];
+static rmt_encoder_handle_t ws2812_encoder[RG_COUNT(ws2812_pins)];
+
+static void ws2812_init(void)
+{
+    for (size_t i = 0; i < RG_COUNT(ws2812_pins); ++i)
+    {
+        const rmt_tx_channel_config_t config = {
+            .gpio_num = ws2812_pins[i],
+            .clk_src = RMT_CLK_SRC_DEFAULT,
+            .resolution_hz = 10000000, // 0.1 us per tick
+            .mem_block_symbols = 48,
+            .trans_queue_depth = 4,
+        };
+        const rmt_copy_encoder_config_t encoder_config = {};
+        if (rmt_new_tx_channel(&config, &ws2812_chan[i]) != ESP_OK ||
+            rmt_new_copy_encoder(&encoder_config, &ws2812_encoder[i]) != ESP_OK ||
+            rmt_enable(ws2812_chan[i]) != ESP_OK)
+            ws2812_chan[i] = NULL;
+    }
+    rg_system_set_led_color(0);
+}
+
+static bool ws2812_set(rg_color_t color)
+{
+    // 24 data bits then the reset gap, so that two colors queued back to back are not read as
+    // one 48-bit frame. Static: the transmission is queued and reads this after we return.
+    static rmt_symbol_word_t symbols[RG_COUNT(ws2812_pins)][25];
+    // RGB565 to a dim 8-bit level; these LEDs are far too bright at full scale
+    uint32_t r = 0, g = 0, b = 0;
+    if (color > 0)
+    {
+        r = ((color >> 11) & 0x1F) >> 1;
+        g = ((color >> 5) & 0x3F) >> 2;
+        b = (color & 0x1F) >> 1;
+    }
+    const uint32_t grb = (g << 16) | (r << 8) | b;
+    const rmt_transmit_config_t tx_config = {.loop_count = 0, .flags.queue_nonblocking = 1};
+    bool ok = false;
+    for (size_t i = 0; i < RG_COUNT(ws2812_pins); ++i)
+    {
+        if (!ws2812_chan[i])
+            continue;
+        for (int bit = 0; bit < 24; ++bit)
+        {
+            bool one = (grb >> (23 - bit)) & 1;
+            symbols[i][bit] = (rmt_symbol_word_t){.level0 = 1, .duration0 = one ? 9 : 3, .level1 = 0, .duration1 = one ? 3 : 9};
+        }
+        symbols[i][24] = (rmt_symbol_word_t){.level0 = 0, .duration0 = 300, .level1 = 0, .duration1 = 300}; // 60 us
+        ok |= rmt_transmit(ws2812_chan[i], ws2812_encoder[i], symbols[i], sizeof(symbols[i]), &tx_config) == ESP_OK;
+    }
+    return ok;
+}
+#endif
+
 static void update_indicators(bool reset_animation)
 {
     uint32_t visibleIndicators = indicators & app.indicatorsMask;
@@ -261,6 +326,13 @@ static void system_monitor_task(void *arg)
         rg_battery_t battery = rg_input_read_battery();
         rg_system_set_indicator(RG_INDICATOR_POWER_LOW, (battery.present && battery.level <= 2.f));
         update_indicators(false);
+
+    #ifdef RG_SLEEP_WAKE_GPIO
+        // Games without a save handler (they would lose progress) never sleep on their own
+        if (autoSleepMinutes > 0 && (app.isLauncher || app.handlers.saveState) &&
+            rg_system_timer() - rg_input_get_last_activity() > autoSleepMinutes * 60000000LL)
+            sleepPending = true;
+    #endif
 
         // Try to avoid complex conversions that could allocate, prefer rounding/ceiling if necessary.
         rg_system_log(RG_LOG_DEBUG, NULL, "STACK:%d, HEAP:%d+%d (%d+%d), BUSY:%d%%, FPS:%d (S:%d R:%d+%d), BATT:%d",
@@ -370,7 +442,9 @@ static void platform_init(void)
         gpio_set_direction(RG_GPIO_SDSPI_CS, GPIO_MODE_OUTPUT);
         gpio_set_level(RG_GPIO_SDSPI_CS, 1);
     #endif
-    #ifdef RG_GPIO_LED
+    #if defined(RG_GPIO_LED_WS2812)
+        ws2812_init();
+    #elif defined(RG_GPIO_LED)
         gpio_set_direction(RG_GPIO_LED, GPIO_MODE_OUTPUT);
         gpio_set_level(RG_GPIO_LED, 0);
     #endif
@@ -510,6 +584,7 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     app.lowMemoryMode = statistics.totalMemoryExt == 0;
 
     app.indicatorsMask = rg_settings_get_number(NS_GLOBAL, SETTING_INDICATOR_MASK, app.indicatorsMask);
+    autoSleepMinutes = rg_settings_get_number(NS_GLOBAL, SETTING_AUTO_SLEEP, 0);
     app.saveSlot = (app.bootFlags & RG_BOOT_SLOT_MASK) >> 4;
     app.romPath = app.bootArgs ?: ""; // For whatever reason some of our code isn't NULL-aware, sigh..
 
@@ -837,8 +912,46 @@ int rg_system_get_tick_rate(void)
     return app.tickRate;
 }
 
+int rg_system_get_auto_sleep(void)
+{
+    return autoSleepMinutes;
+}
+
+void rg_system_set_auto_sleep(int minutes)
+{
+    autoSleepMinutes = RG_MAX(0, minutes);
+    rg_settings_set_number(NS_GLOBAL, SETTING_AUTO_SLEEP, autoSleepMinutes);
+}
+
+// Runs on the app's main task (from rg_system_tick), where saving a game is safe
+static void idle_sleep(void)
+{
+    static bool busy = false;
+    if (busy)
+        return;
+    busy = true;
+    rg_audio_set_mute(true);
+    rg_gui_draw_message("No input for %d minutes.\nGoing to sleep...\n\nPress any key to stay awake.", autoSleepMinutes);
+    bool cancelled = rg_input_wait_for_key(RG_KEY_ANY, true, 8000);
+    if (!cancelled)
+    {
+        // A game is saved to its current slot first; saving also sets the boot flags to resume
+        // from that slot, so waking up returns to the same spot.
+        if (app.isLauncher || !app.handlers.saveState || rg_emu_save_state(app.saveSlot))
+            rg_system_sleep();
+        // The save failed (an alert was shown): stay awake rather than lose the game
+    }
+    rg_input_wait_for_key(RG_KEY_ANY, false, 2000);
+    rg_audio_set_mute(false);
+    rg_system_event(RG_EVENT_REDRAW, NULL);
+    sleepPending = false;
+    busy = false;
+}
+
 void rg_system_tick(int busyTime)
 {
+    if (sleepPending)
+        idle_sleep();
     statistics.lastTick = rg_system_timer();
     statistics.busyTime += busyTime;
     statistics.ticks++;
@@ -1100,7 +1213,9 @@ bool rg_system_get_indicator_mask(rg_indicator_t indicator)
 bool rg_system_set_led_color(rg_color_t color)
 {
     ledColor = color;
-#if defined(RG_GPIO_LED)
+#if defined(ESP_PLATFORM) && defined(RG_GPIO_LED_WS2812)
+    return ws2812_set(color);
+#elif defined(RG_GPIO_LED)
     int value = color > 0; // GPIO LED doesn't support colors, so any color = on
     #if defined(RG_GPIO_LED_INVERT)
     value = !value;

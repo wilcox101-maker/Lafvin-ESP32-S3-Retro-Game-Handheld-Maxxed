@@ -77,9 +77,11 @@ CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
 CONFIG_ESP32S3_DATA_CACHE_64KB=y
 
 #
-# USB drive mode (launcher only): TinyUSB mass storage on the native USB port
+# USB drive and USB gamepad modes (launcher only): TinyUSB on the native USB port
 #
 CONFIG_TINYUSB_MSC_ENABLED=y
+# USB gamepad mode
+CONFIG_TINYUSB_HID_COUNT=1
 CONFIG_TINYUSB_DESC_MANUFACTURER_STRING="Retro-Go"
 CONFIG_TINYUSB_DESC_PRODUCT_STRING="LAFVIN kit TF card"
 CONFIG_TINYUSB_DESC_MSC_STRING="TF card"

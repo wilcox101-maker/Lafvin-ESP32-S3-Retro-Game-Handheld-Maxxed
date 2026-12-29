@@ -11,10 +11,11 @@
 #include "usbdrive.h"
 #include "webui.h"
 
-#if defined(ESP_PLATFORM) && defined(RG_STORAGE_USB_MSC) && defined(CONFIG_TINYUSB_MSC_ENABLED)
+#if defined(ESP_PLATFORM) && defined(RG_STORAGE_USB_MSC) && defined(CONFIG_TINYUSB_MSC_ENABLED) && CONFIG_TINYUSB_HID_COUNT > 0
 
 #include <tinyusb.h>
 #include <tusb_msc_storage.h>
+#include <class/hid/hid_device.h>
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -33,9 +34,144 @@ static void premount_cb(tinyusb_msc_event_t *event)
         vTaskSuspend(NULL);
 }
 
+// With HID enabled, esp_tinyusb has no default configuration descriptor, so each mode brings
+// its own. The IDs are Espressif's (0x303A) and its TinyUSB example PIDs: 0x4002 is "MSC only",
+// 0x4004 is "HID only" (esp_tinyusb usb_descriptors.c, USB_TUSB_PID).
+static const char *const drive_strings[] = {
+    (const char[]){0x09, 0x04}, "Retro-Go", "LAFVIN kit TF card", "000001", "TF card",
+};
+static const tusb_desc_device_t drive_device = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+    .idVendor = 0x303A,
+    .idProduct = 0x4002,
+    .bcdDevice = 0x0100,
+    .iManufacturer = 1,
+    .iProduct = 2,
+    .iSerialNumber = 3,
+    .bNumConfigurations = 1,
+};
+static const uint8_t drive_config[] = {
+    TUD_CONFIG_DESCRIPTOR(1, 1, 0, TUD_CONFIG_DESC_LEN + TUD_MSC_DESC_LEN, 0, 100),
+    TUD_MSC_DESCRIPTOR(0, 4, 0x01, 0x81, 64),
+};
+
+static const char *const pad_strings[] = {
+    (const char[]){0x09, 0x04}, "Retro-Go", "LAFVIN kit gamepad", "000001", "Gamepad",
+};
+static const tusb_desc_device_t pad_device = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+    .idVendor = 0x303A,
+    .idProduct = 0x4004,
+    .bcdDevice = 0x0100,
+    .iManufacturer = 1,
+    .iProduct = 2,
+    .iSerialNumber = 3,
+    .bNumConfigurations = 1,
+};
+// TinyUSB's stock gamepad report: six 8-bit axes, a hat and 32 buttons (hid_gamepad_report_t)
+static const uint8_t pad_report_desc[] = {TUD_HID_REPORT_DESC_GAMEPAD()};
+static const uint8_t pad_config[] = {
+    TUD_CONFIG_DESCRIPTOR(1, 1, 0, TUD_CONFIG_DESC_LEN + TUD_HID_DESC_LEN, 0, 100),
+    TUD_HID_DESCRIPTOR(0, 4, HID_ITF_PROTOCOL_NONE, sizeof(pad_report_desc), 0x81, 16, 4),
+};
+
+// Callbacks TinyUSB requires from any HID device
+uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance)
+{
+    return pad_report_desc;
+}
+
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type, uint8_t *buffer, uint16_t reqlen)
+{
+    return 0;
+}
+
+void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type, uint8_t const *buffer, uint16_t bufsize)
+{
+}
+
+void usbpad_run(void)
+{
+    if (!rg_gui_confirm(_("USB gamepad"),
+            "The console becomes a gamepad for a PC.\n"
+            "Use the port marked USB, not COM.\n"
+            "Hold MENU for two seconds to leave.\n\nStart?", true))
+        return;
+
+    const tinyusb_config_t usb_config = {
+        .device_descriptor = &pad_device,
+        .string_descriptor = (const char **)pad_strings,
+        .string_descriptor_count = RG_COUNT(pad_strings),
+        .configuration_descriptor = pad_config,
+    };
+    if (tinyusb_driver_install(&usb_config) != ESP_OK)
+    {
+        rg_gui_alert(_("USB gamepad"), "USB could not be started.");
+        rg_system_restart();
+    }
+
+    uint32_t sent = -1;
+    int shown = -1;
+    int64_t menu_since = 0;
+    while (true)
+    {
+        int connected = tud_mounted() && !tud_suspended();
+        if (connected != shown)
+        {
+            rg_display_clear(C_BLACK);
+            rg_gui_draw_message(connected ? "USB gamepad\n\nConnected.\n\nHold MENU to leave"
+                                          : "USB gamepad\n\nWaiting for a PC on the USB port...\n\nHold MENU to leave");
+            shown = connected;
+        }
+
+        uint32_t keys = rg_input_read_gamepad();
+        if (keys != sent && tud_hid_ready())
+        {
+            // The D-pad goes out as the X/Y axes, the way plain USB pads report it
+            int8_t x = (keys & RG_KEY_LEFT) ? -127 : (keys & RG_KEY_RIGHT) ? 127 : 0;
+            int8_t y = (keys & RG_KEY_UP) ? -127 : (keys & RG_KEY_DOWN) ? 127 : 0;
+            uint32_t buttons = 0;
+            if (keys & RG_KEY_A)      buttons |= 1 << 0;
+            if (keys & RG_KEY_B)      buttons |= 1 << 1;
+            if (keys & RG_KEY_SELECT) buttons |= 1 << 2;
+            if (keys & RG_KEY_START)  buttons |= 1 << 3;
+            if (keys & RG_KEY_OPTION) buttons |= 1 << 4;
+            if (keys & RG_KEY_MENU)   buttons |= 1 << 5;
+            if (tud_hid_gamepad_report(0, x, y, 0, 0, 0, 0, GAMEPAD_HAT_CENTERED, buttons))
+                sent = keys;
+        }
+
+        if (!(keys & RG_KEY_MENU))
+            menu_since = 0;
+        else if (!menu_since)
+            menu_since = rg_system_timer();
+        else if (rg_system_timer() - menu_since > 2000000)
+            break;
+
+        rg_system_tick(0);
+        rg_task_delay(4);
+    }
+
+    rg_display_clear(C_BLACK);
+    rg_gui_draw_message("Restarting...");
+    rg_input_wait_for_key(RG_KEY_ANY, false, 3000);
+    rg_system_restart();
+}
+
 bool usbdrive_available(void)
 {
     return rg_storage_ready();
+}
+
+bool usbpad_available(void)
+{
+    return true;
 }
 
 void usbdrive_run(void)
@@ -64,7 +200,12 @@ void usbdrive_run(void)
         .card = card,
         .mount_config.max_files = 4,
     };
-    const tinyusb_config_t usb_config = {0}; // descriptors from sdkconfig, internal PHY, bus powered
+    const tinyusb_config_t usb_config = {
+        .device_descriptor = &drive_device,
+        .string_descriptor = (const char **)drive_strings,
+        .string_descriptor_count = RG_COUNT(drive_strings),
+        .configuration_descriptor = drive_config,
+    };
     given_back = false;
 
     if (tinyusb_msc_storage_init_sdmmc(&msc_config) != ESP_OK ||
@@ -113,7 +254,16 @@ bool usbdrive_available(void)
     return false;
 }
 
+bool usbpad_available(void)
+{
+    return false;
+}
+
 void usbdrive_run(void)
+{
+}
+
+void usbpad_run(void)
 {
 }
 

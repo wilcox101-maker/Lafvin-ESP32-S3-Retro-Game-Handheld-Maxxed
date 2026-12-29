@@ -71,6 +71,10 @@
     {RG_KEY_B,      .num = GPIO_NUM_47, .pullup = 1, .level = 0}, \
 }
 
+// Status light: the dev board's own WS2812 "RGB" LED. Espressif's DevKitC-1 has it on GPIO48 (v1.0)
+// or GPIO38 (v1.1) and clones copy either. The kit uses neither pin, so both are driven.
+#define RG_GPIO_LED_WS2812          {GPIO_NUM_48, GPIO_NUM_38}
+
 // Sleep (launcher menu): deep sleep, MENU wakes it. GPIO5 is an RTC pin (ESP32-S3: GPIO0-21 are).
 // The backlight pin (GPIO6, also an RTC pin) is latched low while asleep.
 #define RG_SLEEP_WAKE_GPIO          GPIO_NUM_5

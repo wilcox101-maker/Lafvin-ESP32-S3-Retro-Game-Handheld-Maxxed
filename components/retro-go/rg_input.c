@@ -41,6 +41,7 @@ static rg_keymap_virt_t keymap_virt[] = RG_GAMEPAD_VIRT_MAP;
 static bool input_task_running = false;
 static uint32_t gamepad_state = -1; // _Atomic
 static uint32_t gamepad_mapped = 0;
+static int64_t last_activity = 0; // time of the last pressed key, for idle detection
 static rg_battery_t battery_state = {0};
 
 #define UPDATE_GLOBAL_MAP(keymap)                 \
@@ -242,6 +243,8 @@ static void input_task(void *arg)
                 }
             }
             gamepad_state = local_gamepad_state;
+            if (local_gamepad_state)
+                last_activity = rg_system_timer();
         }
 
         if (rg_system_timer() >= next_battery_update)
@@ -265,8 +268,14 @@ static void input_task(void *arg)
     gamepad_state = -1;
 }
 
+int64_t rg_input_get_last_activity(void)
+{
+    return last_activity;
+}
+
 void rg_input_init(void)
 {
+    last_activity = rg_system_timer();
     RG_ASSERT(!input_task_running, "Input already initialized!");
 
 #if defined(RG_GAMEPAD_ADC_MAP)

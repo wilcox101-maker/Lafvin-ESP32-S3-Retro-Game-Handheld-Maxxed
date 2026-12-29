@@ -1635,6 +1635,27 @@ static rg_gui_event_t show_clock_cb(rg_gui_option_t *option, rg_gui_event_t even
     return RG_DIALOG_VOID;
 }
 
+#ifdef RG_SLEEP_WAKE_GPIO
+static rg_gui_event_t auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    static const int steps[] = {0, 5, 10, 20, 30, 60};
+    int index = 0;
+    for (int i = 0; i < (int)RG_COUNT(steps); ++i)
+        if (steps[i] == rg_system_get_auto_sleep())
+            index = i;
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        index = (index + (event == RG_DIALOG_NEXT ? 1 : (int)RG_COUNT(steps) - 1)) % (int)RG_COUNT(steps);
+        rg_system_set_auto_sleep(steps[index]);
+    }
+    if (steps[index])
+        sprintf(option->value, "%d min", steps[index]);
+    else
+        strcpy(option->value, _("Off"));
+    return RG_DIALOG_VOID;
+}
+#endif
+
 static rg_gui_event_t timezone_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     const char utc_offsets[][10] = {"UTC-12:00", "UTC-11:00", "UTC-10:00", "UTC-09:00", "UTC-09:30", "UTC-08:00",
@@ -2028,7 +2049,10 @@ void rg_gui_options_menu(void)
         {0, _("Show clock"),    "-", RG_DIALOG_FLAG_NORMAL, &show_clock_cb},
         {0, _("Timezone"),      "-", RG_DIALOG_FLAG_NORMAL, &timezone_cb},
         {0, _("Language"),      "-", RG_DIALOG_FLAG_NORMAL, &language_cb},
-        #ifdef RG_GPIO_LED // Only show disk LED option if disk LED GPIO pin is defined
+        #ifdef RG_SLEEP_WAKE_GPIO
+        {0, _("Auto sleep"),    "-", RG_DIALOG_FLAG_NORMAL, &auto_sleep_cb},
+        #endif
+        #if defined(RG_GPIO_LED) || defined(RG_GPIO_LED_WS2812) // Only show disk LED option if disk LED GPIO pin is defined
         {0, _("LED options"),   NULL, RG_DIALOG_FLAG_NORMAL, &led_indicator_cb},
         #endif
         #ifdef RG_ENABLE_NETWORKING
@@ -2279,6 +2303,9 @@ void rg_gui_game_menu(void)
     const rg_gui_option_t choices[] = {
         {1000, _("Save & Continue"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {2000, _("Save & Quit"),     NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+        #ifdef RG_SLEEP_WAKE_GPIO
+        {2500, _("Save & Sleep"),    NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+        #endif
         {3001, _("Load game"),       NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {3000, _("Reset"),           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         #ifdef RG_ENABLE_NETPLAY
@@ -2309,6 +2336,7 @@ void rg_gui_game_menu(void)
     {
         case 1000: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0) rg_emu_save_state(slot); break;
         case 2000: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_exit(); break;
+        case 2500: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_sleep(); break;
         case 3001: if ((slot = rg_gui_savestate_menu(_("Load"), rom_path)) >= 0) rg_emu_load_state(slot); break;
         case 3002: rg_emu_reset(false); break;
         case 3003: rg_emu_reset(true); break;

@@ -201,6 +201,17 @@ static rg_gui_event_t usbdrive_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t usbpad_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+        usbpad_run();
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
 #ifdef RG_SLEEP_WAKE_GPIO
 static rg_gui_event_t sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
@@ -466,6 +477,8 @@ static void about_handler(rg_gui_option_t *dest)
     #endif
     if (usbdrive_available())
         *dest++ = (rg_gui_option_t){0, _("USB drive mode"), NULL, RG_DIALOG_FLAG_NORMAL, &usbdrive_cb};
+    if (usbpad_available())
+        *dest++ = (rg_gui_option_t){0, _("USB gamepad"), NULL, RG_DIALOG_FLAG_NORMAL, &usbpad_cb};
     #if defined(RG_ENABLE_NETWORKING) && RG_UPDATER_ENABLE
     *dest++ = (rg_gui_option_t){0, _("Check for updates"), NULL, RG_DIALOG_FLAG_NORMAL, &updater_cb};
     #endif
