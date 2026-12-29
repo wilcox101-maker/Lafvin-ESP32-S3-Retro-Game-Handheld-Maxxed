@@ -585,6 +585,17 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     memset(&panicTrace, 0, sizeof(panicTrace));
     panicTraceCleared = true;
 
+    // An app is started with the path of its game (or other file) as boot argument. If that file is
+    // gone, for example deleted on a PC since the last game, say so and go back to the launcher
+    // instead of letting the emulator stop with "ROM load failed" on a crash screen.
+    if (app.bootArgs && strncmp(app.bootArgs, RG_STORAGE_ROOT "/", strlen(RG_STORAGE_ROOT "/")) == 0 &&
+        !rg_storage_exists(app.bootArgs))
+    {
+        RG_LOGE("Boot file not found: '%s'", app.bootArgs);
+        rg_gui_alert(_("File not found"), rg_basename(app.bootArgs));
+        rg_system_exit();
+    }
+
     update_memory_statistics();
     app.lowMemoryMode = statistics.totalMemoryExt == 0;
 
