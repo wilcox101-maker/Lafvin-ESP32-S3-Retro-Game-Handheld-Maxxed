@@ -1,8 +1,10 @@
 #include "pch.h"
+#include "spacecadet.h"
 #include "high_score.h"
 
 #include "options.h"
 #include "pinball.h"
+#include "pb.h"
 #include "score.h"
 
 int high_score::dlg_enter_name;
@@ -12,6 +14,8 @@ char high_score::default_name[32]{};
 high_score_struct* high_score::dlg_hst;
 bool high_score::ShowDialog = false;
 
+
+static bool changed = false; // A game has put a new score in the list
 
 int high_score::read(high_score_struct* table)
 {
@@ -136,6 +140,33 @@ void high_score::show_and_set_high_score_dialog(high_score_struct* table, int sc
 	dlg_enter_name = 1;
 	strncpy(default_name, defaultName, sizeof default_name - 1);
 	ShowDialog = true;
+
+	// The PC game asks for a name here and puts the score in the list when its dialog closes. The kit has no
+	// keyboard, so the score goes in at once under the name the dialog would have offered.
+	place_new_score_into(table, score, default_name, pos);
+	changed = true;
+}
+
+// For the machine: the five best scores, best first, so it can keep them over power-off
+
+int pin_high_score(int place)
+{
+	return place >= 0 && place < 5 && pb::highscore_table[place].Score > 0 ? pb::highscore_table[place].Score : 0;
+}
+
+void pin_set_high_score(int place, int score)
+{
+	if (place < 0 || place >= 5)
+		return;
+	pb::highscore_table[place].Score = score > 0 ? score : -999;
+	pb::highscore_table[place].Name[0] = 0;
+}
+
+bool pin_high_scores_changed(void)
+{
+	bool was = changed;
+	changed = false;
+	return was;
 }
 
 void high_score::RenderHighScoreDialog()

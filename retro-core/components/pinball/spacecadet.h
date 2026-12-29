@@ -41,6 +41,12 @@ bool pin_has_sound(void);
 bool pin_has_music(void);
 void pin_music_enable(bool on);
 
+// The five best scores, best first; 0 where there is none yet. A score that earns a place goes in when its game
+// ends, and pin_high_scores_changed() then says so once. pin_set_high_score() puts back what the machine kept.
+int pin_high_score(int place);
+void pin_set_high_score(int place, int score);
+bool pin_high_scores_changed(void);
+
 // The machine provides this. Shows the message and does not come back.
 void pin_fatal(const char *message);
 
