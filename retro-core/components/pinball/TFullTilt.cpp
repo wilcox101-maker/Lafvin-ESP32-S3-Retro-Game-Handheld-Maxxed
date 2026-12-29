@@ -7,6 +7,8 @@
 #include "loader.h"
 #include "render.h"
 #include "TBall.h"
+#include "TLight.h"
+#include "TLightGroup.h"
 #include "TLine.h"
 #include "timer.h"
 #include "TPinballTable.h"
@@ -233,6 +235,12 @@ TStateBlocker::TStateBlocker(TPinballTable* table, int groupIndex) : TCollisionC
 			                           &StateActive[state], visual.CollisionGroup, table->CollisionCompOffset, 0);
 	}
 	StepTime = loader::query_float_attribute(groupIndex, 0, 903, 0.1f);
+	if (!std::isnan(loader::query_float_attribute(groupIndex, 0, 407, NAN)))
+	{
+		auto times = loader::query_float_attribute(groupIndex, 0, 407);
+		UpTime = static_cast<int>(times[0]);
+		WarnTime = static_cast<int>(times[1]);
+	}
 	StartState = static_cast<int>(loader::query_float_attribute(groupIndex, 0, 409, -1.0f));
 	Threshold = 1000000000.0f;
 	SetState(StartState);
@@ -298,7 +306,7 @@ int TStateBlocker::Message(int code, float value)
 	case FtBlockerReportIn:
 		if (Timer)
 			timer::kill(Timer);
-		Timer = timer::set(std::max(value, 0.0f), this, ReportTimer);
+		Timer = value < 0.0f ? 0 : timer::set(value, this, ReportTimer);
 		break;
 	default:
 		break;
@@ -312,7 +320,7 @@ void TStateBlocker::StepTimer(int timerId, void* caller)
 	part->MoveTimer = 0;
 	if (part->Target == part->State)
 	{
-		control::handler(61, part);
+		control::handler(FtBlockerReached, part);
 		return;
 	}
 	part->SetState(part->State + (part->Target > part->State ? 1 : -1));
@@ -324,4 +332,155 @@ void TStateBlocker::ReportTimer(int timerId, void* caller)
 	auto part = static_cast<TStateBlocker*>(caller);
 	part->Timer = 0;
 	control::handler(60, part);
+}
+
+// ---- light sweep ----
+// The table is cut into 15 by 25 cells and every light is filed under the cell it sits in. A sweep walks a ring of
+// cells outwards from its centre (or inwards to it), one cell of radius per step, and each light on the ring looks
+// lit for a moment.
+
+TLightSweep::TLightSweep(TPinballTable* table, int groupIndex) : TPinballComponent(table, groupIndex, false)
+{
+	GroupIndex = groupIndex;
+}
+
+// Done at the first sweep, when every light of the table exists
+void TLightSweep::FileLights()
+{
+	auto table = PinballTable;
+	Filed = true;
+	// the lights' own positions give the area to cut up
+	float maxX = -1e9f, maxY = -1e9f;
+	MinX = MinY = 1e9f;
+	for (auto light : table->LightGroup->List)
+	{
+		auto pos = loader::query_float_attribute(light->GroupIndex, 0, 501, NAN);
+		if (std::isnan(pos))
+			continue;
+		auto xy = loader::query_float_attribute(light->GroupIndex, 0, 501);
+		MinX = std::min(MinX, xy[0]);
+		maxX = std::max(maxX, xy[0]);
+		MinY = std::min(MinY, xy[1]);
+		maxY = std::max(maxY, xy[1]);
+	}
+	if (maxX <= MinX || maxY <= MinY)
+		return;
+	CellW = (maxX - MinX) / Columns;
+	CellH = (maxY - MinY) / Rows;
+	for (auto light : table->LightGroup->List)
+	{
+		if (std::isnan(loader::query_float_attribute(light->GroupIndex, 0, 501, NAN)))
+			continue;
+		auto xy = loader::query_float_attribute(light->GroupIndex, 0, 501);
+		int column = std::max(0, std::min(Columns - 1, static_cast<int>((xy[0] - MinX) / CellW)));
+		int row = std::max(0, std::min(Rows - 1, static_cast<int>((xy[1] - MinY) / CellH)));
+		Cells[row * Columns + column].push_back(light);
+	}
+}
+
+void TLightSweep::Stop()
+{
+	if (Timer)
+		timer::kill(Timer);
+	Timer = 0;
+}
+
+int TLightSweep::Message(int code, float value)
+{
+	switch (code)
+	{
+	case 1011:
+	case 1020:
+	case 1024:
+		Stop();
+		break;
+	case FtSweepStart:
+		{
+			Stop();
+			if (!Filed)
+				FileLights();
+			// sweep N's settings are in the Nth group after this part's own
+			int sweep = static_cast<int>(value);
+			StepTime = loader::query_float_attribute(GroupIndex, sweep, 1602, 0.1f);
+			LitTime = loader::query_float_attribute(GroupIndex, sweep, 1604, StepTime);
+			CenterColumn = CenterRow = 0;
+			if (!std::isnan(loader::query_float_attribute(GroupIndex, sweep, 1600, NAN)))
+			{
+				auto xy = loader::query_float_attribute(GroupIndex, sweep, 1600);
+				CenterColumn = std::max(0, std::min(Columns - 1, static_cast<int>((xy[0] - MinX) / CellW)));
+				CenterRow = std::max(0, std::min(Rows - 1, static_cast<int>((xy[1] - MinY) / CellH)));
+			}
+			Outwards = static_cast<int>(loader::query_float_attribute(GroupIndex, sweep, 1601, 0.0f)) != 0;
+			PassesLeft = static_cast<int>(loader::query_float_attribute(GroupIndex, sweep, 1603, 1.0f));
+			// far enough to reach the farthest corner
+			int dx = std::max(CenterColumn, Columns - 1 - CenterColumn), dy = std::max(CenterRow, Rows - 1 - CenterRow);
+			MaxRadius = static_cast<int>(sqrtf(static_cast<float>(dx * dx + dy * dy)));
+			Radius = Outwards ? 0 : MaxRadius;
+			Step();
+			break;
+		}
+	default:
+		break;
+	}
+	return 0;
+}
+
+void TLightSweep::Step()
+{
+	bool passDone = false;
+	if (Outwards)
+		passDone = ++Radius > MaxRadius;
+	else
+		passDone = --Radius < 0;
+	if (passDone)
+	{
+		if (--PassesLeft <= 0)
+		{
+			control::handler(60, this);
+			return;
+		}
+		Radius = Outwards ? 0 : MaxRadius;
+	}
+	Ring(Radius);
+	Timer = timer::set(StepTime, this, StepTimer);
+}
+
+void TLightSweep::StepTimer(int timerId, void* caller)
+{
+	auto sweep = static_cast<TLightSweep*>(caller);
+	sweep->Timer = 0;
+	sweep->Step();
+}
+
+void TLightSweep::Cell(int column, int row)
+{
+	if (column < 0 || column >= Columns || row < 0 || row >= Rows)
+		return;
+	for (auto light : Cells[row * Columns + column])
+		light->Message(FtLiteShowLit, LitTime);
+}
+
+// The cells of a circle, by the usual midpoint walk around one eighth of it
+void TLightSweep::Ring(int radius)
+{
+	int x = 0, y = radius, error = 1 - radius;
+	while (x <= y)
+	{
+		Cell(CenterColumn + x, CenterRow - y);
+		Cell(CenterColumn - x, CenterRow - y);
+		Cell(CenterColumn + x, CenterRow + y);
+		Cell(CenterColumn - x, CenterRow + y);
+		Cell(CenterColumn + y, CenterRow - x);
+		Cell(CenterColumn - y, CenterRow - x);
+		Cell(CenterColumn + y, CenterRow + x);
+		Cell(CenterColumn - y, CenterRow + x);
+		x++;
+		if (error < 0)
+			error += 2 * x + 1;
+		else
+		{
+			y--;
+			error += 2 * (x - y) + 1;
+		}
+	}
 }

@@ -3,6 +3,7 @@
 
 #include "control.h"
 #include "timer.h"
+#include "TFullTilt.h"
 
 TTimer::TTimer(TPinballTable* table, int groupIndex) : TPinballComponent(table, groupIndex, true)
 {
@@ -15,8 +16,11 @@ int TTimer::Message(int code, float value)
 	{
 		if (Timer)
 			timer::kill(Timer);
-		Timer = timer::set(value, this, TimerExpired);
+		// Full Tilt stops a timer by starting it with a negative time
+		Timer = value < 0.0f ? 0 : timer::set(value, this, TimerExpired);
 	}
+	else if (code == FtTimerLeft)
+		return Timer ? static_cast<int>(timer::time_left(Timer) * 1000.0f) : 0;
 	else if (code == 1011 || code == 1022 || code == 1024)
 	{
 		if (Timer)

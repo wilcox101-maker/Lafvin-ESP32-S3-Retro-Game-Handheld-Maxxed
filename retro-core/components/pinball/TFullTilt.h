@@ -13,7 +13,8 @@ class TLine;
 enum ft_event
 {
 	FtLevelDown = 85, // a level trigger was crossed towards its first level
-	FtLevelUp = 86, // ... towards its second level
+	FtLevelUp = 86, // ... towards its second level; a ramp reports it for a ball that takes it
+	FtBlockerReached = 87, // a blocker has finished walking to the state it was sent to
 };
 
 // Messages the rules send to these parts
@@ -24,6 +25,13 @@ enum ft_message
 	FtBlockerReportIn = 72, // report 60 after "value" seconds
 	FtPartOff = 73, // diverter, magnet: stop acting on the ball
 	FtPartOn = 74,
+	FtHoleRelease = 75, // hole: let the held ball go after "value" seconds
+	FtTimerLeft = 76, // timer: returns the milliseconds left (0: not running)
+	FtSweepStart = 77, // light sweep: run sweep number "value"
+	// lights, for a show: look lit or dark whatever the light's real state ("value" seconds, 0: until ended)
+	FtLiteShowLit = -24,
+	FtLiteShowDark = -25,
+	FtLiteShowEnd = -26,
 };
 
 // Type 1035: a line across a lane that moves the ball from one collision level to the other, both ways
@@ -79,6 +87,28 @@ public:
 	int State{-1}, StartState{-1}, Target{-1}, StateCount{};
 	int Timer{}, MoveTimer{};
 	float StepTime{};
+	int UpTime{55}, WarnTime{5}; // seconds the rules keep it up, and how many of the last ones they warn for
 	int RaiseSound{}, LowerSound{};
 	int PlayerState[4]{};
+};
+
+// Type 1038: a ring of lights that grows from a point of the table (or shrinks to it), a few times over
+class TLightSweep : public TPinballComponent
+{
+public:
+	TLightSweep(TPinballTable* table, int groupIndex);
+	int Message(int code, float value) override;
+	void Stop();
+	void FileLights();
+	bool Filed{};
+	void Step();
+	void Ring(int radius);
+	void Cell(int column, int row);
+	static void StepTimer(int timerId, void* caller);
+	static const int Columns = 15, Rows = 25;
+	std::vector<TPinballComponent*> Cells[Columns * Rows];
+	float MinX{}, MinY{}, CellW{1}, CellH{1};
+	int GroupIndex{}, Timer{};
+	float StepTime{}, LitTime{};
+	int CenterColumn{}, CenterRow{}, Outwards{}, PassesLeft{}, Radius{}, MaxRadius{};
 };

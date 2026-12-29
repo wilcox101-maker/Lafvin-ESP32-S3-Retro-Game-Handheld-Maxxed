@@ -4,6 +4,8 @@
 #include "pch.h"
 #include "control.h"
 
+#include "ft_dragon.h"
+
 #include "pb.h"
 #include "pinball.h"
 #include "TDrain.h"
@@ -22,11 +24,14 @@ void ft_rules::make_links(TPinballTable* t)
 {
 	table = t;
 	game_over = false;
+	if (pb::FullTiltTable == 1)
+		ft_dragon::make_links(t);
 }
 
 void ft_rules::clear_links()
 {
 	table = nullptr;
+	ft_dragon::clear_links();
 }
 
 static void ball_drained()
@@ -47,6 +52,11 @@ void ft_rules::handler(int code, TPinballComponent* part)
 {
 	if (!table)
 		return;
+	if (pb::FullTiltTable == 1)
+	{
+		ft_dragon::handler(code, part);
+		return;
+	}
 	if (dynamic_cast<TDrain*>(part))
 	{
 		if (code == 63)
@@ -71,6 +81,11 @@ void ft_rules::handler(int code, TPinballComponent* part)
 
 void ft_rules::table_event(int code)
 {
+	if (pb::FullTiltTable == 1)
+	{
+		ft_dragon::table_event(code);
+		return;
+	}
 	if (code == 1024)
 		game_over = false;
 }

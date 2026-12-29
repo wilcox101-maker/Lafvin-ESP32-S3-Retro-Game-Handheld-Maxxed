@@ -25,5 +25,9 @@ The script holds the plunger for a second every ten seconds and works the two fl
 launch a ball, score and lose it. Last run with the Windows XP files (PINBALL.DAT of 928,700 bytes): 1500 frames, the
 score reaches 5000, the ball drains and the next is served.
 
-Full Tilt!'s Dragon's Keep: give the table file itself, `/tmp/pinball-harness /path/to/DRAGON/DRAGON.DAT 3600`. Last
-run (2026-12-29, free-play rules): 3600 frames, sound files found, three balls served, score 13000.
+Full Tilt!'s Dragon's Keep: give the table file itself, `/tmp/pinball-harness /path/to/DRAGON/DRAGON.DAT 3600`
+(`DRAGON.EXE` next to it supplies the message texts). A third word `soak` presses the buttons at made-up moments and
+starts a new game every three minutes, for long unattended runs; build with `-DFT_TRACE` to get every rule event and
+message on stderr, and with `-fsanitize=address,undefined` to catch memory faults. Last run (2026-12-29, the table's
+own rules): 60000 frames of `soak` with both sanitizers, no fault; skill shot, gems quest, two-ball play, bonus count
+and game over seen. `CADET.DAT`, 1800 frames: last picture and sound identical to the build before these changes.

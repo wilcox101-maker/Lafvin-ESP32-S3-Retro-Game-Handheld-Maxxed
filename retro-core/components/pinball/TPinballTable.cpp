@@ -193,6 +193,9 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 			case 1043:
 				new TDiverter(this, groupIndex);
 				break;
+			case 1038:
+				new TLightSweep(this, groupIndex);
+				break;
 			default:
 				continue;
 			}
@@ -414,6 +417,7 @@ int TPinballTable::Message(int code, float value)
 		else
 		{
 			CheatsUsed = 0;
+			MultiballCount = 0;
 			Message(1024, 0.0);
 			auto ball = BallList[0];
 			ball->Position.Y = 0.0;
@@ -647,7 +651,43 @@ void TPinballTable::tilt_timeout(int timerId, void* caller)
 	{
 		for (auto ball : table->BallList)
 		{
+			if (pb::FullTiltTable && !ball->ActiveFlag)
+				continue;
 			table->Drain->Collision(ball, &vec, &vec, 0.0, nullptr);
 		}
 	}
+}
+
+TBall* TPinballTable::AddBall(float x, float y)
+{
+	TBall* ball = nullptr;
+	for (auto current : BallList)
+	{
+		if (!current->ActiveFlag)
+		{
+			ball = current;
+			break;
+		}
+	}
+	if (!ball)
+	{
+		if (BallList.size() >= 8)
+			return nullptr;
+		ball = new TBall(this);
+		BallList.push_back(ball);
+	}
+	ball->Message(1024, 0.0f);
+	ball->ActiveFlag = 1;
+	ball->Position.X = x;
+	ball->Position.Y = y;
+	return ball;
+}
+
+int TPinballTable::BallCountNear(float x, float y, float margin)
+{
+	int count = 0;
+	for (auto ball : BallList)
+		if (ball->ActiveFlag && fabsf(ball->Position.X - x) <= margin && fabsf(ball->Position.Y - y) <= margin)
+			count++;
+	return count;
 }

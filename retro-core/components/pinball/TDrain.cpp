@@ -3,6 +3,7 @@
 
 
 #include "control.h"
+#include "pb.h"
 #include "loader.h"
 #include "TBall.h"
 #include "timer.h"
@@ -31,6 +32,16 @@ int TDrain::Message(int code, float value)
 void TDrain::Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef, TEdgeSegment* edge)
 {
 	ball->Message(1024, 0.0);
+	if (pb::FullTiltTable)
+	{
+		// several balls may be in play: only the last one ends the turn
+		if (--PinballTable->MultiballCount > 0)
+		{
+			control::handler(63, this);
+			return;
+		}
+		PinballTable->MultiballCount = 0;
+	}
 	PinballTable->BallInSink = 1;
 	Timer = timer::set(TimerTime, this, TimerCallback);
 	control::handler(63, this);

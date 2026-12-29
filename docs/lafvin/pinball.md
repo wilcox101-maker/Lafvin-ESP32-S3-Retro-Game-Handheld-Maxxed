@@ -90,10 +90,18 @@ either: the engine reads your own `DRAGON.DAT` or `PIRATES.DAT`, and nothing fro
 
 State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit, not yet offered in the Pinball tab:
 
-- Dragon's Keep loads and plays in "free play": the table draws, a ball is launched, flippers, bumpers, ramps and
-  the sword gate work, balls are counted, and every hit scores a flat 500. None of the table's own missions, lights
-  or scoring are there yet (`ft_rules.cpp`).
+- Dragon's Keep plays with its own rules (`ft_dragon.cpp`): the skill shot, the sword and ball saver, the quests
+  (gems, wizard, prison, gargoyle, well, dragon), the locks and the two-, three- and four-ball play, bonus count and
+  jackpots. The rules were written afresh from a reading of the game program; they are not a copy of it. In a
+  16-minute unattended run the skill shot, the gems quest, two-ball play, the bonus count and game over were all
+  seen; the other quests have not come up in a test yet, and none of it has been compared side by side with the
+  original running.
+- The words in the message box are read from your own `DRAGON.EXE`, which must sit next to `DRAGON.DAT`
+  (`ft_text.cpp`); without it the table plays and the box stays empty. No text of the game is in this repository.
 - New part kinds (`TFullTilt.cpp`): the line that moves a ball between the table's levels, the accelerator, the
-  diverter, and the blocker with several shapes. Also: three or more flippers, throw directions given as two points,
-  ramps without an entrance line.
-- Still to build: the light sweep, Skulduggery's magnets, self-firing launcher and second ball, and both rule sets.
+  diverter, the blocker with several shapes, and the light sweep. Also: three or more flippers, throw directions
+  given as two points, ramps without an entrance line, lights that look lit or dark for a show without losing their
+  state, holes that wait for the rules, and several balls at once (`TPinballTable::AddBall`, after k4zmu2a's).
+- Not there yet for Dragon's Keep: the small pictures the original draws in the message box, its music, and a
+  measurement of memory on the kit.
+- Still to build: Skulduggery's magnets, self-firing launcher and fourth flipper, and its rule set.
