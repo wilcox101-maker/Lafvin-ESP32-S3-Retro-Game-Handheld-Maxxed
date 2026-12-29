@@ -24,6 +24,7 @@ Not affiliated with LAFVIN or with the Retro-Go project. Their names say what th
 | Updates from a `.img` on the card, or from this repository's releases over Wi-Fi | MENU in the launcher |
 | Bluetooth LE game controllers (off until switched on) | Options > Bluetooth pad |
 | Arcade tab: Pac-Man, Ms. Pac-Man, Galaga, Dig Dug, Frogger, 1942, Pinball Action, Donkey Kong from your own sets ([`docs/lafvin/arcade.md`](docs/lafvin/arcade.md)) | Launcher |
+| Pinball tab: 3D Pinball Space Cadet from your own Windows data files ([`docs/lafvin/pinball.md`](docs/lafvin/pinball.md)) | Launcher |
 | Bench trials: screen at 80 MHz, card in SD 1-bit mode, with a speed test | MENU > Bench |
 | Optional battery gauge (two resistors) | build option |
 | Larger memory cache, larger app partitions for the 16 MB flash | built in |

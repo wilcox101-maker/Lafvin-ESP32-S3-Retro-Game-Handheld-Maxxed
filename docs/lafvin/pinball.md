@@ -1,0 +1,63 @@
+# Space Cadet pinball
+
+The **Pinball** tab plays 3D Pinball: Space Cadet, the table that came with Windows. It is part of the `retro-core`
+app, so it needs no partition of its own. It is built for the ESP32-S3 only (it needs the 8 MB of PSRAM).
+
+> **Status: plays on a PC with the real game files (a ball launches, scores, drains and the next one is served). It
+> has been built for the kit but has not run on it.** Speed on the kit is not known. Bench rows 55 to 58 in
+> [`bench-sheet.md`](bench-sheet.md) are the first real test.
+
+## What you need
+
+The game's own data files. They are Microsoft's and are **not** in this repository; copy them from a Windows
+install you own (Windows XP and others keep them in `Program Files\Windows NT\Pinball`, or
+`Program Files (x86)\Microsoft Games\Pinball`).
+
+Copy the whole folder's files into the card's `roms/pin` folder:
+
+| File | Used for |
+|---|---|
+| `PINBALL.DAT` | The table: pictures, shapes, rules. Pick this one in the Pinball tab. |
+| `pinball.exe` | The font of the message boxes is read out of it. Nothing in it is run. Without it the game uses the font in `PINBALL2.MID` (yes, that file is a font) |
+| `SOUND*.WAV` | Sound effects. The game plays silently without them |
+| `PINBALL.MID` | Music. Not played yet |
+
+## Buttons
+
+| Button | Does |
+|---|---|
+| D-pad left | Left flipper |
+| A | Right flipper |
+| B or D-pad down | Plunger: hold to pull, let go to launch |
+| D-pad up | Bump the table from below |
+| SELECT | Bump the table from the left |
+| D-pad right | Bump the table from the right |
+| START | Pause and carry on; after the last ball, a new game |
+| MENU | The firmware's menu (Reset starts a new game) |
+
+Too many bumps tilt the table, as on the real thing.
+
+## How it fits
+
+- The engine is the open-source decompilation of the game by Andrey Muzychenko (MIT licence), taken by way of its
+  Nintendo DS port, which had already removed the PC-only parts. Credits and the list of changes:
+  [`retro-core/components/pinball/README.md`](../../retro-core/components/pinball/README.md).
+- The game draws a 600x416 picture. The kit's screen is 320x240, so each frame is made smaller to 320x221 by blending
+  neighbouring pixels. The DS port's other way, halving every picture when it loads, was tried on the PC and read
+  worse (and the DS port's notes say some table lights draw wrong that way).
+- Pictures stay as 8-bit palette indexes instead of the engine's 32-bit colour. On the PC the game then holds about
+  4 MB, which fits the kit's 8 MB. The pictures were compared with the 32-bit build on 25 frames of a test run: the
+  same, pixel for pixel.
+- Sound effects are mixed in the firmware at 22050 Hz, up to 8 at once.
+
+## Not there yet
+
+- Music.
+- High scores are forgotten at power-off, and there is no save state.
+- One player only (the game's two to four player mode has no menu here).
+- Full Tilt! Pinball's `CADET.DAT` is not handled.
+
+## Testing on a PC
+
+[`tools/tests/pinball`](../../tools/tests/pinball/README.md) runs the same engine with no screen, presses the
+buttons by script and writes pictures and the sound to files.
