@@ -162,8 +162,9 @@ void sms_main(void)
     {
         void *data;
         size_t size;
-        if (!rg_storage_unzip_file(app->romPath, NULL, &data, &size, RG_FILE_ALIGN_16KB))
+        if (!rg_storage_unzip_file(app->romPath, NULL, &data, &size, RG_FILE_ALIGN_32KB))
             RG_PANIC("ROM file unzipping failed!");
+        memset(data + size, 0, -size & 0x7FFF); // The rest of the last page, which the game can see too
         if (!load_rom(data, RG_MAX(0x4000, size), size))
             RG_PANIC("ROM file loading failed!");
     }
