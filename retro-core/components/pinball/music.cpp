@@ -47,7 +47,7 @@ namespace
 	};
 
 	std::vector<uint8_t> file;
-	std::vector<uint8_t> shelf[3];
+	std::vector<uint8_t> shelf[7];
 	int active;
 	track tracks[MAX_TRACKS];
 	int track_count;
@@ -407,16 +407,22 @@ int midi::music_init()
 	for (int i = 0; i < 1 << SINE_BITS; i++)
 		sine[i] = sinf(i * PI2 / (1 << SINE_BITS));
 
-	// Full Tilt! keeps three tunes in its SOUND folder: the table's own, one for a mission and one for multiball.
+	// Full Tilt! keeps a table's tunes in its SOUND folder: TABA1-3 for Space Cadet (the table's own, one for a
+	// mission, one for multiball), TABC1-7 for Dragon's Keep and TABB1-6 for Skulduggery (one a mode).
 	// "file" is the tune being played; the others wait in "shelf", whose slot for the playing tune is empty.
 	active = 0;
 	for (auto& tune : shelf)
 		tune.clear();
-	if (pb::FullTiltMode)
+	if (pb::FullTiltMode || pb::FullTiltTable)
 	{
-		load_tune("SOUND/TABA1.MID", file);
-		load_tune("SOUND/TABA2.MID", shelf[1]);
-		load_tune("SOUND/TABA3.MID", shelf[2]);
+		char name[] = "SOUND/TABA1.MID";
+		name[9] = pb::FullTiltTable == 1 ? 'C' : pb::FullTiltTable == 2 ? 'B' : 'A';
+		int tunes = pb::FullTiltTable ? 7 : 3;
+		for (int n = 0; n < tunes; n++)
+		{
+			name[10] = static_cast<char>('1' + n);
+			load_tune(name, n == 0 ? file : shelf[n]);
+		}
 	}
 	else
 		load_tune("PINBALL.MID", file);
@@ -427,13 +433,22 @@ int midi::music_init()
 	return 1;
 }
 
-// Changes to tune 1, 2 or 3 (SpaceCadetPinball's midi::play_track). Nothing happens if the game has no such
-// tune, as with the Windows table and its one, or if it is already playing and "replay" is false.
+// Changes to a tune by its number, from 1 (SpaceCadetPinball's midi::play_track). Nothing happens if the game has
+// no tunes beyond its one, as with the Windows table, or if the tune is already playing and "replay" is false.
+// A tune the SOUND folder lacks is replaced by tune 1, as Full Tilt!'s own tables do when they load their music.
 int midi::play_track(int number, bool replay)
 {
 	int wanted = number - 1;
-	if (wanted < 0 || wanted > 2 || file.empty() || (wanted != active && shelf[wanted].empty()))
+	if (wanted < 0 || wanted >= static_cast<int>(sizeof shelf / sizeof shelf[0]) || file.empty())
 		return 0;
+	if (wanted != active && shelf[wanted].empty())
+	{
+		if (!pb::FullTiltTable)
+			return 0;
+		wanted = 0;
+		if (active != 0 && shelf[0].empty())
+			return 0;
+	}
 	if (wanted == active && !replay)
 		return 0;
 	if (wanted != active)

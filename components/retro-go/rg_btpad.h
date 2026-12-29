@@ -29,7 +29,7 @@ typedef struct
 } rg_btpad_device_t;
 
 // The keys a controller button can be given to, in this order
-#define RG_BTPAD_NUM_KEYS 6
+#define RG_BTPAD_NUM_KEYS 8
 extern const char *const rg_btpad_key_names[RG_BTPAD_NUM_KEYS];
 
 void rg_btpad_init(void); // starts the radio only if the setting is on

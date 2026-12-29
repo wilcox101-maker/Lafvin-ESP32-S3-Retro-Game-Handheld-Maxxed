@@ -92,6 +92,23 @@ public:
 	int PlayerState[4]{};
 };
 
+// Type 1042: a magnet under the table. While the rules have it switched on it pulls a ball inside its circle towards
+// the centre; a ball that gets there is reported as a hit and the pull rests for a moment
+class TMagnet : public TCollisionComponent
+{
+public:
+	TMagnet(TPinballTable* table, int groupIndex);
+	int Message(int code, float value) override;
+	void Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef,
+	               TEdgeSegment* edge) override;
+	int FieldEffect(TBall* ball, vector_type* vecDst) override;
+	static void RestOver(int timerId, void* caller);
+	circle_type Circle{};
+	float Pull{};
+	int Resting{}, Timer{};
+	field_effect_type Field{};
+};
+
 // Type 1038: a ring of lights that grows from a point of the table (or shrinks to it), a few times over
 class TLightSweep : public TPinballComponent
 {

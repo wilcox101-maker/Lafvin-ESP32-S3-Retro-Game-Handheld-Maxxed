@@ -228,9 +228,11 @@ namespace
 			Box->Clear();
 	}
 
+	// The original stops what is playing and starts the tune from its beginning, the same tune included
 	void music(int track)
 	{
 		ft_dragon::music_wanted = track;
+		midi::play_track(track, true);
 	}
 
 	int balls()
@@ -856,8 +858,12 @@ namespace
 	{
 		if (code == TimeUp)
 		{
-			if (!EndOfBall && (DrainState == 2 || DrainState == 3))
+			// 3: the ball saver gives the ball back, fired at once; 2: a new ball is served
+			if (!EndOfBall && DrainState == 3)
+				tell(s_plunger1, PlungerAddBall, 0.96f);
+			else if (!EndOfBall && DrainState == 2)
 				tell(s_plunger1, PlungerServe, 0.96f);
+			DrainState = 0;
 			return;
 		}
 		if (code != Hit)
@@ -873,7 +879,7 @@ namespace
 		{
 			// ball saver: the same ball comes back
 			DrainState = 3;
-			tell(drain, TiltLock);
+			tell(drain, Reset);
 			T->BallInSink = 1;
 			drain_rule(TimeUp, part);
 			return;

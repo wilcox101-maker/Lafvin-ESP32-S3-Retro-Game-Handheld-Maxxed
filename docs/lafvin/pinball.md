@@ -141,6 +141,52 @@ State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit:
   diverter, the blocker with several shapes, and the light sweep. Also: three or more flippers, throw directions
   given as two points, ramps without an entrance line, lights that look lit or dark for a show without losing their
   state, holes that wait for the rules, and several balls at once (`TPinballTable::AddBall`, after k4zmu2a's).
-- Not there yet for Dragon's Keep: the small pictures the original draws in the message box, its music, and a
-  measurement of memory on the kit.
+- Not there yet for Dragon's Keep: the small pictures the original draws in the message box, and a measurement
+  of memory on the kit.
+
+### Skulduggery on the card
+
+From the game's `PIRATES` folder copy these into a folder of their own, for example `roms/pin/pirates`, and pick
+`PIRATES.DAT` in the Pinball tab:
+
+| From the game | Onto the card | What for |
+|---|---|---|
+| `PIRATES.DAT` | `roms/pin/pirates/PIRATES.DAT` | The table: pictures, parts, sound list |
+| `PIRATES.EXE` | `roms/pin/pirates/PIRATES.EXE` | Only read for the words in the message box; nothing in it is run. Without it the box stays empty |
+| `SOUND` folder | `roms/pin/pirates/SOUND/` | Sound effects. Silent without it |
+
+The cannon that launches the ball fires on one press of the plunger button; there is nothing to hold. The two upper
+flippers move with the lower ones on their side. Memory, measured on a 64-bit PC over a 10,000-frame game with
+sounds: 5.0 MB at the peak (`CADET.DAT`: 4.3 MB); the kit has 8 MB.
+
+State on 2026-12-29, **PC test only**, never on a kit:
+
+- Skulduggery plays with its own rules (`ft_pirates.cpp`), written afresh from a static reading of the game
+  program, as for Dragon's Keep: the skill shot, the ball saver, the letters that start a quest, the eight quests
+  and the three special modes, coins and treasures, the map, the chest, the locks and several balls at once, the
+  magnets, the multiplier, the bonus count and tilt. Seen in unattended runs: skill shot, quests starting and
+  timing out, ramps, drops, bumpers, kickback, ball saves, bonus count, game over and high scores. A scripted run
+  started every mode but one and hit every part in each, with several balls on the table, under the address
+  checker without a fault. Nothing has been compared side by side with the original running, and most of the
+  quests have not been played through to their awards.
+- New for this table: the launcher (`TPlunger`, a plunger with no picture), the magnet (`TMagnet` in
+  `TFullTilt.cpp`), kickouts and the kickback that the rules switch on and off, and ramps that tell the rules when
+  a ball gets on and which end it leaves by. That last one also mends Dragon's Keep, whose drawbridge and tower
+  ramp rules waited for a report that never came.
+- A ball that stops moving away from the flippers is nudged, and taken off and served again if that does not help:
+  the original does the same (its engine counts a slow ball and asks the rules; k4zmu2a's current
+  `pb::timed_frame` and `control::UnstuckBall` do it for Space Cadet). On top of that, and not from the original, a
+  ball that has left the table altogether is served again; one run lost a ball through a thin wall on the upper
+  level before this was there, and the cause in the collision code has not been found.
+- The ball saver on both tables now gives exactly one ball back.
+- Not there yet: the pictures in the message box, memory measured on the kit.
+
+### Music on the two tables
+
+Both tables play the tunes in their `SOUND` folder through the same small synthesiser as Space Cadet: `TABC1.MID`
+to `TABC7.MID` for Dragon's Keep, `TABB1.MID` to `TABB6.MID` for Skulduggery. The rules pick a tune for the mode
+(the table's own, one a quest, one for game over), and each change starts the tune from its beginning, as the
+original does; a tune the folder lacks is replaced by the first. The tunes use a bass, guitars or a marimba, and
+drums, which the synthesiser has. PC test only: the tunes are found and mixed in over a 20,000-frame game on each
+table; nobody has listened to them yet.
 - Still to build: Skulduggery's magnets, self-firing launcher and fourth flipper, and its rule set.

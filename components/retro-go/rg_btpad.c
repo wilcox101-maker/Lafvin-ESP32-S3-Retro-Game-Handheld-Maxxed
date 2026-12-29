@@ -10,9 +10,12 @@
 #define SETTING_BTPAD_NAME   "BtPadName"
 #define SETTING_BTPAD_MAP    "BtPadMap"
 
-const char *const rg_btpad_key_names[RG_BTPAD_NUM_KEYS] = {"A", "B", "SELECT", "START", "MENU", "OPTION"};
-static const uint32_t key_masks[RG_BTPAD_NUM_KEYS] = {RG_KEY_A, RG_KEY_B, RG_KEY_SELECT, RG_KEY_START, RG_KEY_MENU, RG_KEY_OPTION};
-static uint8_t button_map[RG_BTPAD_NUM_KEYS] = {1, 2, 0, 0, 0, 0};
+// The first six are what the handheld has itself. L and R are extra keys a pad can bring; the GBA
+// app uses them as the shoulder buttons. (X and Y would go the same way once a core reads them.)
+const char *const rg_btpad_key_names[RG_BTPAD_NUM_KEYS] = {"A", "B", "SELECT", "START", "MENU", "OPTION", "L", "R"};
+static const uint32_t key_masks[RG_BTPAD_NUM_KEYS] = {RG_KEY_A, RG_KEY_B, RG_KEY_SELECT, RG_KEY_START, RG_KEY_MENU, RG_KEY_OPTION,
+                                                      RG_KEY_L, RG_KEY_R};
+static uint8_t button_map[RG_BTPAD_NUM_KEYS] = {1, 2, 0, 0, 0, 0, 0, 0};
 static volatile uint32_t pad_dirs, pad_buttons;
 static volatile rg_btpad_state_t state = RG_BTPAD_OFF;
 static char status[64] = "Off";
@@ -444,8 +447,9 @@ static void start_stack(void)
 void rg_btpad_init(void)
 {
     char *text = rg_settings_get_string(NS_GLOBAL, SETTING_BTPAD_MAP, NULL);
-    unsigned m[RG_BTPAD_NUM_KEYS];
-    if (text && sscanf(text, "%u,%u,%u,%u,%u,%u", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == RG_BTPAD_NUM_KEYS)
+    unsigned m[RG_BTPAD_NUM_KEYS] = {0};
+    // A setting saved before L and R were added holds six numbers: those two stay unset
+    if (text && sscanf(text, "%u,%u,%u,%u,%u,%u,%u,%u", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &m[6], &m[7]) >= 6)
         for (int i = 0; i < RG_BTPAD_NUM_KEYS; i++)
             button_map[i] = m[i] <= RG_HIDPAD_MAX_BUTTONS ? m[i] : 0;
     free(text);
@@ -641,7 +645,9 @@ void rg_btpad_set_button(int key, int button)
     if (key < 0 || key >= RG_BTPAD_NUM_KEYS || button < 0 || button > RG_HIDPAD_MAX_BUTTONS)
         return;
     button_map[key] = button;
-    char text[32];
-    snprintf(text, sizeof(text), "%d,%d,%d,%d,%d,%d", button_map[0], button_map[1], button_map[2], button_map[3], button_map[4], button_map[5]);
+    char text[48];
+    int n = 0;
+    for (int i = 0; i < RG_BTPAD_NUM_KEYS; i++)
+        n += snprintf(text + n, sizeof(text) - n, i ? ",%d" : "%d", button_map[i]);
     rg_settings_set_string(NS_GLOBAL, SETTING_BTPAD_MAP, text);
 }

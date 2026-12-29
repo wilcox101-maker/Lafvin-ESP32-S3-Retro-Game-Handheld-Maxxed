@@ -17,7 +17,8 @@ public:
 
 	int PullbackTimer_;
 	int BallFeedTimer_;
-	int Relaunch{}; // Full Tilt: balls still to be fed and fired without the player
+	int Relaunch{};
+	bool Launcher{}; // Full Tilt type 1034: no picture, one press fires at full strength // Full Tilt: balls still to be fed and fired without the player
 	int MaxPullback;
 	int PullbackIncrement;
 	float Unknown4F;
