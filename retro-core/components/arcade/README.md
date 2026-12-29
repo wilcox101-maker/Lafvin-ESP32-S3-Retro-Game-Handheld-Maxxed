@@ -4,7 +4,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 
 | File | What |
 |---|---|
-| `z80.c`, `z80.h` | Z80 CPU. Written for this project; undocumented flags per Sean Young, "The Undocumented Z80 Documented" 0.91 |
+| `z80.c`, `z80.h` | Z80 CPU. Written for this project; undocumented flags per Sean Young, "The Undocumented Z80 Documented" 0.91. Also used by SMS Plus (`smsplus/cpu/z80_gpl.c`) |
 | `arcade.c`, `arcade.h` | Game list, loading, graphics decoding and drawing, save states, turning the picture upright |
 | `zip.c` | Finds a set's files in its zip by checksum or name (PKWARE APPNOTE 4.3; inflate from miniz) |
 | `sound.c` | Namco 3-voice wavetable sound; AY-3-8910; SN76496 |

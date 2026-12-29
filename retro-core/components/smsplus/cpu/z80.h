@@ -3,6 +3,12 @@
 
 #include "cpuintrf.h"
 
+/* 0: z80_gpl.c, the arcade tab's own Z80 (GPL-2.0). 1: the old core in z80.c, not for commercial use.
+ * Build with SMS_OLD_Z80=1 in the environment to get the old one back. */
+#ifndef SMS_OLD_Z80
+#define SMS_OLD_Z80 0
+#endif
+
 
 enum
 {
@@ -75,5 +81,10 @@ void z80_set_context (void *src);
 void z80_set_irq_line(int irqline, int state);
 void z80_reset_cycle_count(void);
 int z80_get_elapsed_cycles(void);
+/* The new core keeps its registers to itself: call z80_regs_out before reading them in Z80 (saving a state),
+ * z80_regs_in after changing them (loading one). z80_get_pc is right at any time, also in a port handler. */
+void z80_regs_out(void);
+void z80_regs_in(void);
+unsigned z80_get_pc(void);
 
 #endif

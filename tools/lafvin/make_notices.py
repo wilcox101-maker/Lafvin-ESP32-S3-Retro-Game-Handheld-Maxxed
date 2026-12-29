@@ -84,7 +84,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."""
 INTRO = """Licences of the LAFVIN kit firmware
 
 The image holds several programs with different licences. Some of them may not be used commercially (Snes9x, fMSX, and
-the processor emulators inside SMS Plus and Gwenesis), so do not sell this firmware or a device with it installed.
+the processor emulators inside Gwenesis), so do not sell this firmware or a device with it installed.
 
 Source code: https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed
 at the tag or commit the image was built from. Built with ESP-IDF v5.3.2 (https://github.com/espressif/esp-idf).
@@ -125,13 +125,18 @@ def main():
 
     public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES and no MSX in it
     parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith(("Snes9x", "fMSX")))]
+    if os.environ.get("SMS_OLD_Z80") != "1":  # the setting that smsplus/CMakeLists.txt reads
+        parts = [part for part in parts if not part[1].endswith("smsplus/cpu/z80.c")]
     parts += [(t, os.path.join(ROOT, f), h) for t, f, h in LATER if os.path.exists(os.path.join(ROOT, f))]
     if not args.no_idf:
         idf = os.environ.get("IDF_PATH") or sys.exit("IDF_PATH is not set: load ESP-IDF's export.sh, or use --no-idf")
         parts += [(t, os.path.join(idf, "components", f), h) for t, f, h in IDF]
         parts += [(t, os.path.join(ROOT, f), h) for t, f, h in USB]
 
-    out = [INTRO.replace("Snes9x, fMSX, and\nthe processor", "the\nprocessor") if public else INTRO]
+    intro = INTRO.replace("Snes9x, fMSX, and\nthe processor", "the\nprocessor") if public else INTRO
+    if os.environ.get("SMS_OLD_Z80") == "1":
+        intro = intro.replace("inside Gwenesis", "inside SMS Plus and Gwenesis")
+    out = [intro]
     for title, path, how in parts:
         if not os.path.exists(path):
             sys.exit(f"missing: {path}\n(for: {title})")

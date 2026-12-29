@@ -4,7 +4,7 @@ What the kit's image is made of, under which licence, and what has to come with 
 files on 2026-12-29 (main `21dd438`) and from the image 1.46-lafvin.15. This is a maintainer's reading, not legal
 advice.
 
-**In short: free of charge only.** Four parts may not be used commercially, so nobody may sell this firmware or a
+**In short: free of charge only.** Three parts may not be used commercially, so nobody may sell this firmware or a
 device with it installed. There is no published release yet; the open points below come first.
 
 ## What is in each app
@@ -24,7 +24,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | | Game Boy: gnuboy. PC Engine: PCE-GO | GPL-2.0 | their `COPYING`; the files carry no notice |
 | | SNES: Snes9x 2005 | **non-commercial**, with GPL-2.0-or-later parts | `snes9x/src/LICENSE` |
 | | Master System, Game Gear, Coleco: SMS Plus | GPL-2.0-or-later | file headers |
-| | its Z80 processor | **non-commercial** | `smsplus/cpu/z80.c` |
+| | its Z80 processor | GPL-2.0, this project's own, shared with Arcade | `smsplus/cpu/z80_gpl.c`, `arcade/z80.c` |
 | | Lynx: Handy | zlib | `handy/license.txt` |
 | | Game & Watch | GPL-3.0-or-later; processors BSD-3-Clause | `gw_sys/gw_system.c`, `cpus/sm510base.c` |
 | | Arcade boards, Ultimate Pinball player | GPL-2.0, this project's own | `arcade/README.md`; `winpin` has no notice yet |
@@ -54,8 +54,8 @@ message texts, which came with the port; whether the source release covers them 
    code also does not go with code that is GPL-2.0 only. All of these mixes are Retro-Go's; its README names fMSX as
    an exception, and does not mention the others.
    A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
-   and the same setting for `make_notices.py`. The processors of Master System, Game Gear, ColecoVision and Mega Drive
-   are still in it. The kit's own builds keep both systems.
+   and the same setting for `make_notices.py`. Mega Drive's processors are still
+   in it ([what could replace them](processors.md)). The kit's own builds keep both systems.
 3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,

@@ -30,7 +30,7 @@ uint8 data_bus_pullup   = 0x00;
 /* Read unmapped memory */
 uint8 z80_read_unmapped(void)
 {
-  uint16 pc = (Z80.pc.w.l - 1) & 0xFFFF;
+  uint16 pc = (z80_get_pc() - 1) & 0xFFFF;
   uint8 data = cpu_readmap[pc >> 13][pc & 0x03FF];
   return (data | data_bus_pullup);
 }
