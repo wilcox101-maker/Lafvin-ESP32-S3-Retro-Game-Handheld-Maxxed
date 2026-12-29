@@ -1,6 +1,12 @@
-set(COMPONENT_SRCDIRS "src/bus src/cpus/M68K src/io src/savestate src/sound src/vdp")
-set(COMPONENT_ADD_INCLUDEDIRS ". src/bus src/cpus/M68K src/io src/savestate src/sound src/vdp")
-# MD_OLD_Z80=1 in the environment brings back the old Z80 core, which is not for commercial use
+# Two switches in the environment bring back the old processor cores, which are not for commercial use:
+# MD_OLD_Z80=1 the old Z80, MD_OLD_68K=1 the old 68000. Clean before changing them
+if("$ENV{MD_OLD_68K}" STREQUAL "1")
+    set(MD_68K src/cpus/M68K)
+else()
+    set(MD_68K src/cpus/m68000)
+endif()
+set(COMPONENT_SRCDIRS "src/bus ${MD_68K} src/io src/savestate src/sound src/vdp")
+set(COMPONENT_ADD_INCLUDEDIRS ". src/bus ${MD_68K} src/io src/savestate src/sound src/vdp")
 if("$ENV{MD_OLD_Z80}" STREQUAL "1")
     string(APPEND COMPONENT_SRCDIRS " src/cpus/Z80")
     string(APPEND COMPONENT_ADD_INCLUDEDIRS " src/cpus/Z80")
