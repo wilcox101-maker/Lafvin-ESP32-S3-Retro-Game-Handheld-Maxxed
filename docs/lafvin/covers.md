@@ -19,8 +19,13 @@ Then copy `D:\covers\romart` onto the root of the card. The tool only reads the 
   `none` in `covers-report.csv`.
 - **By hand.** `--names my.csv` with lines of `system,game file,picture`. The picture is a file on the PC, or a title
   from the libretro library.
+- **Pinball and Ultimate Pinball.** No library has pictures for these two tabs. Each table's own art, saved from its
+  game folder, works well through `--names` (`pin,CADET.DAT,D:\covers\cadet.png`).
+- **Check `arc` by eye.** A scraper can mix up games of the same name: RetroBat gives Sega's Commando (`commsega`) the
+  flyer of Capcom's. A `--names` line fixes that.
 - **Other options.** `--systems nes,snes`, `--dry-run`, `--offline`, and `--replace` to redo games that have a picture.
-- **On the kit.** Covers show on the owner's kit (2026-12-29) once Preview is on. Options > Launcher options > Preview decides whether the cover or the last save picture comes first.
+- **On the kit.** Covers show on the owner's kit (2026-12-29) once Preview is on. Options > Launcher options > Preview decides whether the cover or the last save picture comes first;
+  with None no picture shows. The Terminal theme never shows covers.
 
 The pictures belong to their owners. They go on your card, never into this repository.
 

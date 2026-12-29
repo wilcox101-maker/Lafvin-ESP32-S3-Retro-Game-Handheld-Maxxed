@@ -83,10 +83,18 @@ static struct
 } *profile;
 #endif
 
-// The trace will survive a software reset
-static RTC_NOINIT_ATTR panic_trace_t panicTrace;
-// static RTC_NOINIT_ATTR boot_config_t bootConfig;
-static RTC_NOINIT_ATTR time_t rtcValue;
+// These survive a software reset. They are one variable so that they are in the same place in every app: the
+// linker drops the ones an app does not use, and the launcher has to find the trace another app left.
+static RTC_NOINIT_ATTR struct
+{
+    time_t rtcValue;
+    panic_trace_t panicTrace;
+    // Counts starts that crashed before rg_system_init() was done; see __wrap_app_main
+    struct {uint32_t magicWord, crashes, showInLauncher;} startGuard;
+} rtcMemory;
+#define rtcValue   (rtcMemory.rtcValue)
+#define panicTrace (rtcMemory.panicTrace)
+#define startGuard (rtcMemory.startGuard)
 static bool panicTraceCleared = false;
 static volatile bool exitCalled = false; // set by one task, read by the monitor task
 static int overclockLevel, overclockMhz;
@@ -113,7 +121,7 @@ static inline void begin_panic_trace(const char *context, const char *message)
 {
     panicTrace.magicWord = RG_STRUCT_MAGIC;
     panicTrace.statistics = statistics;
-    strncpy(panicTrace.configNs, app.configNs ?: "(none)", sizeof(panicTrace.configNs) - 1);
+    strncpy(panicTrace.configNs, app.configNs ?: RG_PROJECT_APP, sizeof(panicTrace.configNs) - 1);
     strncpy(panicTrace.message, message ?: "(none)", sizeof(panicTrace.message) - 1);
     strncpy(panicTrace.context, context ?: "(none)", sizeof(panicTrace.context) - 1);
     panicTrace.configNs[sizeof(panicTrace.configNs) - 1] = 0;
@@ -480,6 +488,41 @@ rg_app_t *rg_system_reinit(int sampleRate, const rg_handlers_t *handlers, void *
     return &app;
 }
 
+#if defined(ESP_PLATFORM)
+void __real_app_main(void);
+
+// Runs before every app's app_main (linker option --wrap, CMakeLists.txt). A crash is normally handled by the
+// next start of the same app: rg_system_init() shows it and goes back to the launcher. An app that crashes
+// before it gets that far would restart into itself for ever, with no button to leave it. So after two crashed
+// starts in a row the launcher is started instead, and shows the message.
+void __wrap_app_main(void)
+{
+    esp_reset_reason_t reason = esp_reset_reason();
+    bool crashed = reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT;
+
+    if (startGuard.magicWord != RG_STRUCT_MAGIC) // power was off
+    {
+        startGuard.magicWord = RG_STRUCT_MAGIC;
+        startGuard.showInLauncher = 0;
+        startGuard.crashes = 0;
+    }
+    startGuard.crashes = crashed ? startGuard.crashes + 1 : 0;
+
+    if (startGuard.crashes >= 2 && strcmp(RG_PROJECT_APP, RG_APP_LAUNCHER) != 0)
+    {
+        const esp_partition_t *launcher = esp_partition_find_first(
+            ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, RG_APP_LAUNCHER);
+        if (launcher && esp_ota_set_boot_partition(launcher) == ESP_OK)
+        {
+            startGuard.crashes = 0;
+            startGuard.showInLauncher = 1;
+            esp_restart();
+        }
+    }
+    __real_app_main();
+}
+#endif
+
 rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_unused)
 {
     RG_ASSERT(app.initialized == false, "rg_system_init() was already called.");
@@ -528,6 +571,9 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     esp_reset_reason_t r_reason = esp_reset_reason();
     showCrashDialog = (r_reason == ESP_RST_PANIC); // || r_reason == ESP_RST_TASK_WDT ||
                        // r_reason == ESP_RST_INT_WDT || r_reason == ESP_RST_WDT);
+    if (startGuard.showInLauncher)
+        showCrashDialog = true;
+    startGuard.showInLauncher = 0;
     app.isColdBoot = r_reason != ESP_RST_SW;
     tasks[0] = (rg_task_t){.handle = xTaskGetCurrentTaskHandle(), .name = "main"};
 #elif defined(RG_TARGET_SDL2)
@@ -634,6 +680,7 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
 
     rg_task_create("rg_sysmon", &system_monitor_task, NULL, 3 * 1024, RG_TASK_PRIORITY_5, -1);
     app.initialized = true;
+    startGuard.crashes = 0;
 
     update_memory_statistics();
     RG_LOGI("Available memory: %d/%d + %d/%d", statistics.freeMemoryInt / 1024, statistics.totalMemoryInt / 1024,

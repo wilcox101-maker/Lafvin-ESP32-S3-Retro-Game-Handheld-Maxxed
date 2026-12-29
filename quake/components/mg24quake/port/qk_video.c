@@ -78,6 +78,10 @@ static void video_task(void *arg)
 
 void qk_video_init(void)
 {
+#ifdef QK_SELFTEST
+    extern void qk_selftest_kit_memory(void);
+    qk_selftest_kit_memory();
+#endif
     band = rg_alloc(SCREEN_WIDTH * BAND_LINES * 2, MEM_FAST);
     statusBar = rg_alloc(SCREEN_WIDTH * STATUS_LINES, MEM_SLOW);
     memset(&displayData, 0, sizeof(displayData));

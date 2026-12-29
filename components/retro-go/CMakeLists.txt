@@ -10,6 +10,9 @@ endif()
 
 register_component()
 
+# rg_system.c looks at how the last start ended before it lets the app begin (__wrap_app_main)
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=app_main")
+
 # Small size is preferred because of the small cache and most things here aren't performance sensitive!
 # rg_display and rg_audio benefit from higher optimization (which of -O2 or -O3 is better depends...)
 

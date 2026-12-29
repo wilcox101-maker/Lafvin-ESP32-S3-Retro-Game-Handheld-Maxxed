@@ -26,6 +26,7 @@ SERVER = {
     "Renamed Game (USA)": png("yellow"), "Linked (USA)": b"Contra (USA).png", "Only Japan (Japan)": png("blue"),
     "Broken (USA)": b"\x89PNG not really",
     "Gone (USA)": None, "Gone (USA)[b2]": png("green"), "Moved (USA)": None,
+    "Quake (v1.06)": png("brown"),
 }
 
 
@@ -40,6 +41,8 @@ def fake_get(self, url, keep=True):
         if name != "Moved%20%28USA%29.png":
             raise urllib.error.HTTPError(url, 404, "none", {}, None)
         return b"Contra (Japan).png"
+    if not name and url.endswith("/Quake/Named_Boxarts/"):
+        return b'<a href="Quake%20%28v1.06%29.png">x</a>'
     if not name:
         return "".join('<a href="%s.png">x</a>' % urllib.parse.quote(n) for n in SERVER).encode() if NES in \
             urllib.parse.unquote(url) else b""
@@ -61,6 +64,11 @@ def main():
         put(os.path.join(card, "roms/nes/odd name.nes"), b"NES\x1a" + b"\0" * 12 + BODY)  # known by checksum only
         put(os.path.join(card, "roms/nes/notes.txt"), b"not a game")
         put(os.path.join(card, "roms/arc/pacman.zip"), b"")
+        put(os.path.join(card, "roms/quake/quake.pak"), b"PACK")
+        for name in ("pin/PINBALL.DAT", "pin/dragon/DRAGON.DAT", "pin/dragon/SCORES.DAT", "upb/SPACERAN.EXE",
+                     "upb/SPACERAN.BNK", "upb/setup.exe"):  # only tables count as games
+            put(os.path.join(card, "roms", name), b"")
+        put(os.path.join(tmp, "dragon.png"), png("orange"))
         put(os.path.join(card, "romart/nes/Had (USA).png"), b"keep me")
         put(os.path.join(local, "nes/images/a.png"), png("purple"))
         put(os.path.join(local, "nes/gamelist.xml"), b"<gameList><game><path>./Local One, The (U) [!].nes</path><name>Local"
@@ -70,7 +78,7 @@ def main():
         put(os.path.join(local, "mame/gamelist.xml"),
             b"<gameList><game><path>./pacman.zip</path><thumbnail>./images/p.png</thumbnail></game></gameList>")
         names = os.path.join(tmp, "names.csv")
-        put(names, b"nes,Hand (USA).nes,Contra (Japan)\n")
+        put(names, ("nes,Hand (USA).nes,Contra (Japan)\npin,dragon.dat,%s\n" % os.path.join(tmp, "dragon.png")).encode())
         code = gc.main(["--card", card, "--out", out, "--local", local, "--names", names])
         assert code == 1  # the broken picture is reported
         with open(os.path.join(out, "covers-report.csv"), encoding="utf-8-sig") as f:
@@ -89,6 +97,9 @@ def main():
             "My Homebrew v1.2.nes": ("none", "", ""),
             "odd name.nes": ("server", "checksum", "Renamed Game (USA)"),
             "pacman.zip": ("local", "file name", "pacman"),
+            "quake.pak": ("server", "title", "Quake (v1.06)"),
+            "PINBALL.DAT": ("none", "", ""), "DRAGON.DAT": ("local", "by hand", "DRAGON"),
+            "SPACERAN.EXE": ("none", "", ""),
         }, got
         art = os.path.join(out, "romart")
         assert not os.path.exists(os.path.join(art, "nes/Had (USA).png"))

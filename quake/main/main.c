@@ -2,14 +2,9 @@
 // Engine: id Software's Quake, reworked by Nicola Wrachien (MG24Quake) and brought to the ESP32-S3
 // by recrof (Quake-ESP32S3). See components/mg24quake/README.md. GPL-2.0-or-later.
 #include <rg_system.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
 #include <string.h>
 #include "quake_port.h"
 #include "audio.h"
-
-// The author gives the game 40 KB; starting a level was seen to use 36 of them
-#define GAME_STACK (44 * 1024)
 
 static bool screenshot_handler(const char *filename, int width, int height)
 {
@@ -50,7 +45,9 @@ static void event_handler(int event, void *arg)
         quake_shutdown();
 }
 
-static void game_task(void *arg)
+// The game runs in the main task: its 44 KB stack (sdkconfig.quake) is taken when the system starts. Once
+// ESP-IDF has set aside its 32 KB of internal RAM, the kit has no single piece that large any more.
+void app_main(void)
 {
     const rg_handlers_t handlers = {
         .loadState = &load_state_handler,
@@ -75,11 +72,4 @@ static void game_task(void *arg)
     }
     free(saves);
     quake_run();
-}
-
-void app_main(void)
-{
-    if (xTaskCreatePinnedToCore(game_task, "quake", GAME_STACK, NULL, uxTaskPriorityGet(NULL), NULL, 0) != pdPASS)
-        RG_PANIC("No memory for the game task");
-    vTaskDelete(NULL);
 }
