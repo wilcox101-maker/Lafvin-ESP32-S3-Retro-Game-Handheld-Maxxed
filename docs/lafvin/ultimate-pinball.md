@@ -100,7 +100,7 @@ same name, so the game's launcher and uninstaller stay out of the list.
 
 How it is put together (`retro-core/main/main_winpin.c`):
 
-- The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 20 MB address space waits in
+- The table gets what the kit has free less 1 MB for menus and the like, up to 7 MB (4 MB up to image .16); the rest of its 20 MB address space waits in
   `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to. That file is made once
   at its full 20 MB, closed, and then used again by every table, so a RESET or power cut in the middle of a table
   leaves nothing behind (up to image .14 each run lost about 9 MB on the card: the file grew and was never closed).
@@ -233,13 +233,33 @@ to the screen for every picture, and the player then read the whole screen again
   (`rg_audio_set_largest_submit`) and gets six buffers instead of four, 1.4 KB more; other apps keep four.
 
 Counted on the PC with the kit's cache sizes, Space Ranger in play at 30: 4.0 instead of 6.1 million instructions a
-picture and 18,000 instead of 39,000 cache misses. **Not run on a kit.** By those counts and .15's figure of 40 ms, a
-picture should take about 25 ms, inside the 33 ms there are. The log now has a line every ten seconds with the work a
+picture and 18,000 instead of 39,000 cache misses. By those counts and .15's figure of 40 ms, a
+picture should take about 25 ms, inside the 33 ms there are. On the kit it took more, see the next section. The log now has a line every ten seconds with the work a
 picture took and the wait for the sound.
 
 Checked on the PC, 2,600 pictures each at 30, 4 MB in memory: on all 40 tables every picture is the same as one worked
 out from the whole screen (`harness -d`), but for the very first, where the colours change after the copy; the sound
 is the same. Eval and World War stop while loading, as before.
+
+## Fewer trips to the card
+
+First figures with that picture code, image .16, Space Ranger, 2026-12-29: loaded in 42.5 s, speed 100 at 30 pictures a
+second, busy 93, "plays good". The log's ten-second stretches give 20 to 40 ms of work a picture on average, but single
+pictures of 52 to 485 ms, and two stretches with only 24 and 26 pictures a second. The likely cause is the card: a page
+costs about 4 ms to read and 8 ms to write, and the load alone moved 1,821 in and 1,924 out, about 23 s by those costs.
+
+Only 4 MB of the table was kept in memory while the kit had about 8 MB free when the app started. Now all but 1 MB of
+the free memory is used, which should come to about 7 MB. The PC, 3,000 pictures each at 30, all 40 tables, pages per
+table on average:
+
+| Kept | Loading: read / written | About 60 s of play: read / written |
+|---|---|---|
+| 4 MB | 2,853 / 2,665 | 718 / 176 |
+| 6.7 MB | 1,742 / 2,039 | 104 / 41 |
+
+Space Ranger goes from 2,112 / 2,052 to 831 / 1,348 while loading and from 145 / 95 to 44 / 44 in play. Pictures and
+sound are the same at both sizes on every table. By the card's bench speed Space Ranger should load about 10 s sooner.
+**Not run on a kit yet.** Bat, Spaceship, Satelite and Moscow still have moments with 12 to 50 pages for one picture.
 
 ## The score panel
 

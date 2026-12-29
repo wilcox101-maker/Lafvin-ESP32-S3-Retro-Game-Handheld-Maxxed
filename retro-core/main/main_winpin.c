@@ -13,9 +13,9 @@
 #define UPB_WIDTH 320
 #define UPB_HEIGHT 240
 #define UPB_ADDRESS_SPACE (20 << 20)   // the table's own memory: most of it lives in the swap file on the card
-#define UPB_RESIDENT_MOST (4 << 20)    // how much of it is kept in the kit's memory at most
+#define UPB_RESIDENT_MOST (7 << 20)    // how much of it is kept in the kit's memory at most: every page kept saves trips to the card
 #define UPB_RESIDENT_LEAST (2 << 20)
-#define UPB_LEFT_FREE (640 << 10)      // memory left for menus, screenshots and the card
+#define UPB_LEFT_FREE (1 << 20)        // memory left for menus, screenshots and the card
 #define UPB_PIECE 25000                // instructions between looks at the buttons: about 50 ms on the kit
 #define UPB_LOADING_AFTER 500000       // microseconds without a new picture before it counts as loading
 #define UPB_SLOW_FPS 30                // pictures a second when the kit can't keep up with WINPIN_FPS; the game keeps its speed
