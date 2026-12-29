@@ -1,9 +1,26 @@
 // PC harness: runs a table, presses keys from a script, saves pictures and sound.
-// harness FOLDER EXE FRAMES [-m MB] [-t] [-2] [-o OUTDIR] [-e EVERY] [-k frame:scancode:frames]... [-s name=value]... [-w out.wav]
+// harness FOLDER EXE FRAMES [-m MB] [-t] [-2] [-d] [-o OUTDIR] [-e EVERY] [-k frame:scancode:frames]... [-s name=value]... [-w out.wav]
 #include "winpin.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+// The kit's picture, worked out the plain way from the whole screen
+static void half_picture(const winpin_screen_t *s, uint16_t *to)
+{
+    for (int y = 0; y < 240; y++)
+        for (int x = 0; x < 320; x++)
+        {
+            int r = 0, g = 0, b = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                uint32_t c = s->palette[s->pixels[(y * 2 + i / 2) * s->pitch + x * 2 + i % 2]];
+                r += c >> 16; g += c >> 8 & 255; b += c & 255;
+            }
+            uint16_t c = r / 4 >> 3 << 11 | g / 4 >> 2 << 5 | b / 4 >> 3;
+            *to++ = c >> 8 | c << 8;
+        }
+}
 
 int main(int argc, char **argv)
 {
@@ -13,7 +30,9 @@ int main(int argc, char **argv)
     if (argc < 4) return fprintf(stderr, "usage: harness FOLDER EXE FRAMES [options]\n"), 2;
     int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0, fps = WINPIN_FPS;
     const char *out = ".", *wav = 0, *saved = 0;
-    bool half = false;
+    bool half = false, direct = false;
+    static uint16_t small[2][320 * 240];
+    uint64_t small_hash = 14695981039346656037ull;
     uint64_t budget = 0;            // -b: run each frame in pieces of this many instructions, as the kit does
     long pieces = 0, row_errors = 0;
     struct { int at, code, len; } key[256];
@@ -23,6 +42,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-n")) winpin_native = false;
         else if (!strcmp(argv[i], "-f")) fps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-2")) half = true;
+        else if (!strcmp(argv[i], "-d")) direct = true;   // half-size pictures drawn the kit's way: same hash of them, no whole ones
         else if (i + 1 >= argc) break;
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-S")) { saved = argv[++i]; winpin_settings_load(saved); }
@@ -36,6 +56,7 @@ int main(int argc, char **argv)
     }
     if (!winpin_open(argv[1], argv[2], mb << 20)) return fprintf(stderr, "%s\n", winpin_error()), 1;
     if (fps != WINPIN_FPS && !winpin_rate(fps)) return fprintf(stderr, "this table keeps its own rate\n"), 1;
+    if (direct) winpin_keep_picture(false);
     FILE *w = wav ? fopen(wav, "wb") : 0;
     if (w) { static const uint8_t h[44]; fwrite(h, 1, 44, w); }
     uint32_t bytes = 0;
@@ -49,6 +70,7 @@ int main(int argc, char **argv)
             if (f == key[k].at * fps / WINPIN_FPS) winpin_key(key[k].code, true);
             if (f == (key[k].at + key[k].len) * fps / WINPIN_FPS) winpin_key(key[k].code, false);
         }
+        if (direct) winpin_target(small[f & 1]);
         bool ok;
         if (budget)
         {
@@ -82,6 +104,14 @@ int main(int argc, char **argv)
                     fputc(r / (z * z), o); fputc(g / (z * z), o); fputc(b / (z * z), o);
                 }
             fclose(o);
+        }
+        if (winpin_screen()->pitch && winpin_screen()->width == 640)
+        {
+            if (!direct) half_picture(winpin_screen(), small[f & 1]);
+            uint64_t one = 14695981039346656037ull;
+            for (int i = 0; i < 320 * 240 / 4; i++) one = (one ^ ((uint64_t *)small[f & 1])[i]) * 1099511628211ull;
+            small_hash = (small_hash ^ one) * 1099511628211ull;
+            if (getenv("WINPIN_HASHES")) fprintf(stderr, "picture %d %016llx\n", f, (unsigned long long)one);
         }
         winpin_stats_t st = winpin_stats();
         const winpin_screen_t *sc = winpin_screen();
@@ -125,7 +155,8 @@ int main(int argc, char **argv)
     if (play_frames) printf("in play (after frame 1100): %llu instructions a frame on average, %llu at most\n", (unsigned long long)(play_sum / play_frames), (unsigned long long)play_most);
     printf("frames %d, instructions %llu, most in one frame after 600: %llu, heap %u peak %u, read %u\n", f, (unsigned long long)st.instructions,
            (unsigned long long)most, st.heap_used, st.heap_peak, st.file_bytes);
-    printf("pictures hash %016llx\n", (unsigned long long)hash);
+    if (!direct) printf("pictures hash %016llx\n", (unsigned long long)hash);
+    printf("half-size pictures hash %016llx\n", (unsigned long long)small_hash);
     if (budget) printf("in pieces of %llu instructions: %ld unfinished pieces, %ld rows that differ from the picture\n", (unsigned long long)budget, pieces, row_errors);
     printf("swap: %u pages read and %u written while loading; in play (after frame %d) %u read, %u written, %d frames with a read, %d with more than 4, worst frame %u\n",
            play_reads, play_writes, play_from, st.page_reads - play_reads, st.page_writes - play_writes, frames_reading, frames_stalled, worst_reads);
