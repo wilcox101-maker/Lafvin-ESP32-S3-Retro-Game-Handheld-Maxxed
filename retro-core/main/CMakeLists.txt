@@ -8,3 +8,16 @@ if(IDF_TARGET STREQUAL "esp32s3")
     target_linker_script(${COMPONENT_TARGET} INTERFACE "borrow.ld")
 endif()
 rg_setup_compile_options(-O2 -Wno-error=format)
+
+# RG_LINK=ble: two-player games between two kits. Off unless asked for: the radio code has not been measured
+# on hardware. RG_LINK=serial: the same over a serial port, for two chip emulators. docs/lafvin/link.md
+if("$ENV{RG_LINK}" STREQUAL "ble" OR "$ENV{RG_LINK}" STREQUAL "serial")
+    set(LINK_DIR "${CMAKE_CURRENT_LIST_DIR}/../../components/retro-go/libs/link")
+    target_sources(${COMPONENT_LIB} PRIVATE "${LINK_DIR}/rg_linkcore.c" "${LINK_DIR}/rg_link$ENV{RG_LINK}.c")
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${LINK_DIR}")
+    if("$ENV{RG_LINK}" STREQUAL "ble")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE RG_LINK=1)
+    else()
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE RG_LINK=2)
+    endif()
+endif()
