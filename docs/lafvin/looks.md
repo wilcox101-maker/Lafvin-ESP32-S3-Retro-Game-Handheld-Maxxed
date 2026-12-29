@@ -1,0 +1,48 @@
+# Looks, screen saver and Shut down
+
+The pictures here come from the launcher running on a PC, with made-up game names. On the kit, the owner has seen
+Neon grid, its screen saver and Shut down work (2026-12-29).
+
+## Looks
+
+Options > Theme steps through four looks with left and right. The choice covers every menu, in games too.
+
+| Look | What it is |
+|---|---|
+| Classic | Retro-Go's own launcher. Only this look uses themes from the card: press A on Theme to pick one from `retro-go/themes` |
+| Side wheel | The default. Titles on the left, one large cover on the right |
+| Terminal | An eight-colour text screen. It shows no covers |
+| Neon grid | An 80s sunset over a grid floor |
+
+**Neon grid**, and the Options box in the same colours:
+
+![Neon grid](images/neon-grid.png)
+
+**Side wheel** (the cover is a made-up one):
+
+![Side wheel](images/side-wheel.png)
+
+**Terminal**:
+
+![Terminal](images/terminal.png)
+
+## System icons
+
+Game Boy Advance, Arcade and Pinball have icons of their own, drawn for this firmware by `tools/lafvin/make_icons.py`.
+The open system's icon shows in all four looks. They have not been seen on the kit yet.
+
+![The three icons](images/console-icons-large.png)
+
+![The icons in Classic, Side wheel, Terminal and Neon grid](images/console-icons.png)
+
+## Screen saver
+
+After two idle minutes the game list gives way to a screen saver in the same look. Any button ends it and does nothing
+else. Options > Launcher options > Screen saver sets it to off, 1, 2, 5 or 10 minutes.
+
+![Two moments of the saver, then the list it returns to: Neon grid, Terminal, Side wheel](images/screen-savers.png)
+
+## Shut down
+
+MENU > Shut down in the launcher, or Save & Shut down in a game. It saves settings, closes every file, releases the
+card, and then says it is safe to switch off. Only RESET or power starts the console again.

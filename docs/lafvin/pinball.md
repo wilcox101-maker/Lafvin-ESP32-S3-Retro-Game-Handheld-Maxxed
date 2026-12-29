@@ -7,6 +7,12 @@ app, so it needs no partition of its own. It is built for the ESP32-S3 only (it 
 > controls and sound effects work, speed 100% at 60 frames a second with the processor 62% busy. That was before
 > music was added; music has only run on a PC so far. Bench rows 55 to 59 in [`bench-sheet.md`](bench-sheet.md).
 
+![The Space Cadet table at the kit's 320x240, from the PC test](images/pinball-space-cadet.png)
+
+The Full Tilt! version of the table, also from the PC test:
+
+![The Full Tilt! version of the Space Cadet table](images/pinball-full-tilt.png)
+
 ## What you need
 
 The game's own data files. They are Microsoft's and are **not** in this repository; copy them from a Windows

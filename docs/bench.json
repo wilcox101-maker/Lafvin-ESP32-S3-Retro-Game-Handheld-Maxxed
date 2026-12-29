@@ -1,0 +1,10 @@
+{
+  "schema": "benchtested/1",
+  "_note": "Bench status for project cards on benchtested.dev and benchtestlab.dev, which read this file from the default branch. Update it from recorded results only.",
+  "project": "LAFVIN Maxxed",
+  "updated": "2026-12-29",
+  "status": "Runs on one LAFVIN kit. Working there: Game Boy Advance games, Pac-Man, Space Cadet pinball at full speed, the Neon grid menu and its screen saver, covers, the status light, Shut down and updates from the card. USB modes, Sleep, Bluetooth pads and Wi-Fi updates have no result yet.",
+  "next": "Try the new system icons and the other arcade games on the kit. No download yet; you build the image yourself.",
+  "chip": "Runs on the kit",
+  "source": "README.md, Stock firmware and this one"
+}
