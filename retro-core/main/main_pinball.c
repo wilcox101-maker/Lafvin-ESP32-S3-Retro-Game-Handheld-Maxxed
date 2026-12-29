@@ -121,6 +121,12 @@ void pinball_main(void)
     const char *error = pin_init(app->romPath, PIN_SAMPLE_RATE);
     if (error)
         pin_fatal(error);
+    // For whoever reads the serial log: which table this is, and what loading it left of the memory
+    RG_LOGI("Table: %s", rg_basename(app->romPath));
+    RG_LOGI("Memory with the table loaded: %d KB internal, %d KB external free, %d KB external at the lowest",
+            (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024),
+            (int)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+            (int)(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM) / 1024));
     pin_music_enable(rg_settings_get_number(NS_APP, SETTING_MUSIC, 1));
     scores_load();
 
