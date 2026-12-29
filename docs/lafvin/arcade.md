@@ -4,8 +4,9 @@ The **Arcade** tab plays a few classic arcade boards. It is part of the `retro-c
 its own.
 
 > **Status: built and checked on a PC against MAME with made-up test files. On the kit, Pac-Man plays (the owner,
-> 2026-12-29).** The eight other games on the Pac-Man board (Pac-Man Plus to Van-Van Car below) have started and
-> taken a coin on a PC from the owner's own sets, and have not run on the kit. Bench rows 37 to 42, 51 to 54 and 60
+> 2026-12-29).** The eight other games on the Pac-Man board (Pac-Man Plus to Van-Van Car below) and the eight on
+> the Scramble board have started and taken a coin on a PC from the owner's own sets, and have not run on the kit.
+> Bench rows 37 to 42, 51 to 54 and 60
 > on in [`bench-sheet.md`](bench-sheet.md) list what is still to try.
 
 ## Games
@@ -34,6 +35,14 @@ looks in its parent's zip for files it lacks.
 | `digdug1.zip`, `digdugat.zip` | Dig Dug (rev 1, Atari) | | |
 | `frogger.zip` | Frogger (Konami) | | `m_frogger.c` |
 | `froggers1.zip`, `froggers2.zip` | Frogger (Sega, sets 1 and 2) | | |
+| `scramble.zip` | Scramble (Konami) | | `m_scramble.c` |
+| `theend.zip` | The End (Konami) | | |
+| `scobra.zip` | Super Cobra (Konami) | | |
+| `tazmania.zip` | Tazz-Mania (set 1) | | |
+| `losttomb.zip` | Lost Tomb (easy) | | |
+| `anteater.zip` | Anteater | | |
+| `turtles.zip` | Turtles | | |
+| `amidar.zip` | Amidar (Konami) | | |
 | `1942.zip` | 1942 (Capcom, revision B) | | `m_1942.c` |
 | `1942a.zip`, `1942b.zip` | 1942 (revision A, first version) | `1942.zip` for the files they share | |
 | `pbaction.zip` | Pinball Action (Tehkan, set 1) | | `m_pbaction.c` |
@@ -53,6 +62,10 @@ Game files are not included and never will be. Use dumps of boards you own.
 | START | One-player start |
 | MENU | Save, load, reset, quit |
 | OPTION | Screen, and the board's switches (lives, difficulty) |
+
+**Scramble** and **Super Cobra**: A fires, B drops bombs. **Lost Tomb** had two sticks: the D-pad walks, and while
+B is held the D-pad shoots in that direction instead; A is the whip. On these Konami boards, do not hold START while
+the game starts up: the board's self-test takes that as a fault and stops at the grid picture.
 
 **Pinball Action** has four buttons and no stick: D-pad left and A are the two flippers (MAME's buttons 1 and 2),
 B and D-pad up are its buttons 3 and 4. One of those two serves the ball and the other shakes the table; the board's
@@ -77,6 +90,8 @@ turns with the picture. Menus stay the normal way up.
   a sound chip. Here each is a small model built from the board's part values (the same oscillators, pitch sweep and
   fade), not a full circuit simulation, and nothing has compared them with a real board or with MAME. The tunes come
   from the board's own sound processor and are exact.
+- **Scramble's protection chip** (also in The End) is MAME's working model of it, not the chip's known logic.
+- **The Scramble board's sound has no tone filters** either, and its level is set to match MAME's.
 - **Frogger's sound has no tone filter.** The board switches capacitors across the sound chip's outputs to soften
   some notes; here every note has the chip's plain square edge. 1942's fixed output filter is left out as well.
 - **Ponpoko** is the one game here whose monitor lay flat, so its picture is wide and OPTION has no Screen entry.
@@ -103,9 +118,13 @@ turns with the picture. Menus stay the normal way up.
   all set the pitch of the test tone, which matches), and for the Pac-Man board's relatives: Crush Roller's
   protection chip, the crossed data lines of Eyes and Mr. TNT, Pac-Man Plus's scrambled program, Ponpoko's graphics
   order and unturned monitor, and the Sanritsu boards' extra memory, NMI and sound chips (AY-3-8910, two SN76496).
+  For the Scramble board: its three memory layouts, both 8255s, the protection chip's answers, the blinking and the
+  drifting stars, the blue and coloured backgrounds, shots, Anteater's and Lost Tomb's graphics order, and the sound
+  board with two AY-3-8910.
   It does not cover what only a real game does.
 - A real set can be run on the PC with `run_board SET ZIPFOLDER OUT FRAMES` and `ARC_PRESS` for a coin and a start;
-  the eight relatives were started that way from the owner's sets and looked at, not compared with MAME.
+  the sixteen games on the Pac-Man and Scramble boards were started that way from the owner's sets and looked at,
+  not compared with MAME.
 
 ## Licence and sources
 

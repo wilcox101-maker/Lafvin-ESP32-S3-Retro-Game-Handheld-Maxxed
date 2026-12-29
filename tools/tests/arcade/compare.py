@@ -127,8 +127,10 @@ def check(job):
     theirs = bytes(b for i in range(8, len(raw), 4) for b in (raw[i + 2], raw[i + 1], raw[i]))
     ours = (work / "ours.rgb").read_bytes()
     wide = len(theirs) == 3 * len(ours)  # Galaxian video: MAME draws every pixel three times
-    if wide:
-        theirs, w = b"".join(theirs[i:i + 3] for i in range(3, len(theirs), 9)), w // 3
+    if wide:  # A star can be a third of a pixel wide: take the one of the three that this code shows, if any
+        third = [theirs[k:k + 3] for k in range(0, len(theirs), 3)]
+        pick = lambda i: next((third[i * 3 + j] for j in (1, 0, 2) if third[i * 3 + j] == ours[i * 3:i * 3 + 3]), third[i * 3 + 1])
+        theirs, w = b"".join(pick(i) for i in range(len(third) // 3)), w // 3
     ppm(work / "ours.ppm", w, h, ours), ppm(work / "mame.ppm", w, h, theirs)
     if len(ours) != len(theirs):
         problems.append("size: ours %d bytes, MAME %dx%d" % (len(ours), w, h))

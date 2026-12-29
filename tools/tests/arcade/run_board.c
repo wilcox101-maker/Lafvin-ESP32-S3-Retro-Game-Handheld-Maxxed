@@ -73,7 +73,7 @@ int main(int argc, char **argv)
             free(s);
         }
         // A longer run of a real set: ARC_PRESS="300:80,420:40" holds those buttons for ten frames each
-        uint32_t buttons = i < 72 ? 1u << (i / 8) : 0;
+        uint32_t buttons = i < 72 && !getenv("ARC_PRESS") ? 1u << (i / 8) : 0; // Konami boards stop if START is held at power-on
         for (const char *p = getenv("ARC_PRESS"); p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : "")
             if (i >= atoi(p) && i < atoi(p) + 10 && strchr(p, ':'))
                 buttons |= strtoul(strchr(p, ':') + 1, NULL, 16);
