@@ -55,6 +55,7 @@ jobs:
     - name: Build the kit's release image
       shell: bash
       run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"   # the container runs as another user
         . "$IDF_PATH/export.sh"
         PROJECT_VER=ci python rg_tool.py --target lafvin-retro-game release
 
