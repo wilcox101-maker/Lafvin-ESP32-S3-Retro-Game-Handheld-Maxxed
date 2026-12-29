@@ -237,9 +237,11 @@ namespace
 			Box->Clear();
 	}
 
+	// The original stops what is playing and starts the tune from its beginning, the same tune included
 	void music(int track)
 	{
 		ft_pirates::music_wanted = track;
+		midi::play_track(track, true);
 	}
 
 	int& balls() { return T->MultiballCount; }
