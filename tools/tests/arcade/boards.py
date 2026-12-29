@@ -109,7 +109,11 @@ def pacman(rom, rng, flip, name="pacman"):
     a.ld_a_mem(0x3FF8)                       # Ms. Pac-Man: turns the extra board's ROMs on
     a.clear(0x4C00, 0x100)
     high = len(rom[0]) > 0x4000 and name not in ("mspacman", "mspacmab")
-    a.copy(0x8800 if high else 0x1800, 0x4000, 0x800)  # Not 1600-1607: reading there turns Ms. Pac-Man's off
+    if name == "mspacman":                   # Half the picture with the extra ROMs off, half with them on
+        a.ld_a_mem(0x0038), a.copy(0x3400, 0x4000, 0x200), a.copy(0xB400, 0x4200, 0x200)
+        a.ld_a_mem(0x3FF8), a.copy(0x3400, 0x4400, 0x200), a.copy(0x8800, 0x4600, 0x200)
+    else:
+        a.copy(0x8800 if high else 0x1800, 0x4000, 0x800)
     a.poke(0x4900, 0x5A), a.ld_a_mem(0x4900), a.ld_mem_a(0x4041)  # Memory on Sanritsu's boards, nothing on Namco's
     a.copy(0x2000, 0x4FF0, 0x10)
     a.copy(0x2010, 0x5060, 0x10)

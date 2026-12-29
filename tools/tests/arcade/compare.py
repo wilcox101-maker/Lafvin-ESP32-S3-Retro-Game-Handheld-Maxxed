@@ -160,7 +160,7 @@ def check(job):
             problems.append("the upright picture differs (%dx%d, %d pixels)" % (sw, sh, off))
     if name == "mspacman":  # MAME keeps the unscrambled program at 10000
         mine, ref = (work / "ours.cpu").read_bytes(), (work / "mame.cpu").read_bytes()[0x10000:]
-        if any(mine[a:b] != ref[a:b] for a, b in ((0, 0x4000), (0x8000, 0xB000))):
+        if any(mine[a:b] != ref[a:b] for a, b in ((0, 0x4000), (0x8000, 0xC000))):
             problems.append("the unscrambled program differs")
     pcm = array.array("h", (work / "ours.pcm").read_bytes())
     wav = (work / "mame.wav").read_bytes()

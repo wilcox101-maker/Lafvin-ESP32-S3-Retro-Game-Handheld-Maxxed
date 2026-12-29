@@ -1,7 +1,7 @@
 # Licences
 
 What the kit's image is made of, under which licence, and what has to come with a download. Read from the source
-files on 2026-12-29 (main `b0fac47`) and from the image 1.46-lafvin.15. This is a maintainer's reading, not legal
+files on 2026-12-29 (main `21dd438`) and from the image 1.46-lafvin.15. This is a maintainer's reading, not legal
 advice.
 
 **In short: free of charge only.** Four parts may not be used commercially, so nobody may sell this firmware or a
@@ -18,6 +18,7 @@ Bluetooth controller, which comes as a compiled library without source.
 |---|---|---|---|
 | launcher | Retro-Go launcher | GPL-2.0 | `launcher/main/COPYING` |
 | | TinyUSB and Espressif's wrapper | MIT, Apache-2.0 | downloaded by the build; read there |
+| | Music tab: minimp3 | CC0 | `launcher/main/minimp3.h` |
 | | Icons and backgrounds from Retro-Go | mixed, see "Pictures" | `docs/RETRO-GO-README.md` |
 | retro-core | NES: Nofrendo | GNU Library GPL, version 2 | file headers, `nofrendo/nes/nes.c` |
 | | Game Boy: gnuboy. PC Engine: PCE-GO | GPL-2.0 | their `COPYING`; the files carry no notice |
@@ -37,7 +38,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
 | updater | this project's own | GPL-2.0 | |
 
-Still in pull requests: the C64's Frodo and the native Quake (GPL-2.0-or-later) and the Music tab's minimp3 (CC0).
+Still in pull requests: the C64's Frodo and the native Quake (both GPL-2.0-or-later).
 
 ## Open points before a release
 
