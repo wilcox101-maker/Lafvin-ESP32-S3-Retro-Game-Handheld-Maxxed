@@ -44,9 +44,52 @@ static rg_gui_event_t music_cb(rg_gui_option_t *opt, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+// The five best scores are kept in the settings, one list for each table file (PINBALL.DAT, CADET.DAT)
+static const char *score_key(int place)
+{
+    static char key[48];
+    snprintf(key, sizeof(key), "best.%.32s.%d", rg_basename(app->romPath), place);
+    return key;
+}
+
+static void scores_load(void)
+{
+    for (int i = 0; i < 5; i++)
+        pin_set_high_score(i, rg_settings_get_number(NS_APP, score_key(i), 0));
+}
+
+static void scores_save(void)
+{
+    for (int i = 0; i < 5; i++)
+        rg_settings_set_number(NS_APP, score_key(i), pin_high_score(i));
+    rg_settings_commit();
+}
+
+static rg_gui_event_t scores_cb(rg_gui_option_t *opt, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        char lines[5][16];
+        rg_gui_option_t rows[6];
+        for (int i = 0; i < 5; i++)
+        {
+            int score = pin_high_score(i);
+            if (score > 0)
+                snprintf(lines[i], sizeof(lines[i]), "%d", score);
+            else
+                strcpy(lines[i], "-");
+            rows[i] = (rg_gui_option_t){0, (const char *[]){"1", "2", "3", "4", "5"}[i], lines[i], RG_DIALOG_FLAG_NORMAL, NULL};
+        }
+        rows[5] = (rg_gui_option_t)RG_DIALOG_END;
+        rg_gui_dialog(opt->label, rows, 0);
+    }
+    return RG_DIALOG_VOID;
+}
+
 static void options_handler(rg_gui_option_t *dest)
 {
     *dest++ = (rg_gui_option_t){0, _("Music"), "-", RG_DIALOG_FLAG_NORMAL, &music_cb};
+    *dest++ = (rg_gui_option_t){0, _("High scores"), NULL, RG_DIALOG_FLAG_NORMAL, &scores_cb};
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
@@ -79,6 +122,7 @@ void pinball_main(void)
     if (error)
         pin_fatal(error);
     pin_music_enable(rg_settings_get_number(NS_APP, SETTING_MUSIC, 1));
+    scores_load();
 
     rg_system_set_tick_rate(60);
     app->frameskip = 0;
@@ -119,6 +163,8 @@ void pinball_main(void)
         startWasDown = startDown;
 
         pin_frame(buttons, 1000.f / 60.f);
+        if (pin_high_scores_changed())
+            scores_save();
 
         if (drawFrame)
         {
