@@ -33,7 +33,8 @@ Bluetooth controller, which comes as a compiled library without source.
 | | C64: Frodo 4.5 Lite | GPL-2.0-or-later | file headers, `frodo-lite/C64.cpp` |
 | | Tyrian: OpenTyrian | GPL-2.0-or-later; one file BSD-3-Clause | file headers, `mtrand.c` |
 | gwenesis | Mega Drive: Gwenesis | GPL-3.0-or-later in the files, AGPL-3.0 in its `LICENSE` | `bus/gwenesis_bus.c` |
-| | its 68000 (Musashi 3.32) and Z80 (Marat Fayzullin) | **non-commercial** | `m68k.h`, `Z80.c` |
+| | its 68000: Musashi 4.60 | MIT | `cpus/m68000/m68kcpu.h` |
+| | its Z80 | GPL-2.0, this project's own, shared with Arcade | `arcade/z80.c` |
 | fmsx | MSX: fMSX 6.0 | **non-commercial** | file headers |
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
@@ -50,12 +51,13 @@ them is unclear.
    the program. Here it is no longer included: the file is read from the card (`retro-go/bios/coleco.rom`). Images
    built before this change still hold it, and must not be published.
 2. **Mixed licences inside one app.** The GPL allows no further restrictions (version 2, section 6), so its code and
-   non-commercial code do not go together in one program. That is the case in retro-core, gwenesis and fmsx. GPL-3.0
-   code also does not go with code that is GPL-2.0 only. All of these mixes are Retro-Go's; its README names fMSX as
+   non-commercial code do not go together in one program. That is the case in retro-core (SNES) and fmsx. GPL-3.0
+   code also does not go with code that is GPL-2.0 only: Game & Watch in retro-core, and Gwenesis with Retro-Go's own
+   code and this project's Z80. Apart from that Z80, these mixes are Retro-Go's; its README names fMSX as
    an exception, and does not mention the others.
    A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
-   and the same setting for `make_notices.py`. Mega Drive's processors are still
-   in it ([what could replace them](processors.md)). The kit's own builds keep both systems.
+   and the same setting for `make_notices.py`. The non-commercial processors of
+   Master System and Mega Drive are [replaced](processors.md). The kit's own builds keep SNES and MSX.
 3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in seven apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,
