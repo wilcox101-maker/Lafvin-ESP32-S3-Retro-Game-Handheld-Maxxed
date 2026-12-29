@@ -29,6 +29,9 @@ public :
 	int FieldFlag;
 	TEdgeSegment* Collisions[5]{};
 	int EdgeCollisionCount;
+	// Full Tilt's other tables: for the rescue of a ball that has come to rest where it should not
+	int StuckCounter{}, LastActiveTime{};
+	float PrevX{}, PrevY{};
 	vector_type CollisionOffset{};
 	int CollisionFlag;
 	float Offset;

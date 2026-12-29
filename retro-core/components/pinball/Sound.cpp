@@ -112,7 +112,7 @@ void pin_audio(int16_t* out, int count)
 				continue;
 			}
 			if (v.wave->bits == 8)
-				sum += (reinterpret_cast<const uint8_t*>(v.wave + 1)[index] - 128) << 8;
+				sum += (reinterpret_cast<const uint8_t*>(v.wave + 1)[index] - 128) * 256;
 			else
 				sum += reinterpret_cast<const int16_t*>(v.wave + 1)[index];
 			v.pos += v.step;

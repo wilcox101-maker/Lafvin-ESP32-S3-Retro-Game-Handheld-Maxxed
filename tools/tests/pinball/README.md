@@ -31,3 +31,9 @@ starts a new game every three minutes, for long unattended runs; build with `-DF
 message on stderr, and with `-fsanitize=address,undefined` to catch memory faults. Last run (2026-12-29, the table's
 own rules): 60000 frames of `soak` with both sanitizers, no fault; skill shot, gems quest, two-ball play, bonus count
 and game over seen. `CADET.DAT`, 1800 frames: last picture and sound identical to the build before these changes.
+
+Skulduggery is the same with `PIRATES.DAT`. With `-DFT_TRACE`, a file named by `FT_SCRIPT` holds lines
+`milliseconds mode N` (start mode N) and `milliseconds hit NAME` (a ball hit on that part), played as the game's
+clock passes them; that reaches rules a made-up player rarely gets to. Last runs (2026-12-29): 60000 frames of `soak`
+with both sanitizers and the sounds, no fault in the table code; a script through eleven modes hitting every part
+twice in each, no fault. `CADET.DAT`, 20000 frames of `soak`: every picture identical to main's build.

@@ -5,6 +5,8 @@
 #include "control.h"
 #include "loader.h"
 #include "maths.h"
+#include "pb.h"
+#include "TFullTilt.h"
 #include "render.h"
 #include "timer.h"
 #include "TPinballTable.h"
@@ -17,11 +19,25 @@ TKickback::TKickback(TPinballTable* table, int groupIndex): TCollisionComponent(
 	TimerTime = 0.7f;
 	TimerTime2 = 0.1f;
 	Threshold = 1000000000.0f;
+	if (pb::FullTiltTable)
+	{
+		// Full Tilt's other tables give each kicker its own two times
+		auto times = loader::query_float_attribute(groupIndex, 0, 407);
+		if (times)
+		{
+			TimerTime = std::max(times[0], 0.01f);
+			TimerTime2 = times[1];
+		}
+	}
 }
 
 int TKickback::Message(int code, float value)
 {
-	if ((code == 1011 || code == 1024) && Timer)
+	if (code == FtPartOff)
+		Asleep = true; // only a wall until the rules wake it
+	if (code == FtPartOn)
+		Asleep = false;
+	if ((code == 1011 || code == 1024 || code == FtPartOn) && Timer)
 	{
 		timer::kill(Timer);
 		if (ListBitmap)
@@ -43,7 +59,7 @@ void TKickback::Collision(TBall* ball, vector_type* nextPosition, vector_type* d
 	}
 	else
 	{
-		if (!KickActiveFlag)
+		if (!KickActiveFlag && !Asleep)
 		{
 			Threshold = 1000000000.0;
 			KickActiveFlag = 1;
