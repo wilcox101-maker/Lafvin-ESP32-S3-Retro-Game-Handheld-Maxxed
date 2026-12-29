@@ -12,7 +12,7 @@ int main(int argc, char **argv)
     int frames_reading = 0, frames_stalled = 0, play_from = 1100;
     if (argc < 4) return fprintf(stderr, "usage: harness FOLDER EXE FRAMES [options]\n"), 2;
     int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0;
-    const char *out = ".", *wav = 0;
+    const char *out = ".", *wav = 0, *saved = 0;
     bool half = false;
     uint64_t budget = 0;            // -b: run each frame in pieces of this many instructions, as the kit does
     long pieces = 0, row_errors = 0;
@@ -24,6 +24,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-2")) half = true;
         else if (i + 1 >= argc) break;
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-S")) { saved = argv[++i]; winpin_settings_load(saved); }
         else if (!strcmp(argv[i], "-b")) budget = strtoull(argv[++i], 0, 0);
         else if (!strcmp(argv[i], "-r")) winpin_resident((uint32_t)(atof(argv[++i]) * 1048576), 0);
         else if (!strcmp(argv[i], "-o")) out = argv[++i];
@@ -118,6 +119,7 @@ int main(int argc, char **argv)
         fseek(w, 0, SEEK_SET); fwrite(h, 1, 44, w); fclose(w);
     }
     winpin_stats_t st = winpin_stats();
+    if (saved && winpin_settings_serial()) printf("settings written by the table: %u, saved to %s: %s\n", (unsigned)winpin_settings_serial(), saved, winpin_settings_save(saved) ? "yes" : "no");
     if (play_frames) printf("in play (after frame 1100): %llu instructions a frame on average, %llu at most\n", (unsigned long long)(play_sum / play_frames), (unsigned long long)play_most);
     printf("frames %d, instructions %llu, most in one frame after 600: %llu, heap %u peak %u, read %u\n", f, (unsigned long long)st.instructions,
            (unsigned long long)most, st.heap_used, st.heap_peak, st.file_bytes);

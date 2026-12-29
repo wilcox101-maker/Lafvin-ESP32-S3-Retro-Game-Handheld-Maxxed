@@ -25,6 +25,8 @@ static rg_surface_t *currentUpdate;
 static rg_audio_sample_t mixbuffer[WINPIN_RATE / 60 + 8];
 static uint8_t rows[2][2048];
 static uint32_t resident;
+static char settingsFile[RG_PATH_MAX];
+static uint32_t settingsSaved, settingsWait;
 
 // The kit's buttons and the keys the tables read (DirectInput scan codes)
 static const struct { uint32_t button; int key; } keymap[] = {
@@ -122,6 +124,10 @@ void winpin_main(void)
     rg_storage_mkdir(RG_BASE_PATH_CACHE);
     winpin_resident(resident, UPB_SWAP_FILE);
     winpin_keep_picture(false);
+    // High scores and the table's own options: one small text file per table
+    rg_storage_mkdir(RG_BASE_PATH_SAVES "/upb");
+    snprintf(settingsFile, sizeof settingsFile, RG_BASE_PATH_SAVES "/upb/%s.txt", rg_basename(app->romPath));
+    winpin_settings_load(settingsFile);
     winpin_setting("Screen mode", "1"); // 640x480; the tables' own default is 800x600
     winpin_setting("Old screen mode", "1");
 
@@ -204,6 +210,14 @@ void winpin_main(void)
             RG_LOGI("Loaded in %d ms: %d M instructions, heap %d KB, pages %d in %d out", (int)((startTime - loadStart) / 1000),
                     (int)(s.instructions / 1000000), (int)(s.heap_used >> 10), (int)s.page_reads, (int)s.page_writes);
             loading = false;
+        }
+
+        if (winpin_settings_serial() != settingsSaved && ++settingsWait >= 60)
+        {
+            settingsWait = 0;
+            settingsSaved = winpin_settings_serial(); // the table writes its scores in a burst at game over
+            if (!winpin_settings_save(settingsFile))
+                RG_LOGW("High scores not saved to %s", settingsFile);
         }
 
         if (drawFrame)
