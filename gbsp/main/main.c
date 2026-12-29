@@ -423,6 +423,11 @@ void app_main(void)
             .options = &options_handler,
         },
     });
+    /* Queue 44 ms of sound instead of 22. Sound paces the game, and a drawn frame in a busy scene takes
+     * 25 to 33 ms: with 22 ms queued the sound runs dry on each one and the time is never made up, though
+     * the average frame fits (measured on the kit: 51 fps, docs/lafvin/gba.md). The driver makes this
+     * 1080 / 180 + 2 = 8 buffers of 180 samples, 2.9 KB more internal memory than the usual four. */
+    rg_audio_set_largest_submit(1080);
     /* Scaling the player has not chosen follows the screen link. At 40 MHz SPI a "fit" picture
      * (320x213) takes 27 ms, too long for 60 a second, so GBA starts unscaled (240x160, 15.4 ms).
      * With the 80 MHz setting kept (MENU > Bench) fit takes 13.6 ms and becomes the default.
