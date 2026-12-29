@@ -100,6 +100,22 @@ typedef enum
 typedef void (gb_video_cb_t)(void *buffer);
 typedef void (gb_audio_cb_t)(void *buffer, size_t length);
 
+// The other end of the link cable. Clocks are emulated time, in units of 0.477 us.
+// Our Game Boy drives the clock: start() when it begins to send, finish() when the byte is due.
+// finish() may block; it returns the byte that came back, or -1 when nobody is there.
+// The other one drives it: listen() when our Game Boy is ready for a byte; incoming() is asked every line; reply() gets the byte our Game Boy had
+// ready, or 0 when it was not listening.
+typedef struct
+{
+	void (*start)(byte out, unsigned clock);
+	int  (*finish)(void);
+	void (*listen)(byte out);
+	bool (*incoming)(unsigned clock, byte *in);
+	void (*reply)(byte out, unsigned clock);
+} gb_link_t;
+
+void gnuboy_set_link(const gb_link_t *link); // NULL = nothing plugged in
+
 int  gnuboy_init(int samplerate, gb_audio_fmt_t audio_fmt, gb_video_fmt_t video_fmt, gb_video_cb_t *video_callback, gb_audio_cb_t *audio_callback);
 int  gnuboy_load_bios(const byte *data, size_t size);
 int  gnuboy_load_bios_file(const char *file);
