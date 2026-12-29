@@ -81,7 +81,10 @@ int main(int argc, char **argv)
                 buttons |= strtoul(strchr(p, ':') + 1, NULL, 16);
         game->board->frame(buttons);
         game->board->render(fb, w);
-        game->board->audio(pcm, n);
+        if (getenv("ARC_LEVEL")) // As loud as on the kit; otherwise at MAME's level
+            arc_audio(pcm, n);
+        else
+            game->board->audio(pcm, n);
         fwrite(pcm, 2, n, snd);
     }
     fprintf(stderr, "%s: %.0f us per frame\n", game->set, 1e6 * (clock() - t) / CLOCKS_PER_SEC / frames);
