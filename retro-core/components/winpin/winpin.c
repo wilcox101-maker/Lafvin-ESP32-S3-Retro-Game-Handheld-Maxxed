@@ -208,6 +208,38 @@ static void put_setting(const char *n, const void *v, uint32_t len, uint32_t typ
 // The tables store every setting as text, numbers included
 void winpin_setting(const char *n, const char *v) { put_setting(n, v, strlen(v) + 1, 1); }
 
+// High scores and options are settings too ("Space Ranger_Regular_Score0"). They are kept in a text file, one
+// "name=value" a line, since the folder with the table is never written to.
+static uint32_t settings_serial;
+uint32_t winpin_settings_serial(void) { return settings_serial; }
+
+bool winpin_settings_load(const char *file)
+{
+    FILE *f = fopen(file, "r");
+    if (!f) return false;
+    char line[160];
+    while (fgets(line, sizeof line, f))
+    {
+        line[strcspn(line, "\r\n")] = 0;
+        char *v = strchr(line, '=');
+        if (!v || v == line) continue;
+        *v = 0;
+        winpin_setting(line, v + 1);
+    }
+    fclose(f);
+    return true;
+}
+
+bool winpin_settings_save(const char *file)
+{
+    FILE *f = fopen(file, "w");
+    if (!f) return false;
+    for (int i = 0; i < settings; i++)
+        if (setting[i].type == 1 && setting[i].len && !setting[i].value[setting[i].len - 1] && !strpbrk(setting[i].name, "=\r\n") && !strpbrk(setting[i].value, "\r\n"))
+            fprintf(f, "%s=%s\n", setting[i].name, setting[i].value);
+    return fclose(f) == 0;
+}
+
 // ---- Windows functions
 
 typedef uint32_t (*hle_fn)(void);
@@ -381,7 +413,7 @@ static uint32_t f_regget(void)
 static uint32_t f_regset(void)
 {
     char v[80];
-    if (A(5) <= sizeof v && x86_copy_out(v, A(4), A(5))) put_setting(S(A(1)), v, A(5), A(3));
+    if (A(5) <= sizeof v && x86_copy_out(v, A(4), A(5))) { put_setting(S(A(1)), v, A(5), A(3)); settings_serial++; }
     return 0;
 }
 

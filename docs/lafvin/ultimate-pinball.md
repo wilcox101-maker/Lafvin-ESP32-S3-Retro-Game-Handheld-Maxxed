@@ -101,7 +101,7 @@ same name, so the game's launcher and uninstaller stay out of the list.
 How it is put together (`retro-core/main/main_winpin.c`):
 
 - The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 16 MB address space waits in
-  `retro-go/cache/winpin.swp` on the card. This is the only file the player writes.
+  `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to.
 - A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 1.5 million
   (`winpin_step`) and shows the seconds, the instructions and the memory so far in between.
 - The 640x480 picture is read two rows at a time and every four dots become one (the same halving as the pictures
@@ -109,8 +109,12 @@ How it is put together (`retro-core/main/main_winpin.c`):
 - The card allows four open files and a table opens its picture file four times over, so the player keeps one real
   file per bank and gives each of the table's handles its own position. The folder is listed once instead of at
   every open (358 times while Space Ranger loads).
-- Not there yet: high scores and settings are not kept (the table's writes are refused), no save state, and Eval and
-  World War need the 800x600 mode, which the kit build does not offer.
+- High scores and the table's own options are kept: the table stores them as Windows registry values
+  ("Space Ranger_Regular_Score0"), the player keeps those in `retro-go/saves/upb/<TABLE>.EXE.txt`, one
+  `name=value` a line, and writes the file within a second of the table changing one (it does so at game over).
+  Checked on the PC: a file with a changed first place is read back by the table and saved again unchanged
+  (`harness -S FILE`). Entering a name needs a keyboard, so scores go in under the table's default name.
+- Not there yet: no save state, and Eval and World War need the 800x600 mode, which the kit build does not offer.
 
 Checked on the PC after these changes: Space Ranger, 3,800 frames, 4 MB in memory, run in pieces of 2 million
 instructions: the same 680,305,333 instructions and the same hash over every picture as before, and the row reader

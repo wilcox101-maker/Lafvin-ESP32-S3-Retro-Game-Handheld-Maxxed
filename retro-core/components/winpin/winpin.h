@@ -37,6 +37,11 @@ void winpin_audio(int16_t *stereo, int frames);
 void winpin_key(int scancode, bool down);
 // String settings the table reads from the registry; set before winpin_open's first frame
 void winpin_setting(const char *name, const char *value);
+// The table's high scores and options are settings it writes itself. Load them from a text file before
+// winpin_open; save them when winpin_settings_serial() has changed (it counts the table's writes).
+bool winpin_settings_load(const char *file);
+bool winpin_settings_save(const char *file);
+uint32_t winpin_settings_serial(void);
 
 typedef struct
 {
