@@ -67,6 +67,17 @@ typedef uint64_t uint_64_t;
 #define PUREFUNC __attribute__((pure))
 #define NORETURN __attribute__ ((noreturn))
 
+/* Rarely used variables, kept in external memory. The frame buffer needs one 76 KB stretch of
+ * internal memory (main.c), and every KB of variables there comes out of that stretch. */
+#ifdef ESP_PLATFORM
+#include <esp_attr.h>
+#endif
+#ifdef EXT_RAM_BSS_ATTR
+#define SLOW_BSS EXT_RAM_BSS_ATTR
+#else
+#define SLOW_BSS
+#endif
+
 /* cph - move compatibility levels here so we can use them in d_server.c */
 typedef enum {
   doom_12_compatibility,   /* Doom v1.2 */
