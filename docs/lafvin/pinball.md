@@ -206,4 +206,3 @@ synthesiser, which worked out every note's loudness, tone and pitch afresh for e
 notes ring long, so more of them sound at once. It now does that once every 16 samples (0.7 ms) and draws straight
 lines between. On a PC a 12,000-frame game takes 0.17 s instead of 0.58 s (Skulduggery) and 0.15 s instead of 0.36 s
 (Dragon's Keep), with the same loudness in every octave to within 0.1 dB. The gain on the kit is not measured yet.
-- Still to build: Skulduggery's magnets, self-firing launcher and fourth flipper, and its rule set.
