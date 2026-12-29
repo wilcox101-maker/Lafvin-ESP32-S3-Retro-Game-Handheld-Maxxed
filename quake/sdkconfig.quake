@@ -1,0 +1,8 @@
+# Quake keeps its screen, z-buffer and object memory (225 KB) in internal RAM. These settings, on top
+# of the target's own, make room for that. The same choices as recrof/Quake-ESP32S3's sdkconfig.defaults.
+CONFIG_ESP32S3_DATA_CACHE_32KB=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY=y
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096

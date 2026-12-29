@@ -20,7 +20,6 @@
  *
  ******************************************************************************/
 
-#include "coleco_bios.h"
 #include "shared.h"
 
 
@@ -344,7 +343,7 @@ void set_rom_config(void)
   {
     sms.console = CONSOLE_COLECO;
     cart.mapper = MAPPER_NONE;
-    coleco.rom = (uint8*)ColecoVision_BIOS;
+    /* coleco.rom, the 8 KB BIOS, is set by the caller before load_rom */
   }
 
   if (option.country == 1) /* USA */

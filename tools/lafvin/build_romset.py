@@ -13,6 +13,8 @@ You must own the games you copy. No game files are part of this repository.
 """
 import argparse, csv, os, shutil, sys, zipfile, zlib
 
+import nib2disk  # next to this file
+
 # Collection folder name (any letter case) -> (Retro-Go folder, file endings the launcher lists)
 # From launcher/main/applications.c, applications_init(). GBA needs the image with the gbsp partition
 # (docs/lafvin/gba.md). Famicom Disk System is left out: it needs a BIOS file.
@@ -29,6 +31,8 @@ SYSTEMS = {
     "lynx": ("lnx", ("lnx",)), "lnx": ("lnx", ("lnx",)),
     "msx": ("msx", ("rom", "mx1", "mx2", "dsk")),
     "doom": ("doom", ("wad",)),
+    "commodore - 64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64", "nib")),
+    "c64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64", "nib")),
 }
 
 RULES = """\
@@ -42,7 +46,11 @@ md    at most 4 MB. gwenesis allows 8 MB (gwenesis_bus.h MAX_ROM_SIZE) but the b
 gba   byte 0xB2 of the header must be 0x96 (GBATEK, "GBA Cartridge Header") and the size at most
       32 MB. Zipped games are unpacked: gbsp reads plain .gba files. Games over about 3 MB do not
       fit the memory cache whole and read from the card as they play (docs/lafvin/gba.md).
+c64   needs your own ROM files in retro-go/bios/c64 (docs/lafvin/c64.md); not copied by this tool.
+      Cartridges (.crt): only the kinds in prboom-go/components/frodo-lite/Cartridge.cpp.
+      .nib disks are turned into .d64 or .g64 (nib2disk.py)
 msx   needs MSX.ROM, MSX2.ROM, MSX2EXT.ROM in retro-go/bios/msx (fmsx/main/main.c); copied if found
+col   needs coleco.rom (8192 bytes) in retro-go/bios (retro-core/main/main_sms.c); copied if found
 other size above zero and below 4 MB
 """
 
@@ -51,6 +59,7 @@ NES_MAPPERS = {0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 15, 16, 18, 19, 20, 21, 22, 23, 2
                192, 193, 194, 195, 206, 228, 229, 231}
 GB_TYPES = {0, 8, 9, 1, 2, 3, 5, 6, 15, 16, 17, 18, 19, 25, 26, 27, 28, 29, 30, 254, 255}
 MSX_BIOS = ("MSX.ROM", "MSX2.ROM", "MSX2EXT.ROM")
+COLECO_BIOS = ("coleco.rom", "colecovision.rom", "coleco_bios.bin")
 MAX_OTHER = 4 * 1024 * 1024
 
 
@@ -132,7 +141,20 @@ def check_other(data):
     return None
 
 
-CHECKS = {"nes": check_nes, "gb": check_gb, "gbc": check_gb, "snes": check_snes, "md": check_md, "gba": check_gba}
+def check_c64(data):
+    if not data:
+        return "empty file"
+    if data[:16] != b"C64 CARTRIDGE   ":
+        return check_other(data)
+    kind, exrom = data[0x16] << 8 | data[0x17], data[0x18]
+    if kind not in (0, 4, 5, 7, 8, 15, 17, 18, 19, 21):
+        return "cartridge type %d is not in this emulator" % kind
+    if kind == 0 and exrom and data[0x19]:
+        return "cartridge switches no ROM in"
+    return None
+
+
+CHECKS = {"c64": check_c64, "nes": check_nes, "gb": check_gb, "gbc": check_gb, "snes": check_snes, "md": check_md, "gba": check_gba}
 
 
 def read_game(path, endings):
@@ -157,6 +179,34 @@ def read_game(path, endings):
     return None, None  # not a game file (picture, text, save): ignored without a report line
 
 
+def read_games(path, system, endings):
+    """read_game() for every game file to store: C64 zips hold the sides and parts of one game."""
+    if system == "c64" and path.lower().endswith(".zip"):
+        try:
+            with zipfile.ZipFile(path) as z:
+                inner = [i for i in z.infolist() if not i.is_dir() and i.filename.rsplit(".", 1)[-1].lower() in endings]
+                if len(inner) > 1:
+                    zip_name = os.path.splitext(os.path.basename(path))[0]
+                    out = []
+                    for i in inner:
+                        name = os.path.basename(i.filename)
+                        # Keep the parts next to each other in the list, under the game's name
+                        name = name if name.lower().startswith(zip_name.lower()) else zip_name + " - " + name
+                        out.append((name, z.read(i)) if i.file_size <= 32 * 1024 * 1024 else (None, "over 32 MB inside the zip"))
+                    return out
+        except (zipfile.BadZipFile, zlib.error, OSError, NotImplementedError):
+            pass  # read_game() words the reason
+    return [read_game(path, endings)]
+
+
+def from_nib(stored, data):
+    """A .nib disk becomes the .d64 or .g64 the C64 tab reads; everything else stays as it is."""
+    if stored is None or not stored.lower().endswith(".nib"):
+        return stored, data
+    kind, result = nib2disk.convert(data)
+    return (stored[:-3] + kind, result) if kind else (None, ".nib disk: " + result)
+
+
 def find_cover(folder, stem):
     for sub in ("", "Imgs", "imgs", "images", "covers"):
         for ext in (".png", ".PNG", ".jpg", ".JPG"):
@@ -172,6 +222,7 @@ def main():
     ap.add_argument("--dst", required=True)
     ap.add_argument("--covers", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="check and report only, copy nothing")
+    ap.add_argument("--only", metavar="FOLDER", help="look in this one folder of the collection only")
     args = ap.parse_args()
 
     if os.path.abspath(args.dst).lower().startswith(os.path.abspath(args.src).lower() + os.sep):
@@ -186,7 +237,7 @@ def main():
     rows, totals = [], {}
     for entry in sorted(os.listdir(args.src)):
         folder = os.path.join(args.src, entry)
-        if not os.path.isdir(folder) or entry.lower() not in SYSTEMS:
+        if not os.path.isdir(folder) or entry.lower() not in SYSTEMS or (args.only and entry.lower() != args.only.lower()):
             continue
         system, endings = SYSTEMS[entry.lower()]
         t = totals.setdefault(system, {"ok": 0, "no": 0, "bytes": 0, "covers": 0})
@@ -194,41 +245,41 @@ def main():
         for root, _dirs, files in os.walk(folder):
             for name in sorted(files):
                 path = os.path.join(root, name)
-                stored, data = read_game(path, endings)
-                if stored is None:
-                    if data:
-                        rows.append((system, name, "left out", data))
+                for stored, data in (from_nib(*g) for g in read_games(path, system, endings)):
+                    if stored is None:
+                        if data:
+                            rows.append((system, name, "left out", data))
+                            t["no"] += 1
+                        continue
+                    reason = CHECKS.get(system, check_other)(data)
+                    if reason is None and stored.lower() in seen:
+                        reason = "same file name twice"
+                    if reason:
+                        rows.append((system, name, "left out", reason))
                         t["no"] += 1
-                    continue
-                reason = CHECKS.get(system, check_other)(data)
-                if reason is None and stored.lower() in seen:
-                    reason = "same file name twice"
-                if reason:
-                    rows.append((system, name, "left out", reason))
-                    t["no"] += 1
-                    continue
-                seen.add(stored.lower())
-                t["ok"] += 1
-                t["bytes"] += len(data)
-                rows.append((system, name, "copied" if not args.dry_run else "would copy", ""))
-                if args.dry_run:
-                    continue
-                out_dir = os.path.join(args.dst, "roms", system)
-                os.makedirs(out_dir, exist_ok=True)
-                with open(os.path.join(out_dir, stored), "wb") as f:
-                    f.write(data)
-                cover = find_cover(root, os.path.splitext(name)[0]) if Image else None
-                if cover:
-                    try:
-                        art_dir = os.path.join(args.dst, "romart", system)
-                        os.makedirs(art_dir, exist_ok=True)
-                        with Image.open(cover) as img:
-                            img = img.convert("RGB")
-                            img.thumbnail((160, 168))  # the launcher's picture box
-                            img.save(os.path.join(art_dir, os.path.splitext(stored)[0] + ".png"), optimize=True)
-                        t["covers"] += 1
-                    except Exception as e:  # a broken picture must not stop the run
-                        rows.append((system, name, "cover skipped", type(e).__name__))
+                        continue
+                    seen.add(stored.lower())
+                    t["ok"] += 1
+                    t["bytes"] += len(data)
+                    rows.append((system, name, "copied" if not args.dry_run else "would copy", ""))
+                    if args.dry_run:
+                        continue
+                    out_dir = os.path.join(args.dst, "roms", system)
+                    os.makedirs(out_dir, exist_ok=True)
+                    with open(os.path.join(out_dir, stored), "wb") as f:
+                        f.write(data)
+                    cover = find_cover(root, os.path.splitext(name)[0]) if Image else None
+                    if cover:
+                        try:
+                            art_dir = os.path.join(args.dst, "romart", system)
+                            os.makedirs(art_dir, exist_ok=True)
+                            with Image.open(cover) as img:
+                                img = img.convert("RGB")
+                                img.thumbnail((160, 168))  # the launcher's picture box
+                                img.save(os.path.join(art_dir, os.path.splitext(stored)[0] + ".png"), optimize=True)
+                            t["covers"] += 1
+                        except Exception as e:  # a broken picture must not stop the run
+                            rows.append((system, name, "cover skipped", type(e).__name__))
 
     # MSX BIOS files, wherever the collection keeps them
     bios_found = []
@@ -243,6 +294,20 @@ def main():
                     os.makedirs(out_dir, exist_ok=True)
                     shutil.copyfile(os.path.join(root, name), os.path.join(out_dir, wanted[name.lower()]))
                     bios_found.append(wanted[name.lower()])
+
+    # The ColecoVision BIOS, the same way
+    coleco_found = ""
+    if "col" in totals and not args.dry_run:
+        for root, _dirs, files in os.walk(os.path.dirname(os.path.abspath(args.src))):
+            if os.path.abspath(root).lower().startswith(os.path.abspath(args.dst).lower()):
+                continue
+            for name in files:
+                path = os.path.join(root, name)
+                if not coleco_found and name.lower() in COLECO_BIOS and os.path.getsize(path) == 8192:
+                    out_dir = os.path.join(args.dst, "retro-go", "bios")
+                    os.makedirs(out_dir, exist_ok=True)
+                    shutil.copyfile(path, os.path.join(out_dir, "coleco.rom"))
+                    coleco_found = name
 
     os.makedirs(args.dst, exist_ok=True)
     with open(os.path.join(args.dst, "romset-report.csv"), "w", newline="", encoding="utf-8") as f:
@@ -265,6 +330,9 @@ def main():
         missing = [b for b in MSX_BIOS if b not in bios_found]
         lines += ["", "MSX BIOS files copied: %s" % (", ".join(bios_found) or "none"),
                   "MSX BIOS files still needed in retro-go/bios/msx: %s" % (", ".join(missing) or "none")]
+    if "col" in totals:
+        lines += ["", "ColecoVision BIOS: " + ("copied (%s)" % coleco_found if coleco_found else
+                  "NOT FOUND, no ColecoVision game starts without coleco.rom in retro-go/bios")]
     lines += ["", "Rules used:", RULES, "Copy the folders in here onto the root of the card. Every line is in romset-report.csv."]
     text = "\n".join(lines)
     with open(os.path.join(args.dst, "romset-report.txt"), "w", encoding="utf-8") as f:

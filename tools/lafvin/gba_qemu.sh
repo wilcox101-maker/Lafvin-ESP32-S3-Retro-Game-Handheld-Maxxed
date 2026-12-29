@@ -8,6 +8,7 @@
 # the translator; GBATEST_FRAMES=n length;
 # GBATEST_PIC=n frames between pictures; GBATEST_START=1 press only START (skips opening scenes);
 # GBATEST_MENU=0 no save/load/reset pass; GBATEST_NOHLE=1 no native sound-mixer shortcut;
+# GBATEST_SKIP=n always leave out n frames after a drawn one;
 # GBATEST_ROMSUM=1 check the game data in memory against the file every 15 frames;
 # GBABIOS=<file> your own BIOS on the test card (never commit one).
 # What it proves: the app boots, loads the game, draws and does not crash. QEMU's clock is not the

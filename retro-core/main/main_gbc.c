@@ -1,4 +1,6 @@
 #include "shared.h"
+#include "borrow.h"
+#include <rg_btpad.h>
 
 #include <sys/time.h>
 #include <gnuboy.h>
@@ -296,6 +298,11 @@ void gbc_main(void)
         else if (gnuboy_get_hwtype() == GB_HW_DMG)
             gnuboy_load_bios_file(RG_BASE_PATH_BIOS "/gb_bios.bin");
     }
+
+    // Bluetooth takes about 37 KB of internal RAM and leaves 5 KB of it free (measured on a kit). This comes after
+    // the picture buffers, or one of them would take most of the loan.
+    if (rg_btpad_get_enabled())
+        borrow_emulator_memory("gb");
 
     gnuboy_set_palette(rg_settings_get_number(NS_APP, SETTING_PALETTE, GB_PALETTE_DMG));
 

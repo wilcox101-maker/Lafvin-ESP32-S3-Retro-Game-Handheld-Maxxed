@@ -25,13 +25,15 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 |---|---|---|---|
 | NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | SNES tried: full speed in Super Mario World |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
-| Arcade tab, 49 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Time Pilot and Xevious play at full speed. Most others have no result yet |
+| Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Time Pilot and Xevious play at full speed. Most others have no result yet |
+| Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | Not tried; plays on a PC and in the chip emulator |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
 | Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
-| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.13 it loaded in 8 minutes and played at about 19% speed. A faster version is built, not tried yet |
+| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.15 it loads in 43 seconds and plays at about 72% speed. The next build is meant to be faster; not tried yet |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
-| Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Not tried; plays on a PC and in an emulator of the chip |
+| Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Works at full speed. Sound and saving not reported yet |
+| Quake, run natively, from your own `pak0.pak` | No | Built, not in the image yet: it needs a new flash slot ([guide](docs/lafvin/quake.md)) | Not tried; the shareware episode plays in a chip emulator |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Not tried; plays on a PC |
 | Video tab: films made for it by a PC tool | No | Yes ([guide](docs/lafvin/video.md)) | Not tried; plays on a PC |
 | Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
@@ -48,8 +50,8 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Volume steps | 5% | 1% | No result yet |
 | USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | No result yet |
 | USB gamepad for a PC | No | Yes, MENU in the launcher | No result yet |
-| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | No result yet |
-| Bluetooth LE game controllers | No | Yes, off until switched on | No result yet |
+| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | It sleeps and comes back. Each way of starting it still to check |
+| Bluetooth LE game controllers | No | Yes, off until switched on | Switched on, games still run. No pad paired yet |
 | Battery gauge (two resistors) | No | Build option | No result yet |
 
 ### Game Boy Advance
@@ -99,7 +101,7 @@ These are PC and emulator pictures made with this firmware's own code, not photo
 ![Arcade games on the Scramble board](docs/lafvin/images/arcade-scramble-board.png)
 
 More: [looks and screen saver](docs/lafvin/looks.md), [arcade](docs/lafvin/arcade.md), [pinball](docs/lafvin/pinball.md),
-[Game Boy Advance](docs/lafvin/gba.md), [Tyrian](docs/lafvin/tyrian.md). Games shown belong to their owners; none are included here.
+[Game Boy Advance](docs/lafvin/gba.md), [Tyrian](docs/lafvin/tyrian.md), [Commodore 64](docs/lafvin/c64.md). Games shown belong to their owners; none are included here.
 
 Everything about the board, the pins, the sources behind each change, and how to build and flash is in
 [`components/retro-go/targets/lafvin-retro-game/docs/README.md`](components/retro-go/targets/lafvin-retro-game/docs/README.md).
@@ -113,8 +115,16 @@ Needs ESP-IDF 5.3 (built with v5.3.2).
 
 ## Licence and credit
 
-GPL-2.0, the same as Retro-Go: see [`COPYING`](COPYING). Retro-Go is by ducalex and its contributors; each emulator
-keeps its own authors and licence, listed in Retro-Go's README. The LAFVIN board build is by `wilcox101-maker`.
-The arcade boards follow [MAME](https://github.com/mamedev/mame)'s drivers, Game Boy Advance is
-gpSP with pjcau's Xtensa translator, pinball is Andrey Muzychenko's Space Cadet decompilation, Tyrian is OpenTyrian, and
-MP3 decoding is lieff's minimp3; the guides give each source and licence. ROMs and BIOS files are not included and never will be.
+**Free of charge only: do not sell this firmware, or a device with it installed.** This project's own code is GPL-2.0,
+the same as Retro-Go ([`COPYING`](COPYING)), but some emulators in the image do not allow commercial use: Snes9x (SNES),
+fMSX (MSX), and the processor parts of the Master System and Mega Drive emulators. Every part, its licence and what is
+still open: [`docs/lafvin/licences.md`](docs/lafvin/licences.md).
+
+Retro-Go is by ducalex and its contributors; each emulator keeps its own authors and licence. The LAFVIN board build is by
+`wilcox101-maker`. The arcade boards follow [MAME](https://github.com/mamedev/mame)'s drivers, Game Boy Advance is
+gpSP with pjcau's Xtensa translator, pinball is Andrey Muzychenko's Space Cadet decompilation, Tyrian is OpenTyrian,
+and MP3 decoding is lieff's minimp3; the guides give each source and licence.
+
+No games are included and none will be. ColecoVision games need your own copy of the console's BIOS on the card, as
+`retro-go/bios/coleco.rom`. Console and game names are their owners' trademarks and only say what the
+firmware works with.

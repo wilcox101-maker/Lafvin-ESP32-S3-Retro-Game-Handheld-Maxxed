@@ -533,6 +533,10 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
+#ifdef RG_HAVE_C64
+void c64_main(void);
+#endif
+
 void app_main()
 {
     const rg_handlers_t handlers = {
@@ -549,6 +553,10 @@ void app_main()
     if (strcmp(app->configNs, "tyrian") == 0)
         tyrian_main(); // never returns
     tyr_release_memory(); // before Doom allocates anything
+#endif
+#ifdef RG_HAVE_C64
+    if (strcmp(app->configNs, "c64") == 0)
+        c64_main(); // does not come back
 #endif
     rg_system_set_tick_rate(TICRATE);
 

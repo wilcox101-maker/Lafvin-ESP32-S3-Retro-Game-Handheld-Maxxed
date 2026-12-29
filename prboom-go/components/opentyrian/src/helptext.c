@@ -103,6 +103,8 @@ void readEncryptedString(File *file, char *dst, size_t size)
 
 	memcpy(dst, buffer, len);
 	dst[len] = '\0';
+
+	tyr_kit_words(dst, size);  // Retro-Go: names the kit's buttons
 }
 
 void JE_helpBox(SDL_Surface *screen,  int x, int y, const char *message, JE_byte boxWidth, JE_byte verticalHeight, JE_byte color, JE_byte brightness, JE_byte shadeType)

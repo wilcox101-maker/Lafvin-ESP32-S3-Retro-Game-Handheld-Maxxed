@@ -50,46 +50,35 @@ static u8 *render_vram;
    it can draw on core 1 while core 0 emulates the following lines. */
 #define RLINE_IO 0x30                 /* DISPCNT .. BLDY (u16 index 0x2A) */
 typedef struct { u16 io[RLINE_IO]; s32 ax[2], ay[2]; u8 oam, oamb, palb; } rline_t;
-/* OAM as the line saw it: core 0 copies OAM into the next buffer of a ring at
-   the first line after a change, so the game can rewrite OAM without waiting
-   for core 1 to draw the lines before it. Two buffers do for games that write
-   it in the vblank. Butano Fighter's busy scenes change it on almost every
-   line, and with two core 0 waited for core 1 about 58 times a frame (kit log,
-   docs/lafvin/gba.md): 64 buffers, 64 KB of PSRAM. */
-#define R_OAM_N 64
+/* Sprite list (OAM) and converted palette as the line saw them, 1 KB each: core 0
+   copies one into the next buffer of a ring at the first line after a change, so
+   the game can rewrite it without waiting for core 1 to draw the lines before.
+   Palette writes set gbsp_pal_dirty (gba_memory.c).
+   Games that write in the vblank need two of each. V-Rally 3 changes the palette
+   on many lines (4 -> 32 buffers: GBAWAIT pal 2.4 ms a frame, 55.8 fps), Butano
+   Fighter's scenes change the sprite list or the palette on almost every line
+   (two sprite buffers: about 58 waits a frame on the kit, docs/lafvin/gba.md).
+   Both kinds share one ring, so either can have a buffer for every line of a
+   frame: 192 KB of PSRAM, 64 or 6 KB when that is not free. */
+#define R_SNAP_N 192
 #ifdef ESP_PLATFORM
-static u16 (*r_oam)[512];   /* PSRAM: gbsp_render_start() */
+static u16 (*r_snap)[512];   /* PSRAM: gbsp_render_configure() */
 #endif
-static const u16 *render_oam = oam_ram;
-static u8 r_oam_cur;
-static u32 r_oam_last[R_OAM_N];   /* index of the last queued line using it */
-static u32 r_oam_ring = R_OAM_N;
-static struct r_oam_last_init { r_oam_last_init() { for (int i = 0; i < R_OAM_N; i++) r_oam_last[i] = ~0U; } } r_oam_last_init_;
+static u32 r_snap_ring = R_SNAP_N, r_snap_next = 2;
+static u32 r_snap_last[R_SNAP_N];   /* index of the last queued line using it */
+static struct r_snap_last_init { r_snap_last_init() { for (int i = 0; i < R_SNAP_N; i++) r_snap_last[i] = ~0U; } } r_snap_last_init_;
+static u8 r_oam_cur = 0, r_pal_cur = 1;   /* the newest of each kind */
 static bool r_oam_valid;
-/* the same for the converted palette, a ring of buffers (games change it on
-   several lines of a frame): palette writes set gbsp_pal_dirty (gba_memory.c).
-   2026-10-13: 4 -> 32 buffers (32 KB of PSRAM). V-Rally 3 changes it on many
-   lines of a frame; with 4 buffers the ring came round to one still in use
-   and core 0 waited for core 1, drawing the late lines itself (GBAWAIT pal
-   2.4 ms a frame, gbsp_render_sync 27 % of core 0's samples, 55.8 fps). */
-#define R_PAL_N 32
-#ifdef ESP_PLATFORM
-static u16 (*r_pal)[512];   /* PSRAM: gbsp_render_start() */
-#endif
+static const u16 *render_oam = oam_ram;
 static u16 *const live_pal = palette_ram_converted;
 static const u16 *render_pal = palette_ram_converted;
-static u8 r_pal_cur;
-static u32 r_pal_last[R_PAL_N];
-extern "C" { u32 gbsp_pal_ring = R_PAL_N; }   /* buffers in use: gba_pal4 on the card sets 4 (the A/B) */
-static struct r_pal_last_init { r_pal_last_init() { for (int i = 0; i < R_PAL_N; i++) r_pal_last[i] = ~0U; } } r_pal_last_init_;
 extern "C" { u8 gbsp_pal_dirty = 1; }
 #define palette_ram_converted render_pal
 #ifdef ESP_PLATFORM
 static rline_t *rlines;   /* 160 lines, PSRAM (internal RAM is full): gbsp_render_start() */
 #else
 static rline_t rlines_pc[160], *rlines = rlines_pc;
-static u16 r_oam_pc[R_OAM_N][512], (*r_oam)[512] = r_oam_pc;
-static u16 r_pal_pc[R_PAL_N][512], (*r_pal)[512] = r_pal_pc;
+static u16 r_snap_pc[R_SNAP_N][512], (*r_snap)[512] = r_snap_pc;
 #endif
 static const u16 *render_io = io_registers;
 static s32 r_affine_x[2], r_affine_y[2];
@@ -2717,8 +2706,8 @@ static void render_line(u32 vcount, const rline_t *ls)
   const int64_t gbaprof_t0 = rg_system_timer();
 #endif
   render_io = ls->io;
-  render_oam = r_oam[ls->oamb];
-  render_pal = r_pal[ls->palb];
+  render_oam = r_snap[ls->oamb];
+  render_pal = r_snap[ls->palb];
   r_affine_x[0] = ls->ax[0]; r_affine_x[1] = ls->ax[1];
   r_affine_y[0] = ls->ay[0]; r_affine_y[1] = ls->ay[1];
   u16 dispcnt = read_ioreg(REG_DISPCNT);
@@ -2815,14 +2804,12 @@ extern "C" bool gbsp_render_configure(bool core1)
   if (!core1) return false;
 #if !CONFIG_FREERTOS_UNICORE
   rlines = (rline_t *)heap_caps_malloc(160 * sizeof(rline_t), MALLOC_CAP_SPIRAM);
-  r_oam = (u16 (*)[512])heap_caps_malloc(R_OAM_N * sizeof(oam_ram), MALLOC_CAP_SPIRAM);
-  if (!r_oam && (r_oam = (u16 (*)[512])heap_caps_malloc(2 * sizeof(oam_ram), MALLOC_CAP_SPIRAM)))
-    r_oam_ring = 2;
-  r_pal = (u16 (*)[512])heap_caps_malloc(R_PAL_N * 512 * sizeof(u16), MALLOC_CAP_SPIRAM);
-  if (!r_pal && (r_pal = (u16 (*)[512])heap_caps_malloc(4 * 512 * sizeof(u16), MALLOC_CAP_SPIRAM)))
-    gbsp_pal_ring = 4;
+  static const u8 rings[] = {R_SNAP_N, 64, 6};
+  for (u32 i = 0; i < sizeof(rings) && !r_snap; i++)
+    if ((r_snap = (u16 (*)[512])heap_caps_malloc(rings[i] * sizeof(*r_snap), MALLOC_CAP_SPIRAM)))
+      r_snap_ring = rings[i];
   gbsp_rvram = (u8 *)heap_caps_malloc(96 * 1024, MALLOC_CAP_SPIRAM);
-  if (rlines && r_oam && r_pal && gbsp_rvram &&
+  if (rlines && r_snap && gbsp_rvram &&
       xTaskCreatePinnedToCore(render_task, "gba_render", 6144, NULL, GBSP_RENDER_PRIO, &rtask, 1) == pdPASS) {
     render_vram = gbsp_rvram;
     gbsp_render_core1 = 1;
@@ -2830,8 +2817,7 @@ extern "C" bool gbsp_render_configure(bool core1)
     return true;
   }
   heap_caps_free(rlines); rlines = NULL;
-  heap_caps_free(r_oam); r_oam = NULL;
-  heap_caps_free(r_pal); r_pal = NULL;
+  heap_caps_free(r_snap); r_snap = NULL;
   heap_caps_free(gbsp_rvram); gbsp_rvram = NULL;
 #endif
   RG_LOGW("video: Core 1 renderer unavailable; using Sync");
@@ -2957,6 +2943,11 @@ static void line_ready(u32 vcount)
     render_next();
 }
 #endif
+/* true: core 1 has drawn every queued line */
+extern "C" bool gbsp_render_idle(void)
+{
+  return __atomic_load_n(&gbsp_rd, __ATOMIC_ACQUIRE) == __atomic_load_n(&gbsp_rq, __ATOMIC_ACQUIRE);
+}
 extern "C" void gbsp_render_wait(void)
 {
 #ifdef GBAPROF
@@ -3039,12 +3030,34 @@ static void gbsp_vram_flush(u16 dispcnt)
 }
 #endif
 
+/* copies the sprite list (cause 2) or the palette (cause 3) into the next free buffer */
+static u32 snapshot(const u16 *src, int cause)
+{
+  u32 nb = r_snap_next;
+  while (nb == r_oam_cur || nb == r_pal_cur)   /* later lines may still use these */
+    nb = (nb + 1) % r_snap_ring;
+  if ((s32)(r_snap_last[nb] - __atomic_load_n(&gbsp_rd, __ATOMIC_ACQUIRE)) >= 0)   /* a queued line still reads it */
+  {
+#ifdef GBAPROF
+    gbsp_sync_src = cause + 3;
+#endif
+    sync_cause = cause;
+    gbsp_render_sync();
+    sync_cause = 0;
+  }
+  memcpy(r_snap[nb], src, sizeof(r_snap[nb]));
+  r_snap_next = (nb + 1) % r_snap_ring;
+  return nb;
+}
+
 void update_scanline(void)
 {
   u16 dispcnt = live_ioreg(REG_DISPCNT);
   u32 vcount = live_ioreg(REG_VCOUNT);
 #ifdef GBSP_RVRAM
-  if (gbsp_render_core1 && gbsp_vram_dirty_any && vcount < 160)
+  /* Not in a skipped frame: core 1 may still be drawing the last one from this copy, and the
+     pages stay marked until the next drawn line needs them. */
+  if (gbsp_render_core1 && gbsp_vram_dirty_any && vcount < 160 && !skip_next_frame)
     gbsp_vram_flush(dispcnt);
 #endif
 #ifdef GPSP_VIDEO_SNAPSHOTS
@@ -3076,40 +3089,18 @@ void update_scanline(void)
   ls->oam = reg[OAM_UPDATED] || !r_oam_valid;
   if (ls->oam)
   {
-    u32 nb = (r_oam_cur + 1) % r_oam_ring;
-    if ((s32)(r_oam_last[nb] - __atomic_load_n(&gbsp_rd, __ATOMIC_ACQUIRE)) >= 0)   /* a queued line still reads it */
-    {
-#ifdef GBAPROF
-      gbsp_sync_src = 5;
-#endif
-      sync_cause = 2;
-      gbsp_render_sync();
-      sync_cause = 0;
-    }
-    memcpy(r_oam[nb], oam_ram, sizeof(oam_ram));
-    r_oam_cur = nb;
+    r_oam_cur = snapshot(oam_ram, 2);
     r_oam_valid = true;
   }
   ls->oamb = r_oam_cur;
   if (gbsp_pal_dirty)
   {
-    u32 nb = (r_pal_cur + 1) % gbsp_pal_ring;
-    if ((s32)(r_pal_last[nb] - __atomic_load_n(&gbsp_rd, __ATOMIC_ACQUIRE)) >= 0)
-    {
-#ifdef GBAPROF
-      gbsp_sync_src = 6;
-#endif
-      sync_cause = 3;
-      gbsp_render_sync();
-      sync_cause = 0;
-    }
-    memcpy(r_pal[nb], live_pal, 512 * sizeof(u16));
-    r_pal_cur = nb;
+    r_pal_cur = snapshot(live_pal, 3);
     gbsp_pal_dirty = 0;
   }
   ls->palb = r_pal_cur;
-  r_pal_last[r_pal_cur] = gbsp_rq;
-  r_oam_last[r_oam_cur] = gbsp_rq;   /* this line's queue index */
+  r_snap_last[r_pal_cur] = gbsp_rq;
+  r_snap_last[r_oam_cur] = gbsp_rq;   /* this line's queue index */
   reg[OAM_UPDATED] = 0;
   line_ready(vcount);
 

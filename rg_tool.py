@@ -26,7 +26,10 @@ PROJECT_APPS = {
   'fmsx':         [0, 16, 589824],
   'updater':      [0, 16, 524288],
   'gbsp':         [0, 16, 1572864],
+  'quake':        [0, 16, 1572864],
 }
+# Apps that keep their place in flash but are neither built nor included
+BLANK_APPS = []
 # PROJECT_APPS = {}
 # for t in glob.glob("*/CMakeLists.txt"):
 #     name = os.path.basename(os.path.dirname(t))
@@ -91,7 +94,8 @@ def build_image(apps, output_file, img_type="odroid", fatsize=0, target="unknown
         if part[0] == 0 and (part[1] & 0xF0) == 0x10:  # Rewrite OTA indexes to maintain order
             subtype = ota_next_id
             ota_next_id += 1
-        args += [str(part[0]), str(subtype), str(part[2]), app, os.path.join(app, "build", app + ".bin")]
+        args += [str(part[0]), str(subtype), str(part[2]), app,
+                 "none" if app in BLANK_APPS else os.path.join(app, "build", app + ".bin")]
     if fatsize:
         args += ["1", "129", fatsize, "vfs", "none"]
 
@@ -210,7 +214,7 @@ try:
 
     if command in ["build", "build-fw", "build-img", "release", "run", "profile", "install"]:
         print("=== Step: Building ===\n")
-        for app in apps:
+        for app in [app for app in apps if app not in BLANK_APPS]:
             build_app(app, args.target, command == "profile", args.no_networking, command == "release")
 
     if command in ["build-fw", "release"]:
