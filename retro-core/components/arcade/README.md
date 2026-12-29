@@ -17,6 +17,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_bombjack.c` | Tehkan Bomb Jack board |
 | `m_timeplt.c` | Konami Time Pilot board, also Pooyan |
 | `m_mrdo.c` | Universal Mr. Do! board |
+| `m_ladybug.c` | Universal Lady Bug board |
 | `m_dkong.c` | Nintendo Donkey Kong board, with an 8257 and the three sound circuits; Donkey Kong Junior with its four |
 | `m_rallyx.c` | Namco Rally-X board (Rally-X, New Rally-X) |
 | `mcs48.c`, `mcs48.h` | Intel 8035/8048 microcontroller (Donkey Kong's sound CPU); each instruction checked against MAME's |
@@ -53,6 +54,7 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
 - `src/mame/tecmo/bombjack.cpp`: Mirko Buffoni, with Z80 code research by Stepph
 - `src/mame/konami/timeplt.cpp`, `src/mame/shared/timeplt_a.cpp`: Nicola Salmoria; `src/mame/konami/pooyan.cpp`:
   Allard van der Bas
+- `src/mame/universal/ladybug.cpp`, `ladybug_video.cpp`: Nicola Salmoria
 - `src/mame/universal/mrdo.cpp`, `mrdo_v.cpp`: Nicola Salmoria (with the protection chip's equations and the
   stand-in for Universal's own chip)
 - `src/mame/namco/xevious.cpp`: Nicola Salmoria; the 50xx's table of points: the notes in MAME 0.106's
