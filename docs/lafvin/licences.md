@@ -37,9 +37,12 @@ Bluetooth controller, which comes as a compiled library without source.
 | fmsx | MSX: fMSX 6.0 | **non-commercial** | file headers |
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
-| quake | id Software's Quake, as MG24Quake and Quake-ESP32S3 | GPL-2.0-or-later | file headers, [README](../../quake/components/mg24quake/README.md) |
-| | printf | MIT | `quake/components/mg24quake/port/printf.c` |
 | updater | this project's own | GPL-2.0 | |
+| quake | Quake: WinQuake, reworked as MG24Quake, with recrof's ESP32-S3 port | GPL-2.0-or-later | `engine/host.c`, [Quake guide](quake.md#where-it-comes-from) |
+| | its printf, by Marco Paland | MIT | `port/printf.c` |
+
+The quake app holds some of the game's own message texts, which came with the port; whether the source release covers
+them is unclear.
 
 ## Open points before a release
 

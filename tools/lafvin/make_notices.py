@@ -41,8 +41,6 @@ REPO = [
     ("OpenTyrian: Mersenne Twister, by Matsumoto, Nishimura and Landry (BSD)", "prboom-go/components/opentyrian/src/mtrand.c", "head"),
     ("gpSP, by Exophase and later contributors (GPL version 2 or later): notice", "gbsp/components/gbsp-libretro/main.c", ("gameplaySP", "*/")),
     ("libretro-common (MIT)", "gbsp/components/gbsp-libretro/libretro/libretro-common/include/compat/msvc.h", "head"),
-    ("Quake, by id Software, Nicola Wrachien and recrof (GPL version 2 or later): notice", "quake/components/mg24quake/engine/host.c", "head"),
-    ("Quake: printf, by Marco Paland (MIT)", "quake/components/mg24quake/port/printf.c", "head"),
     ("LodePNG, by Lode Vandevenne (zlib)", "components/retro-go/libs/lodepng/LICENSE", "all"),
     ("miniz, by Rich Geldreich and others (MIT)", "components/retro-go/libs/miniz/LICENSE", "all"),
     ("cJSON, by Dave Gamble and contributors (MIT)", "components/retro-go/libs/cJSON/LICENSE", "all"),
@@ -52,6 +50,8 @@ REPO = [
 LATER = [
     ("Frodo, by Christian Bauer (GPL version 2 or later): notice", "prboom-go/components/frodo-lite/C64.cpp", "head"),
     ("minimp3, by lieff (CC0)", "launcher/main/minimp3.h", ("https://github.com/lieff/minimp3", "*/")),
+    ("Quake, by id Software and Nicola Wrachien (GPL version 2 or later): notice", "quake/components/mg24quake/engine/host.c", "head"),
+    ("Quake: printf, by Marco Paland (MIT)", "quake/components/mg24quake/port/printf.c", "head"),
 ]
 # ESP-IDF v5.3.2, below $IDF_PATH/components
 IDF = [
