@@ -38,8 +38,11 @@ Bluetooth controller, which comes as a compiled library without source.
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
 | updater | this project's own | GPL-2.0 | |
+| quake | Quake: WinQuake, reworked as MG24Quake, with recrof's ESP32-S3 port | GPL-2.0-or-later | `engine/host.c`, [Quake guide](quake.md#where-it-comes-from) |
+| | its printf, by Marco Paland | MIT | `port/printf.c` |
 
-Still in a pull request: the native Quake (GPL-2.0-or-later).
+The quake app holds some of the game's own message texts, which came with the port; whether the source release covers
+them is unclear.
 
 ## Open points before a release
 
@@ -53,7 +56,7 @@ Still in a pull request: the native Quake (GPL-2.0-or-later).
    A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
    and the same setting for `make_notices.py`. The processors of Master System, Game Gear, ColecoVision and Mega Drive
    are still in it. The kit's own builds keep both systems.
-3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
+3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in seven apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,
    Pinball and Tyrian are drawn by `tools/lafvin/make_icons.py` and use no maker's artwork.

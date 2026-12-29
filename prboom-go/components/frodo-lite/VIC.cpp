@@ -1284,7 +1284,7 @@ unsigned MOS6569::EmulateLine(int & retCyclesLeft)
 	if (raster >= FIRST_DISP_LINE && raster <= LAST_DISP_LINE) {
 
 		// Our output goes here
-		uint8_t *chunky_ptr = chunky_line_start;
+		uint8_t *chunky_ptr = line_buf;
 
 		// Set video counter
 		vc = vc_base;
@@ -1317,7 +1317,11 @@ unsigned MOS6569::EmulateLine(int & retCyclesLeft)
 			border_on = false;
 		}
 
-		if (skip_picture && !sprite_on) {	// Sprites are drawn even so, for their collisions
+		// The part above and below the shown one is not wanted either
+		const int row = int(raster) - int(FIRST_DISP_LINE) - VIEW_Y;
+		const bool wanted = !skip_picture && row >= 0 && row < VIEW_H;
+
+		if (!wanted && !sprite_on) {	// Sprites are drawn even so, for their collisions
 
 			if (!border_on && display_state) {
 				vc += 40;
@@ -1562,14 +1566,14 @@ unsigned MOS6569::EmulateLine(int & retCyclesLeft)
 				chunky_ptr[DISPLAY_X-15] = colors[2];
 			}
 #endif
-		} else {
+			if (wanted) {
+				memcpy(chunky_line_start + VIEW_X, line_buf + VIEW_X, VIEW_W);
+			}
+
+		} else if (wanted) {
 
 			// Display border
-			uint32_t *lp = (uint32_t *)chunky_ptr - 1;
-			uint32_t c = ec_color_long;
-			for (unsigned i = 0; i < DISPLAY_X/4; ++i) {
-				*++lp = c;
-			}
+			memset(chunky_line_start + VIEW_X, ec_color, VIEW_W);
 		}
 
 		// Increment pointer in chunky buffer
