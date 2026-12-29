@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from boards import BOARDS, DIPS, KEYS
+from boards import BOARDS, DIPS, FLAT, KEYS
 
 HERE = Path(__file__).resolve().parent
 ARCADE = HERE.parents[2] / "retro-core/components/arcade"
@@ -148,7 +148,7 @@ def check(job):
         mine = (work / "ours.up").read_bytes()
         # MAME takes this one a frame later, so counters and stars have moved: the check is for the turn itself
         off = sum(mine[i:i + 3] != upright[i:i + 3] for i in range(0, len(mine), 3))
-        if (sw, sh) != (h, w) or off > w * h // 100:
+        if (sw, sh) != ((w, h) if name in FLAT else (h, w)) or off > w * h // 100:
             problems.append("the upright picture differs (%dx%d, %d pixels)" % (sw, sh, off))
     if name == "mspacman":  # MAME keeps the unscrambled program at 10000
         mine, ref = (work / "ours.cpu").read_bytes(), (work / "mame.cpu").read_bytes()[0x10000:]

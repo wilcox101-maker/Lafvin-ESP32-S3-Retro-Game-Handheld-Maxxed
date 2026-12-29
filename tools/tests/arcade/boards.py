@@ -19,7 +19,8 @@ DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "
 def board(*sets):
     def add(f):
         for s in sets:
-            BOARDS[s] = f
+            named = "name" in f.__code__.co_varnames[:f.__code__.co_argcount]
+            BOARDS[s] = (lambda s: lambda rom, rng, flip: f(rom, rng, flip, s))(s) if named else f
         return f
     return add
 
@@ -41,21 +42,50 @@ def handler(a, count, ports, before=(), after=()):
     a.db(0xD1, 0xE1, 0xF1, 0xFB, 0xC9)
 
 
-@board("pacman", "puckman", "mspacman", "mspacmab")
-def pacman(rom, rng, flip):
+FLAT = {"ponpoko"}  # Monitor not turned: MAME's snapshot is the raster itself
+SANRITSU = {"dremshpr", "vanvan"}
+
+
+def pacplus_encode(code):
+    """What the Pac-Man Plus CPU module turns into this program (pacplus.cpp, tried byte by byte)."""
+    swaps = [(7, 6, 5, 4, 3, 2, 1, 0, 0x00), (7, 6, 5, 4, 3, 2, 1, 0, 0x28), (6, 1, 3, 2, 5, 7, 0, 4, 0x96),
+             (6, 1, 5, 2, 3, 7, 0, 4, 0xbe), (0, 3, 7, 6, 4, 2, 1, 5, 0xd5), (0, 3, 4, 6, 7, 2, 1, 5, 0xdd)]
+    pick = [0, 2, 4, 2, 4, 0, 4, 2, 2, 0, 2, 2, 4, 0, 4, 2, 2, 2, 4, 0, 4, 2, 4, 0, 0, 4, 0, 4, 4, 2, 4, 2]
+    out = bytearray()
+    for a, want in enumerate(code):
+        m = swaps[pick[(a & 1) | (a >> 1 & 2) | (a >> 3 & 4) | (a >> 4 & 8) | (a >> 5 & 16)] ^ (a >> 11 & 1)]
+        decode = lambda e: sum((e >> m[b] & 1) << (7 - b) for b in range(8)) ^ m[8]
+        out.append(next(e for e in range(256) if decode(e) == want))
+    return out
+
+
+@board("pacman", "puckman", "mspacman", "mspacmab", "crush", "eyes", "mrtnt", "lizwiz", "pacplus", "ponpoko",
+       "dremshpr", "vanvan")
+def pacman(rom, rng, flip, name="pacman"):
     # Regions: 0 program, 3 graphics, 4 colour PROMs, 5 waveforms (left random)
+    sanritsu = name in SANRITSU
     a = Asm()
     a.db(0xF3), a.ld_sp(0x4FE0), a.jp("start")
-    a.at(0x100)
+    a.at(0x66 if sanritsu else 0x100)  # Sanritsu's boards interrupt through NMI
     a.label("irq")
-    handler(a, 0x4C00, [(0x5000, 0x4100), (0x5040, 0x4140), (0x5080, 0x4180)], [(0x5000, 0)], [(0x5000, 1)])
+    handler(a, 0x4C00, [(0x5000, 0x4100), (0x5040, 0x4140), (0x5080, 0x4180), (0x50C0, 0x41C0), (0x5085, 0x4200)],
+            [(0x5000, 0)], [(0x5000, 1), (0x5004, 1)])  # 5004: clocks Crush Roller's protection chip
     a.at(0x200)
     a.label("start")
     a.ld_a_mem(0x3FF8)                       # Ms. Pac-Man: turns the extra board's ROMs on
     a.clear(0x4C00, 0x100)
-    a.copy(0x1800, 0x4000, 0x800)            # Not 1600-1607: reading there turns them off
+    high = len(rom[0]) > 0x4000 and name not in ("mspacman", "mspacmab")
+    a.copy(0x8800 if high else 0x1800, 0x4000, 0x800)  # Not 1600-1607: reading there turns Ms. Pac-Man's off
+    a.poke(0x4900, 0x5A), a.ld_a_mem(0x4900), a.ld_mem_a(0x4041)  # Memory on Sanritsu's boards, nothing on Namco's
     a.copy(0x2000, 0x4FF0, 0x10)
     a.copy(0x2010, 0x5060, 0x10)
+    if name == "dremshpr":                   # AY-3-8910: register number to port 7, value to port 6
+        for reg, v in ((0, 0x7F), (1, 0), (7, 0x3E), (8, 15)):
+            a.ld_a(reg), a.db(0xD3, 7), a.ld_a(v), a.db(0xD3, 6)
+    elif name == "vanvan":                   # Two SN76496: a tone on the first, everything else off
+        for port, v in ((1, 0x8F), (1, 0x07), (1, 0x90), (1, 0xBF), (1, 0xDF), (1, 0xFF),
+                        (2, 0x9F), (2, 0xBF), (2, 0xDF), (2, 0xFF)):
+            a.ld_a(v), a.db(0xD3, port)
     for reg, v in ((0x05, 1), (0x11, 0), (0x12, 5), (0x13, 1), (0x14, 0), (0x15, 9)):  # one voice
         a.poke(0x5040 + reg, v)
     a.poke(0x5001, 1), a.poke(0x5003, flip), a.poke(0x5006, 1)  # sound on, flip, coin slot open
@@ -66,8 +96,13 @@ def pacman(rom, rng, flip):
     a.at(0xE40), a._abs(0x00, "irq")         # table entry, one byte early
     code = a.done()
     code = code[:0xE40] + bytes((0x00, 0x01))
+    if name in ("eyes", "mrtnt"):            # Data lines 3 and 5 crossed
+        code = bytes(b ^ 0x28 if (b >> 3 ^ b >> 5) & 1 else b for b in code)
+        rom[0][len(code):0x4000] = bytes(b ^ 0x28 if (b >> 3 ^ b >> 5) & 1 else b for b in rom[0][len(code):0x4000])
+    elif name == "pacplus":
+        code = pacplus_encode(code)
     rom[0][:len(code)] = code
-    if len(rom[0]) > 0x4000:
+    if name in ("mspacman", "mspacmab"):
         rom[0][0x3000:] = rng.randbytes(len(rom[0]) - 0x3000)
 
 

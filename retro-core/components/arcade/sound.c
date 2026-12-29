@@ -119,3 +119,69 @@ void ARC_HOT ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate)
         mix[i] += s->held;
     }
 }
+
+// ---- SN76496 ----
+// As MAME's devices/sound/sn76496.cpp runs it: 17-bit noise register, taps on bits 2 and 3, clock / 16 per step,
+// and all four voices at full level with the longest period after power-on.
+
+void sn_reset(sn_t *s)
+{
+    memset(s, 0, sizeof(*s));
+    s->period[0] = s->period[1] = s->period[2] = 0x400;
+    s->rng = 0x10000;
+}
+
+void sn_write(sn_t *s, uint8_t data)
+{
+    int r = s->last;
+    if (data & 0x80)
+    {
+        r = s->last = (data >> 4) & 7;
+        s->reg[r] = (s->reg[r] & 0x3F0) | (data & 0x0F);
+    }
+    else if (r & 1 || r == 6)
+        s->reg[r] = (s->reg[r] & 0x3F0) | (data & 0x0F);
+    else
+        s->reg[r] = (s->reg[r] & 0x00F) | ((data & 0x3F) << 4);
+    if (r == 6)
+        s->rng = 0x10000;
+    else if (!(r & 1))
+        s->period[r >> 1] = s->reg[r] ? s->reg[r] : 0x400;
+    if (r == 6 || r == 4)
+    {
+        if ((s->reg[6] & 3) == 3)
+            s->period[3] = s->period[2] << 1;
+        else if (r == 6)
+            s->period[3] = 1 << (5 + (s->reg[6] & 3));
+    }
+}
+
+void ARC_HOT sn_mix(sn_t *s, int clock, int32_t *mix, int count, int rate)
+{
+    static const uint16_t level[16] = {8191, 6506, 5168, 4105, 3261, 2590, 2057, 1634,
+                                       1298, 1031, 819,  650,  516,  410,  326,  0}; // 2 dB a step
+    uint32_t step = ((uint64_t)clock << 16) / 16 / rate;
+    for (int i = 0; i < count; i++)
+    {
+        int32_t sum = 0, n = 0;
+        for (s->frac += step; s->frac >= 0x10000; s->frac -= 0x10000, n++)
+        {
+            for (int c = 0; c < 3; c++)
+                if (--s->count[c] <= 0)
+                    s->out[c] ^= 1, s->count[c] = s->period[c];
+            if (--s->count[3] <= 0)
+            {
+                bool bit = ((s->rng & 4) != 0) != ((s->rng & 8) && (s->reg[6] & 4));
+                s->rng = (s->rng >> 1) | (bit ? 0x10000 : 0);
+                s->out[3] = s->rng & 1;
+                s->count[3] = s->period[3];
+            }
+            for (int c = 0; c < 4; c++)
+                if (s->out[c])
+                    sum += level[s->reg[c * 2 + 1] & 15];
+        }
+        if (n)
+            s->held = sum / n * 3 / 4;
+        mix[i] += s->held;
+    }
+}

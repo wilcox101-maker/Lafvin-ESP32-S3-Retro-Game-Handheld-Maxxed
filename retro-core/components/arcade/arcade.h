@@ -70,8 +70,8 @@ typedef struct
 
 typedef struct arc_board_s
 {
-    int width, height; // The monitor's own raster. All boards here have the monitor turned on its side
-    int rotate;        // 90: turn the raster clockwise to stand it upright, 270: counter-clockwise
+    int width, height; // The monitor's own raster. Most boards here have the monitor turned on its side
+    int rotate;        // 90: turn the raster clockwise to stand it upright, 270: counter-clockwise, 0: monitor lies flat
     float fps;
     size_t state_size;                              // Everything a save state needs
     bool (*init)(void);                             // arc.rom[] is loaded; decode and map
@@ -182,3 +182,16 @@ typedef struct
 void ay_reset(ay_t *s);
 void ay_write(ay_t *s, uint8_t data); // To the latched register
 void ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate);
+
+typedef struct
+{
+    uint16_t reg[8], period[4];
+    int16_t count[4];
+    uint8_t last, out[4];
+    uint32_t rng, frac;
+    int32_t held;
+} sn_t; // Texas Instruments SN76496
+
+void sn_reset(sn_t *s);
+void sn_write(sn_t *s, uint8_t data);
+void sn_mix(sn_t *s, int clock, int32_t *mix, int count, int rate);

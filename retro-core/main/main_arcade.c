@@ -20,12 +20,18 @@ void *arc_alloc(size_t size, bool fast)
     return rg_alloc(size, fast ? MEM_ANY : MEM_SLOW);
 }
 
+// The raster goes to the screen unturned: kit held on its side, or a game whose monitor lies flat
+static bool as_is(void)
+{
+    return sideways || board->rotate == 0;
+}
+
 static void set_layout(void)
 {
     for (int i = 0; i < 2; i++)
     {
-        updates[i]->width = updates[i]->stride = sideways ? board->width : board->height;
-        updates[i]->height = sideways ? board->height : board->width;
+        updates[i]->width = updates[i]->stride = as_is() ? board->width : board->height;
+        updates[i]->height = as_is() ? board->height : board->width;
     }
 }
 
@@ -44,7 +50,7 @@ static void draw_frame(void)
 {
     if (arc.palette_dirty)
         copy_palette();
-    if (sideways)
+    if (as_is())
         board->render(currentUpdate->data, board->width);
     else
     {
@@ -144,7 +150,8 @@ static rg_gui_event_t dip_cb(rg_gui_option_t *opt, rg_gui_event_t event)
 
 static void options_handler(rg_gui_option_t *dest)
 {
-    *dest++ = (rg_gui_option_t){0, _("Screen"), "-", RG_DIALOG_FLAG_NORMAL, &sideways_cb};
+    if (board->rotate) // A flat monitor already fills the screen the way the kit is held
+        *dest++ = (rg_gui_option_t){0, _("Screen"), "-", RG_DIALOG_FLAG_NORMAL, &sideways_cb};
     for (int i = 0; board->dips && board->dips[i].name; i++)
         *dest++ = (rg_gui_option_t){i, board->dips[i].name, "-", RG_DIALOG_FLAG_NORMAL, &dip_cb};
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
@@ -231,7 +238,7 @@ void arcade_main(void)
             {ARC_RIGHT, ARC_DOWN, ARC_LEFT, ARC_UP}, // Kit turned clockwise (raster turned 90)
             {ARC_LEFT, ARC_UP, ARC_RIGHT, ARC_DOWN}, // Kit turned counter-clockwise (raster turned 270)
         };
-        const uint16_t *turn = pad[sideways ? (board->rotate == 90 ? 1 : 2) : 0];
+        const uint16_t *turn = pad[as_is() && board->rotate ? (board->rotate == 90 ? 1 : 2) : 0];
         uint32_t buttons = 0;
         if (joystick & RG_KEY_UP)     buttons |= turn[0];
         if (joystick & RG_KEY_RIGHT)  buttons |= turn[1];
