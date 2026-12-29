@@ -50,6 +50,7 @@ REPO = [
 LATER = [
     ("Frodo, by Christian Bauer (GPL version 2 or later): notice", "prboom-go/components/frodo-lite/C64.cpp", "head"),
     ("minimp3, by lieff (CC0)", "launcher/main/minimp3.h", ("https://github.com/lieff/minimp3", "*/")),
+    ("Quake, by id Software and Nicola Wrachien (GPL version 2 or later): notice", "quake/components/mg24quake/engine/host.c", "head"),
     ("Quake: printf, by Marco Paland (MIT)", "quake/components/mg24quake/port/printf.c", "head"),
 ]
 # ESP-IDF v5.3.2, below $IDF_PATH/components
