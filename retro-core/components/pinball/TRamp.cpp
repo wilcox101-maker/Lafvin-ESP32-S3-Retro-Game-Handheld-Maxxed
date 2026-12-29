@@ -28,13 +28,20 @@ TRamp::TRamp(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 	RampPlaneCount = static_cast<int>(floor(*floatArr3Plane));
 	RampPlane = reinterpret_cast<ramp_plane_type*>(floatArr3Plane + 1);
 
-	auto floatArr4 = loader::query_float_attribute(groupIndex, 0, 1303);
-	end.X = floatArr4[2];
-	end.Y = floatArr4[3];
-	start.X = floatArr4[4];
-	start.Y = floatArr4[5];
-	Line1 = new TLine(this, &ActiveFlag, 1 << static_cast<int>(floor(floatArr4[0])), &start, &end);
-	EdgeList.push_back(Line1);
+	// The entrance line is optional on Full Tilt's other tables (NAN default: no error message when it is absent)
+	Line1 = nullptr;
+	auto floatArr4 = std::isnan(loader::query_float_attribute(groupIndex, 0, 1303, NAN))
+		                 ? nullptr
+		                 : loader::query_float_attribute(groupIndex, 0, 1303);
+	if (floatArr4)
+	{
+		end.X = floatArr4[2];
+		end.Y = floatArr4[3];
+		start.X = floatArr4[4];
+		start.Y = floatArr4[5];
+		Line1 = new TLine(this, &ActiveFlag, 1 << static_cast<int>(floor(floatArr4[0])), &start, &end);
+		EdgeList.push_back(Line1);
+	}
 	if (Line1)
 	{
 		Line1->WallValue = nullptr;

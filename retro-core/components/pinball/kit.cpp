@@ -11,6 +11,7 @@
 #include "render.h"
 #include "Sound.h"
 #include "spacecadet.h"
+#include "ft_text.h"
 
 int winmain::bQuit = 0;
 int winmain::activated;
@@ -118,11 +119,17 @@ const char* pin_init(const char* folder, int sample_rate)
 			fclose(plain);
 		cadet = !plain;
 	}
-	if (cadet)
+	pb::FullTiltTable = strcasecmp(table.c_str(), "DRAGON.DAT") == 0 ? 1 : strcasecmp(table.c_str(), "PIRATES.DAT") == 0 ? 2 : 0;
+	if (cadet || pb::FullTiltTable)
 	{
 		winmain::DatFileName = table.empty() ? "CADET.DAT" : table;
 		pb::FullTiltMode = true;
 	}
+
+	// the table's messages are read from the player's own copy of the game, next to the table file
+	ft_text::unload();
+	if (pb::FullTiltTable == 1)
+		ft_text::load(pinball::make_path_name("DRAGON.EXE"));
 
 	pin_sound_rate(sample_rate);
 	pin_music_rate(sample_rate);

@@ -59,6 +59,15 @@ struct component_info
 };
 
 
+// Rules of Full Tilt's other tables (ft_rules.cpp); control hands over to these when one of them is loaded
+namespace ft_rules
+{
+	void make_links(TPinballTable* table);
+	void clear_links();
+	void handler(int code, TPinballComponent* part);
+	void table_event(int code);
+}
+
 class control
 {
 public:

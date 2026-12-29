@@ -3,6 +3,7 @@
 
 
 #include "control.h"
+#include "pb.h"
 #include "loader.h"
 #include "render.h"
 #include "TPinballTable.h"
@@ -95,6 +96,22 @@ void TSink::TimerExpired(int timerId, void* caller)
 {
 	auto sink = static_cast<TSink*>(caller);
 	auto ball = sink->PinballTable->BallList.at(0);
+	if (pb::FullTiltTable)
+	{
+		// a sink may give back a ball while others are in play: wait while one is in the way, then take a spare
+		auto table = sink->PinballTable;
+		if (table->BallCountNear(sink->BallPosition.X, sink->BallPosition.Y, table->CollisionCompOffset * 2.0f))
+		{
+			sink->Timer = timer::set(0.5f, sink, TimerExpired);
+			return;
+		}
+		ball = table->AddBall(sink->BallPosition.X, sink->BallPosition.Y);
+		if (!ball)
+		{
+			sink->Timer = 0;
+			return;
+		}
+	}
 	ball->CollisionComp = nullptr;
 	ball->ActiveFlag = 1;
 	ball->Position.X = sink->BallPosition.X;

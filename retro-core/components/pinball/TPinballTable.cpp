@@ -36,6 +36,7 @@
 #include "TWall.h"
 #include "TPlunger.h"
 #include "TFlipper.h"
+#include "TFullTilt.h"
 #include "TDrain.h"
 
 int TPinballTable::score_multipliers[5] = {1, 2, 3, 5, 10};
@@ -102,9 +103,11 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				break;
 			case 1003:
 				FlipperL = new TFlipper(this, groupIndex);
+				FlippersL.push_back(FlipperL);
 				break;
 			case 1004:
 				FlipperR = new TFlipper(this, groupIndex);
+				FlippersR.push_back(FlipperR);
 				break;
 			case 1005:
 				new TBumper(this, groupIndex);
@@ -116,7 +119,10 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				Drain = new TDrain(this, groupIndex);
 				break;
 			case 1011:
-				new TBlocker(this, groupIndex);
+				if (pb::FullTiltTable)
+					new TStateBlocker(this, groupIndex);
+				else
+					new TBlocker(this, groupIndex);
 				break;
 			case 1012:
 				new TKickout(this, groupIndex, true);
@@ -178,6 +184,18 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 			case 1033:
 				new TTextBox(this, groupIndex);
 				break;
+			case 1035:
+				new TLevelTrigger(this, groupIndex);
+				break;
+			case 1036:
+				new TAccelerator(this, groupIndex);
+				break;
+			case 1043:
+				new TDiverter(this, groupIndex);
+				break;
+			case 1038:
+				new TLightSweep(this, groupIndex);
+				break;
 			default:
 				continue;
 			}
@@ -186,7 +204,10 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 
 	render::build_occlude_list();
 	pinball::InfoTextBox = dynamic_cast<TTextBox*>(find_component("info_text_box"));
-	pinball::MissTextBox = dynamic_cast<TTextBox*>(find_component("mission_text_box"));
+	// Full Tilt's other tables have one text box; both names then mean the same box
+	pinball::MissTextBox = pb::FullTiltTable
+		                       ? pinball::InfoTextBox
+		                       : dynamic_cast<TTextBox*>(find_component("mission_text_box"));
 	control::make_links(this);
 }
 
@@ -321,25 +342,29 @@ int TPinballTable::Message(int code, float value)
 	case 1000:
 		if (!TiltLockFlag)
 		{
-			FlipperL->Message(1, value);
+			for (auto flipper : FlippersL)
+				flipper->Message(1, value);
 		}
 		break;
 	case 1001:
 		if (!TiltLockFlag)
 		{
-			FlipperL->Message(2, value);
+			for (auto flipper : FlippersL)
+				flipper->Message(2, value);
 		}
 		break;
 	case 1002:
 		if (!TiltLockFlag)
 		{
-			FlipperR->Message(1, value);
+			for (auto flipper : FlippersR)
+				flipper->Message(1, value);
 		}
 		break;
 	case 1003:
 		if (!TiltLockFlag)
 		{
-			FlipperR->Message(2, value);
+			for (auto flipper : FlippersR)
+				flipper->Message(2, value);
 		}
 		break;
 	case 1004:
@@ -392,6 +417,7 @@ int TPinballTable::Message(int code, float value)
 		else
 		{
 			CheatsUsed = 0;
+			MultiballCount = 0;
 			Message(1024, 0.0);
 			auto ball = BallList[0];
 			ball->Position.Y = 0.0;
@@ -461,7 +487,7 @@ int TPinballTable::Message(int code, float value)
 			if (PlayerCount <= 1)
 			{
 				char* textboxText;
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(30, 0);
 				else
 					textboxText = pinball::get_rc_string(26, 0);
@@ -505,25 +531,25 @@ int TPinballTable::Message(int code, float value)
 			switch (nextPlayer)
 			{
 			case 0:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(30, 0);
 				else
 					textboxText = pinball::get_rc_string(26, 0);
 				break;
 			case 1:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(31, 0);
 				else
 					textboxText = pinball::get_rc_string(27, 0);
 				break;
 			case 2:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(32, 0);
 				else
 					textboxText = pinball::get_rc_string(28, 0);
 				break;
 			case 3:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(33, 0);
 				else
 					textboxText = pinball::get_rc_string(29, 0);
@@ -597,7 +623,8 @@ void TPinballTable::EndGame_timeout(int timerId, void* caller)
 	}
 	if (table->Demo)
 		table->Demo->Message(1022, 0.0);
-	control::handler(67, pinball::MissTextBox);
+	if (!pb::FullTiltTable)
+		control::handler(67, pinball::MissTextBox);
 	pinball::InfoTextBox->Display(pinball::get_rc_string(24, 0), -1.0);
 }
 
@@ -625,7 +652,43 @@ void TPinballTable::tilt_timeout(int timerId, void* caller)
 	{
 		for (auto ball : table->BallList)
 		{
+			if (pb::FullTiltTable && !ball->ActiveFlag)
+				continue;
 			table->Drain->Collision(ball, &vec, &vec, 0.0, nullptr);
 		}
 	}
+}
+
+TBall* TPinballTable::AddBall(float x, float y)
+{
+	TBall* ball = nullptr;
+	for (auto current : BallList)
+	{
+		if (!current->ActiveFlag)
+		{
+			ball = current;
+			break;
+		}
+	}
+	if (!ball)
+	{
+		if (BallList.size() >= 8)
+			return nullptr;
+		ball = new TBall(this);
+		BallList.push_back(ball);
+	}
+	ball->Message(1024, 0.0f);
+	ball->ActiveFlag = 1;
+	ball->Position.X = x;
+	ball->Position.Y = y;
+	return ball;
+}
+
+int TPinballTable::BallCountNear(float x, float y, float margin)
+{
+	int count = 0;
+	for (auto ball : BallList)
+		if (ball->ActiveFlag && fabsf(ball->Position.X - x) <= margin && fabsf(ball->Position.Y - y) <= margin)
+			count++;
+	return count;
 }

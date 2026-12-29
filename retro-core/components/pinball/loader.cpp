@@ -397,6 +397,20 @@ int loader::kicker(int groupIndex, visualKickerStruct* kicker)
 			floatArr += 3;
 			index += 4;
 			break;
+		case 410:
+			{
+				// Full Tilt: two points (x, y, z, radius each); the throw goes from the first towards the second
+				auto& dir = kicker->ThrowBallAcceleration;
+				dir.X = floatArr[4] - floatArr[0];
+				dir.Y = floatArr[5] - floatArr[1];
+				dir.Z = floatArr[6] - floatArr[2];
+				float length = sqrtf(dir.X * dir.X + dir.Y * dir.Y + dir.Z * dir.Z);
+				if (length > 0)
+					dir.X /= length, dir.Y /= length, dir.Z /= length;
+				floatArr += 8;
+				index += 9;
+				break;
+			}
 		case 405:
 			kicker->ThrowBallAngleMult = *floatArr;
 			break;
@@ -406,7 +420,7 @@ int loader::kicker(int groupIndex, visualKickerStruct* kicker)
 		default:
 			return error(10, 20);
 		}
-		if (floorVal != 404)
+		if (floorVal != 404 && floorVal != 410)
 		{
 			floatArr++;
 			index += 2;
