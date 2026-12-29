@@ -45,7 +45,7 @@ def handler(a, count, ports, before=(), after=()):
     a.db(0xD1, 0xE1, 0xF1, 0xFB, 0xC9)
 
 
-FLAT = {"ponpoko", "rallyx", "nrallyx"}
+FLAT = {"ponpoko", "rallyx", "nrallyx", "higemaru"}
 # Rally-X's radar blips: MAME draws them a second time through its shadow table to recolour the ones that lie on a
 # sprite, and that table also dims every other blip to 60%. Its own notes (rallyx_v.cpp) say a blip takes its colour
 # from the second half of the palette PROM unchanged, which is what the board code here shows.
@@ -691,6 +691,33 @@ def jungler(rom, rng, flip, name="jungler"):
     for offs in range(first, 0x20):
         rom[0][0x1820 + offs] = rng.randrange(17, 108)
     timeplt_sound(rom, 0x2400)
+
+
+@board("higemaru")
+def higemaru(rom, rng, flip):
+    # Regions: 0 program, 3 characters, 4 sprites, 5 colour PROMs, 6 the PROM that times the interrupts
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xF000), a.jp("start")
+    a.at(0x08), a.db(0xFB, 0xC9)             # The mid-picture interrupt (MAME 0.264 has the two the other way round:
+    a.at(0x10), a.jp("tick")                 # its end-of-picture one comes here at line 0, which shows the same)
+    a.at(0x100)
+    a.label("tick")
+    handler(a, 0xE000, [(0xC000, 0xD140), (0xC001, 0xD180), (0xC002, 0xD1C0), (0xC003, 0xD200), (0xC004, 0xD240)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xE000, 0x10)
+    a.copy(0x1000, 0xD000, 0x800)            # Characters, then their colours
+    a.copy(0x1800, 0xD880, 0x180)            # Sprites
+    a.poke(0xC800, flip << 7)
+    for chip in (0xC801, 0xC803):
+        a.poke(chip, 7), a.poke(chip + 1, 0x3F)
+    for reg, v in ((7, 0x3E), (0, 150), (1, 0), (8, 15)):
+        a.poke(0xC801, reg), a.poke(0xC802, v)
+    a.db(0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    rom[6][:] = bytes(0x0D if line == 109 else 0x0E if line == 240 else rng.choice((1, 2, 5, 6)) for line in range(256))
 
 
 def mcs48(lines):
