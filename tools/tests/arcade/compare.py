@@ -124,6 +124,9 @@ def check(job):
     w, h = struct.unpack("<II", raw[:8])
     theirs = bytes(b for i in range(8, len(raw), 4) for b in (raw[i + 2], raw[i + 1], raw[i]))
     ours = (work / "ours.rgb").read_bytes()
+    wide = len(theirs) == 3 * len(ours)  # Galaxian video: MAME draws every pixel three times
+    if wide:
+        theirs, w = b"".join(theirs[i:i + 3] for i in range(3, len(theirs), 9)), w // 3
     ppm(work / "ours.ppm", w, h, ours), ppm(work / "mame.ppm", w, h, theirs)
     if len(ours) != len(theirs):
         problems.append("size: ours %d bytes, MAME %dx%d" % (len(ours), w, h))
@@ -137,6 +140,8 @@ def check(job):
         problems.append("MAME gave no upright picture")
     else:
         sw, sh, upright = read_png(snap[0])
+        if wide:
+            upright, sh = b"".join(upright[y * sw * 3:(y + 1) * sw * 3] for y in range(1, sh, 3)), sh // 3
         ppm(work / "mame-upright.ppm", sw, sh, upright)
         mine = (work / "ours.up").read_bytes()
         # MAME takes this one a frame later, so counters and stars have moved: the check is for the turn itself

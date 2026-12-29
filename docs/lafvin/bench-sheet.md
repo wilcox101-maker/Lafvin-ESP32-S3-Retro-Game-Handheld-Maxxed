@@ -49,3 +49,4 @@ Use a TF card whose contents are backed up for rows 6-9.
 | 40 | Own `digdug.zip` and `mspacman.zip` (with `pacman.zip`): coin, start, play | Both start and play | same | | |
 | 41 | Rows 37, 39, 40 with the speed read-out on (Options > Debug or the serial log) | Note frames per second and skipped frames for each; 60 with none skipped is full speed | Not predicted: three Z80s for Galaga and Dig Dug | | |
 | 42 | OPTION > Screen > Sideways, kit turned a quarter turn clockwise | Picture fills the height one pixel for one; pressing toward the top of the turned kit moves up | `arc_upright` checked against MAME's turned picture; the D-pad turn is by reasoning only | | |
+| 43 | Own `frogger.zip`: coin, start, cross the road and the river | Plays; tunes and jump sound; the river half has a blue background | `m_frogger.c` from MAME `galaxian.cpp`; picture and sound command checked against MAME 0.264 with made-up sets; the note timer of the sound board is not checked | | |

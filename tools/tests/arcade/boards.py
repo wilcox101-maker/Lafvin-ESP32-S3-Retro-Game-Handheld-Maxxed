@@ -115,3 +115,43 @@ def galaga(rom, rng, flip):
         a.label("loop"), a.jr("loop")
         code = a.done()
         rom[cpu][:len(code)] = code
+
+
+def cross01(data):
+    """What a ROM has to hold when its socket has data lines 0 and 1 crossed."""
+    return bytes((v & 0xFC) | (v & 1) << 1 | (v >> 1 & 1) for v in data)
+
+
+@board("frogger", "froggers1", "froggers2")
+def frogger(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 3 graphics, 4 colour PROM
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x8800), a.jp("start")
+    a.at(0x66)
+    handler(a, 0x8000, [(0xE000, 0xA900), (0xE002, 0xA940), (0xE004, 0xA980)], [(0xB808, 0)], [(0xB808, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x8000, 0x10)
+    a.copy(0x1000, 0xA800, 0x400)
+    a.copy(0x1400, 0xB000, 0x60)             # Scroll and colour of each column, then eight sprites
+    a.poke(0xE006, 0x9B), a.poke(0xD006, 0x89)   # 8255s: all inputs; A and B outputs
+    a.poke(0xD000, 93)                       # Sound command: the sound program below makes it the pitch
+    a.poke(0xD002, 0x08), a.poke(0xD002, 0x00)   # Interrupt the sound CPU
+    a.poke(0xB80C, flip), a.poke(0xB810, flip), a.poke(0xB808, 1)
+    a.label("loop"), a.ld_a_mem(0x8800), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4400), a.jp("start")
+    a.at(0x38)
+    a.db(0x3E, 14, 0xD3, 0x80, 0xDB, 0x40, 0x47)    # b = port A of the AY: the command
+    a.db(0xAF, 0xD3, 0x80, 0x78, 0xD3, 0x40, 0xFB, 0xC9)   # register 0 = b; ei; ret
+    a.at(0x100)
+    a.label("start")
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.db(0x3E, reg, 0xD3, 0x80, 0x3E, v, 0xD3, 0x40)
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
+    rom[1][:0x800] = cross01(rom[1][:0x800])
