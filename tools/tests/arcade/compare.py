@@ -105,9 +105,11 @@ def check(job):
                 if machine == chip:
                     z.writestr(rom.get("name"), bytes(int(rom.get("size"))))
     problems = []
+    # A button with no name in KEYS is one MAME cannot press the same way (a knob, say): not pressed here either
+    skip = "%x" % sum(1 << i for i, key in enumerate(KEYS.get(name, "x").split("|")) if not key)
     def run(out, *extra):  # One game per process, as on the kit, so memory is not handed back at the end
         return subprocess.run([exe, name, romdir, work / out, str(FRAMES), *extra], check=True, capture_output=True,
-                              text=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0")).stderr.strip()
+                              text=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0", ARC_SKIP=skip)).stderr.strip()
 
     speed = run("ours", *DIPS.get(name, ()))
     run("ours-state", "state", *DIPS.get(name, ()))

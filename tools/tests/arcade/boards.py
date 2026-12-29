@@ -14,7 +14,8 @@ BOARDS = {}
 # What MAME calls the buttons that this code puts on up, down, left, right, A, B, START, SELECT and second start
 KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start",
         "losttomb": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
-                    "1 Player Start|Coin 1|2 Players Start"}
+                    "1 Player Start|Coin 1|2 Players Start",
+        "moonwar": "P1 Button 3|P1 Button 4|||P1 Button 1|P1 Button 2|1 Player Start|Coin 1|2 Players Start"}
 DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "0xFF"),
         "invaders": ("0x00", "0x01")}  # Space Invaders: without the colour film, which MAME keeps in a layout file
 
@@ -510,7 +511,8 @@ KONAMI = {  # Where each layout keeps things: stack, memory, picture, objects, 8
     "turtles": dict(sp=0x8800, ram=0x8000, vram=0x9000, obj=0x9800, ppi0=0xB000, ppi1=0xB800, step=0x10,
                     irq=0xA008, flip=(0xA018, 0xA010), on=(0xA000, 0xA028), dog=0xA800),
 }
-KONAMI_SETS = {"scramble": "theend", "theend": "theend", "scobra": "scobra", "tazmania": "scobra",
+KONAMI_SETS = {"scramble": "theend", "theend": "theend", "scobra": "scobra", "armorcar": "scobra",
+               "moonwar": "scobra", "tazmania": "scobra",
                "losttomb": "scobra", "anteater": "scobra", "turtles": "turtles", "amidar": "turtles"}
 
 
