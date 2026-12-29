@@ -22,6 +22,10 @@
 #define Z80_IRQ_STOPS 0                      // 1: leave when an interrupt itself uses up the slice
 #endif
 
+#ifndef Z80_BEGIN
+#define Z80_BEGIN(c, code) // Called with the first byte of every instruction
+#endif
+
 #define CF 0x01
 #define NF 0x02
 #define PF 0x04
@@ -588,6 +592,7 @@ Z80_RUN(z80_t *c, int cycles)
             break;
         }
         uint8_t op = fetch(c);
+        Z80_BEGIN(c, op);
         c->r.r++;
     dispatch:
         switch (op)
