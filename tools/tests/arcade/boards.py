@@ -11,6 +11,8 @@ from z80asm import Asm
 
 BOARDS = {}
 # Switch settings to run a set with, where MAME 0.264's factory setting is not this code's (1942: 2 lives there)
+# What MAME calls the buttons that this code puts on up, down, left, right, A, B, START, SELECT and second start
+KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start"}
 DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "0xFF")}
 
 
@@ -202,4 +204,52 @@ def capcom1942(rom, rng, flip):
     a.db(0xED, 0x56, 0xFB)
     a.label("loop"), a.jr("loop")
     code = a.done()
+    rom[1][:len(code)] = code
+
+
+@board("pbaction")
+def pbaction(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 3 characters, 4 background, 5 sprites
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xD000), a.jp("start")
+    a.at(0x66)
+    handler(a, 0xC000, [(0xE600, 0xD100), (0xE602, 0xD140), (0xE604, 0xD180), (0xE605, 0xD1C0)],
+            [(0xE600, 0)], [(0xE600, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xC000, 0x10)
+    a.copy(0x1000, 0xD000, 0x1000)           # Both layers with their colours
+    a.copy(0x2000, 0xE000, 0x80)             # Sprites, small and big
+    a.copy(0x2100, 0xE400, 0x200)            # Palette
+    a.poke(0xE604, flip), a.poke(0xE606, rng.randrange(256))
+    a.poke(0xE800, 93)                       # Sound command
+    a.poke(0xE600, 1)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    # Sound: the command arrives as a pulse on the CTC's first channel and sets the pitch. The second channel
+    # is a timer whose 50th interrupt, 0.43 s in, lowers the pitch: 269 Hz in the end only if both worked.
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4800), a.jp("start")
+    a.at(0x100)
+    a.label("start")
+    a.clear(0x4000, 4)
+    a.db(0x3E, 0x02, 0xED, 0x47)             # ld a,2; ld i,a: vectors at 0200
+    for port, v in ((0, 0x00), (0, 0xD5), (0, 1), (1, 0xA5), (1, 100),
+                    (0x10, 7), (0x11, 0x3E), (0x10, 0), (0x11, 200), (0x10, 1), (0x11, 0), (0x10, 8), (0x11, 15)):
+        a.db(0x3E, v, 0xD3, port)
+    a.db(0xED, 0x5E, 0xFB)
+    a.label("loop"), a.jr("loop")
+    a.label("command")
+    a.ld_a_mem(0x8000), a.db(0x47, 0xAF, 0xD3, 0x10, 0x78, 0xD3, 0x11, 0xFB, 0xED, 0x4D)
+    a.label("timer")
+    a.db(0xF5), a.ld_a_mem(0x4000), a.db(0x3C), a.ld_mem_a(0x4000), a.db(0xFE, 50), a.jr_nz("early")
+    a.db(0x3E, 1, 0xD3, 0x10, 0x3E, 1, 0xD3, 0x11)
+    a.label("early")
+    a.db(0xF1, 0xFB, 0xED, 0x4D)
+    a.at(0x200)
+    a._abs(0x00, "command")                  # nop + address: the table starts one byte on
+    code = bytearray(a.done())
+    table = code[0x201:0x203] + bytes((a.labels["timer"] & 0xFF, a.labels["timer"] >> 8))
+    code[0x200:0x204] = table
     rom[1][:len(code)] = code

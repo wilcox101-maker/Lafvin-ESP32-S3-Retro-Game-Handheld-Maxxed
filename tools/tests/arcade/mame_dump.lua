@@ -3,6 +3,11 @@ local out, frames = os.getenv("ARC_OUT"), tonumber(os.getenv("ARC_FRAMES"))
 local names = {
   {"P1 Up"}, {"P1 Down"}, {"P1 Left"}, {"P1 Right"}, {"P1 Button 1"}, {"P1 Button 2"},
   {"1 Player Start"}, {"Coin 1"}, {"2 Players Start"}}
+local override = os.getenv("ARC_KEYS")  -- For a board whose buttons are not the usual ones: nine names, | between
+if override then
+  local i = 1
+  for name in (override .. "|"):gmatch("(.-)|") do names[i] = {name}; i = i + 1 end
+end
 local fields = {}
 for i, list in ipairs(names) do
   fields[i] = {}

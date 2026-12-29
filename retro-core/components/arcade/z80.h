@@ -46,6 +46,8 @@ typedef struct z80_s
     void (*write)(uint16_t addr, uint8_t data);
     uint8_t (*in)(uint16_t port);
     void (*out)(uint16_t port, uint8_t data);
+    uint8_t (*irq_ack)(void); // Optional: called when an interrupt is taken, returns the vector
+    void (*reti)(void);       // Optional: called on RETI
 } z80_t;
 
 void z80_init(z80_t *c);

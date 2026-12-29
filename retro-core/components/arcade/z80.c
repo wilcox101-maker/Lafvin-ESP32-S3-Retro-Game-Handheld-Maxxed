@@ -329,6 +329,8 @@ static void exec_ed(z80_t *c)
         case 0x5: case 0xD: // RETN / RETI
             c->r.iff1 = c->r.iff2;
             PC = WZ = pop(c);
+            if (op == 0x4D && c->reti) // Zilog's peripheral chips watch for this one to end their interrupt
+                c->reti();
             c->r.cycles -= 14;
             return;
         case 0x6: case 0xE: // IM
@@ -504,6 +506,8 @@ static void interrupt(z80_t *c)
     c->r.r++;
     if (c->r.irq_hold)
         c->r.irq_line = c->r.irq_hold = 0;
+    if (c->irq_ack)
+        c->r.irq_vector = c->irq_ack();
     if (c->r.im == 2)
     {
         push(c, PC);

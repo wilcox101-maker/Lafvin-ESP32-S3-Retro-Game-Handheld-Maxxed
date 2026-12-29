@@ -26,6 +26,7 @@ looks in its parent's zip for files it lacks.
 | `froggers1.zip`, `froggers2.zip` | Frogger (Sega, sets 1 and 2) | | |
 | `1942.zip` | 1942 (Capcom, revision B) | | `m_1942.c` |
 | `1942a.zip`, `1942b.zip` | 1942 (revision A, first version) | `1942.zip` for the files they share | |
+| `pbaction.zip` | Pinball Action (Tehkan, set 1) | | `m_pbaction.c` |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -41,9 +42,14 @@ Game files are not included and never will be. Use dumps of boards you own.
 | MENU | Save, load, reset, quit |
 | OPTION | Screen, and the board's switches (lives, difficulty) |
 
+**Pinball Action** has four buttons and no stick: D-pad left and A are the two flippers (MAME's buttons 1 and 2),
+B and D-pad up are its buttons 3 and 4. One of those two serves the ball and the other shakes the table; the board's
+connector list names both but not which is which, so bench row 53 finds out. Only set 1 runs: the other Pinball
+Action sets have an encrypted program.
+
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger and 1942: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942 and Pinball Action: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942, whose monitor lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up.
@@ -72,7 +78,8 @@ turns with the picture. Menus stay the normal way up.
   on its side and upright, along with the tone the sound chip plays and the effect of a save state. All sets give the
   same picture. That covers memory maps, interrupts and their timing, the three-CPU hand-over, tiles, sprites,
   colours, the Galaga star field, Ms. Pac-Man's unscrambling, Frogger's and 1942's sound CPU taking a command from the
-  main CPU, and 1942's interrupt lines, ROM banks and line-by-line sprite rules. It does not cover what only a real game does.
+  main CPU, 1942's interrupt lines, ROM banks and line-by-line sprite rules, and Pinball Action's timer chip (a
+  command pulse and a running timer both interrupt its sound CPU). It does not cover what only a real game does.
 
 ## Licence and sources
 

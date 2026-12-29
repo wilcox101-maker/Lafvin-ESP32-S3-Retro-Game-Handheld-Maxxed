@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from boards import BOARDS, DIPS
+from boards import BOARDS, DIPS, KEYS
 
 HERE = Path(__file__).resolve().parent
 ARCADE = HERE.parents[2] / "retro-core/components/arcade"
@@ -114,6 +114,8 @@ def check(job):
     if (work / "ours.rgb").read_bytes() != (work / "ours-state.rgb").read_bytes():
         problems.append("a save state changes the picture")
     env = dict(os.environ, ARC_OUT=str(work / "mame"), ARC_FRAMES=str(FRAMES), HOME=str(work), ARC_SNAP="1")
+    if name in KEYS:
+        env["ARC_KEYS"] = KEYS[name]
     mame = subprocess.run(["mame", name, "-rompath", work / "roms", "-video", "none", "-sound", "none", "-nothrottle",
                            "-skip_gameinfo", "-samplerate", "48000", "-wavwrite", work / "mame.wav",
                            "-seconds_to_run", "10", "-snapshot_directory", work / "snap", "-snapsize", "auto", "-snapview", "native", "-autoboot_delay", "0", "-autoboot_script", HERE / "mame_dump.lua"],
