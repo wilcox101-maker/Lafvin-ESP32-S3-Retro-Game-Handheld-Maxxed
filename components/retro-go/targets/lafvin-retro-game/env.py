@@ -15,3 +15,8 @@ PROJECT_APPS['retro-core'][2] = 2 * 1048576
 PROJECT_APPS['prboom-go'][2]  = 1 * 1048576
 PROJECT_APPS['gwenesis'][2]   = 2 * 1048576
 PROJECT_APPS['fmsx'][2]       = 1 * 1048576
+
+# The updater app installs a firmware image from the card. It goes last so that the launcher
+# stays the first app, which is the one the boot loader starts on a freshly flashed kit.
+PROJECT_APPS['updater'][2]    = 1 * 1048576
+DEFAULT_APPS = "launcher retro-core prboom-go gwenesis fmsx updater"

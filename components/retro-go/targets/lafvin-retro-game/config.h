@@ -14,8 +14,15 @@
 #define RG_PROJECT_NAME            "Retro-Go (LAFVIN kit)"
 #define RG_PROJECT_CREDITS         "Retro-Go: ducalex\nLAFVIN kit build: wilcox101-maker\n"
 
-// This build is not an upstream release, so the upstream release check would only mislead
-#define RG_UPDATER_ENABLE           0
+// Updates come from this fork's own releases, never upstream's (those are not built for this kit).
+// The launcher downloads a .img to the card, or takes one already there, and the "updater" app
+// installs it (rg_update.c). mkfw.py stamps the target's folder name into the image footer.
+#define RG_UPDATER_ENABLE           1
+#define RG_UPDATER_GITHUB_RELEASES  "https://api.github.com/repos/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/releases?per_page=10"
+#define RG_UPDATER_APPLICATION      "updater"
+#define RG_UPDATER_DOWNLOAD_LOCATION RG_STORAGE_ROOT "/retro-go/firmware"
+#define RG_UPDATER_TARGET           "lafvin-retro-game"
+#define RG_PROJECT_WEBSITE          "github.com/wilcox101-maker"
 
 // Storage [S][G]
 #define RG_STORAGE_ROOT             "/sd"
