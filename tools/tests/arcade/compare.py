@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from boards import BOARDS
+from boards import BOARDS, DIPS
 
 HERE = Path(__file__).resolve().parent
 ARCADE = HERE.parents[2] / "retro-core/components/arcade"
@@ -109,8 +109,8 @@ def check(job):
         return subprocess.run([exe, name, romdir, work / out, str(FRAMES), *extra], check=True, capture_output=True,
                               text=True, env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0")).stderr.strip()
 
-    speed = run("ours")
-    run("ours-state", "state")
+    speed = run("ours", *DIPS.get(name, ()))
+    run("ours-state", "state", *DIPS.get(name, ()))
     if (work / "ours.rgb").read_bytes() != (work / "ours-state.rgb").read_bytes():
         problems.append("a save state changes the picture")
     env = dict(os.environ, ARC_OUT=str(work / "mame"), ARC_FRAMES=str(FRAMES), HOME=str(work), ARC_SNAP="1")

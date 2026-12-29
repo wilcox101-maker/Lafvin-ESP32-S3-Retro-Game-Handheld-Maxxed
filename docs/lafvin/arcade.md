@@ -4,7 +4,7 @@ The **Arcade** tab plays a few classic arcade boards. It is part of the `retro-c
 its own.
 
 > **Status: built and checked on a PC against MAME with made-up test files. No real game has been run, and nothing has
-> run on the kit.** Bench rows 37 to 43 in [`bench-sheet.md`](bench-sheet.md) are the first real test.
+> run on the kit.** Bench rows 37 to 42 and 51 on in [`bench-sheet.md`](bench-sheet.md) are the first real test.
 
 ## Games
 
@@ -24,6 +24,8 @@ looks in its parent's zip for files it lacks.
 | `digdug1.zip`, `digdugat.zip` | Dig Dug (rev 1, Atari) | | |
 | `frogger.zip` | Frogger (Konami) | | `m_frogger.c` |
 | `froggers1.zip`, `froggers2.zip` | Frogger (Sega, sets 1 and 2) | | |
+| `1942.zip` | 1942 (Capcom, revision B) | | `m_1942.c` |
+| `1942a.zip`, `1942b.zip` | 1942 (revision A, first version) | `1942.zip` for the files they share | |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -33,6 +35,7 @@ Game files are not included and never will be. Use dumps of boards you own.
 |---|---|
 | D-pad | Stick |
 | A | Fire (pump in Dig Dug) |
+| B | Second button (the loop in 1942) |
 | SELECT | Insert a coin |
 | START | One-player start |
 | MENU | Save, load, reset, quit |
@@ -40,9 +43,10 @@ Game files are not included and never will be. Use dumps of boards you own.
 
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger and 1942: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
-one; turn the kit a quarter turn clockwise and the D-pad turns with the picture. Menus stay the normal way up.
+one; turn the kit a quarter turn clockwise (counter-clockwise for 1942, whose monitor lay the other way) and the D-pad
+turns with the picture. Menus stay the normal way up.
 
 ## Known gaps
 
@@ -52,7 +56,7 @@ one; turn the kit a quarter turn clockwise and the D-pad turns with the picture.
 - The coin and control chips of the Galaga board (Namco 51xx and 53xx) are written from what MAME's notes say they
   answer, not from the chips' own programs. MAME could not be used to check them with test files.
 - **Frogger's sound has no tone filter.** The board switches capacitors across the sound chip's outputs to soften
-  some notes; here every note has the chip's plain square edge.
+  some notes; here every note has the chip's plain square edge. 1942's fixed output filter is left out as well.
 - Speed on the kit is not measured. Galaga and Dig Dug run three Z80s; on a PC the three take about three times
   Pac-Man's time per frame.
 - No tab logo or banner yet: the tab shows its name as text.
@@ -67,8 +71,8 @@ one; turn the kit a quarter turn clockwise and the D-pad turns with the picture.
   for the purpose), runs it in this code and in MAME, and compares the picture pixel for pixel, normal and flipped,
   on its side and upright, along with the tone the sound chip plays and the effect of a save state. All sets give the
   same picture. That covers memory maps, interrupts and their timing, the three-CPU hand-over, tiles, sprites,
-  colours, the Galaga star field, Ms. Pac-Man's unscrambling, and Frogger's sound CPU taking a command from the
-  main CPU. It does not cover what only a real game does.
+  colours, the Galaga star field, Ms. Pac-Man's unscrambling, Frogger's and 1942's sound CPU taking a command from the
+  main CPU, and 1942's interrupt lines, ROM banks and line-by-line sprite rules. It does not cover what only a real game does.
 
 ## Licence and sources
 

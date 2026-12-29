@@ -91,6 +91,9 @@ int main(int argc, char **argv)
         for (int s = 16; s >= 0; s -= 8)
             fputc(arc.palette[up[i]] >> s, f);
     fclose(f);
+    f = out_file(argv[3], "ram"); // The board's whole state, for looking into a difference
+    fwrite(arc.state, 1, game->board->state_size, f);
+    fclose(f);
     f = out_file(argv[3], "cpu");
     fwrite(arc.rom[0], 1, game->region_size[0], f);
     fclose(f);

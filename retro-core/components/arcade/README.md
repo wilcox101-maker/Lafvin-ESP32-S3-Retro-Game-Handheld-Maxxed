@@ -11,6 +11,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_pacman.c` | Namco Pac-Man board |
 | `m_galaga.c` | Namco Galaga board, also Dig Dug |
 | `m_frogger.c` | Konami Frogger board |
+| `m_1942.c` | Capcom 1942 board |
 | `games.c` | The list of sets |
 
 Adding a board: one `m_*.c` with an `arc_board_t` and its `arc_game_t` sets, a line in `games.c`, a made-up test
@@ -28,6 +29,7 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
 - `src/mame/namco/starfield_05xx.cpp`: Robert Hildinger (with the chip notes of Wolfgang Scherr)
 - `src/devices/sound/namco.cpp`: Nicola Salmoria, Aaron Giles
 - `src/mame/galaxian/galaxian.cpp`, `galaxian_v.cpp`: Aaron Giles, Couriersud and others (Frogger)
+- `src/mame/capcom/1942.cpp`, `1942_v.cpp`: Paul Leaman, Couriersud
 - `src/devices/machine/i8255.cpp`: Curt Coder; `src/emu/tilemap.cpp`: Aaron Giles; `src/emu/video/resnet.cpp`:
   Couriersud (how MAME flips a tile layer and turns resistor values into colours)
 - `src/devices/machine/er2055.cpp`: Aaron Giles
