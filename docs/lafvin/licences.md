@@ -42,8 +42,9 @@ Still in pull requests: the C64's Frodo and the native Quake (both GPL-2.0-or-la
 
 ## Open points before a release
 
-1. **ColecoVision BIOS.** `smsplus/coleco_bios.h`, inherited from Retro-Go, is a modified copy of Coleco's 1982 BIOS,
-   and it is in the image. No permission for it was found.
+1. **ColecoVision BIOS: solved, except for old builds.** Retro-Go compiles a modified copy of Coleco's 1982 BIOS into
+   the program. Here it is no longer included: the file is read from the card (`retro-go/bios/coleco.rom`). Images
+   built before this change still hold it, and must not be published.
 2. **Mixed licences inside one app.** The GPL allows no further restrictions (version 2, section 6), so its code and
    non-commercial code do not go together in one program. That is the case in retro-core, gwenesis and fmsx. GPL-3.0
    code also does not go with code that is GPL-2.0 only. All of these mixes are Retro-Go's; its README names fMSX as

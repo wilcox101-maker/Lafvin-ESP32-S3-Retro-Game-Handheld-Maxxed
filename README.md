@@ -121,5 +121,6 @@ Retro-Go is by ducalex and its contributors; each emulator keeps its own authors
 gpSP with pjcau's Xtensa translator, pinball is Andrey Muzychenko's Space Cadet decompilation, Tyrian is OpenTyrian,
 and MP3 decoding is lieff's minimp3; the guides give each source and licence.
 
-No games are included and none will be. Console and game names are their owners' trademarks and only say what the
+No games are included and none will be. ColecoVision games need your own copy of the console's BIOS on the card, as
+`retro-go/bios/coleco.rom`. Console and game names are their owners' trademarks and only say what the
 firmware works with.

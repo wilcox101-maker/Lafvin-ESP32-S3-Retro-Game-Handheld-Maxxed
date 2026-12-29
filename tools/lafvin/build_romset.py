@@ -50,6 +50,7 @@ c64   needs your own ROM files in retro-go/bios/c64 (docs/lafvin/c64.md); not co
       Cartridges (.crt): only the kinds in prboom-go/components/frodo-lite/Cartridge.cpp.
       .nib disks are turned into .d64 or .g64 (nib2disk.py)
 msx   needs MSX.ROM, MSX2.ROM, MSX2EXT.ROM in retro-go/bios/msx (fmsx/main/main.c); copied if found
+col   needs coleco.rom (8192 bytes) in retro-go/bios (retro-core/main/main_sms.c); copied if found
 other size above zero and below 4 MB
 """
 
@@ -58,6 +59,7 @@ NES_MAPPERS = {0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 15, 16, 18, 19, 20, 21, 22, 23, 2
                192, 193, 194, 195, 206, 228, 229, 231}
 GB_TYPES = {0, 8, 9, 1, 2, 3, 5, 6, 15, 16, 17, 18, 19, 25, 26, 27, 28, 29, 30, 254, 255}
 MSX_BIOS = ("MSX.ROM", "MSX2.ROM", "MSX2EXT.ROM")
+COLECO_BIOS = ("coleco.rom", "colecovision.rom", "coleco_bios.bin")
 MAX_OTHER = 4 * 1024 * 1024
 
 
@@ -293,6 +295,20 @@ def main():
                     shutil.copyfile(os.path.join(root, name), os.path.join(out_dir, wanted[name.lower()]))
                     bios_found.append(wanted[name.lower()])
 
+    # The ColecoVision BIOS, the same way
+    coleco_found = ""
+    if "col" in totals and not args.dry_run:
+        for root, _dirs, files in os.walk(os.path.dirname(os.path.abspath(args.src))):
+            if os.path.abspath(root).lower().startswith(os.path.abspath(args.dst).lower()):
+                continue
+            for name in files:
+                path = os.path.join(root, name)
+                if not coleco_found and name.lower() in COLECO_BIOS and os.path.getsize(path) == 8192:
+                    out_dir = os.path.join(args.dst, "retro-go", "bios")
+                    os.makedirs(out_dir, exist_ok=True)
+                    shutil.copyfile(path, os.path.join(out_dir, "coleco.rom"))
+                    coleco_found = name
+
     os.makedirs(args.dst, exist_ok=True)
     with open(os.path.join(args.dst, "romset-report.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -314,6 +330,9 @@ def main():
         missing = [b for b in MSX_BIOS if b not in bios_found]
         lines += ["", "MSX BIOS files copied: %s" % (", ".join(bios_found) or "none"),
                   "MSX BIOS files still needed in retro-go/bios/msx: %s" % (", ".join(missing) or "none")]
+    if "col" in totals:
+        lines += ["", "ColecoVision BIOS: " + ("copied (%s)" % coleco_found if coleco_found else
+                  "NOT FOUND, no ColecoVision game starts without coleco.rom in retro-go/bios")]
     lines += ["", "Rules used:", RULES, "Copy the folders in here onto the root of the card. Every line is in romset-report.csv."]
     text = "\n".join(lines)
     with open(os.path.join(args.dst, "romset-report.txt"), "w", encoding="utf-8") as f:

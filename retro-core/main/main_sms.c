@@ -94,6 +94,34 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
+// The BIOS is Coleco's, so it is not part of the firmware: it is read from the card, under any of the names
+// that other emulators use for it.
+static bool load_coleco_bios(void)
+{
+    const char *paths[] = {
+        RG_BASE_PATH_BIOS "/coleco.rom",
+        RG_BASE_PATH_BIOS "/colecovision.rom",
+        RG_BASE_PATH_BIOS "/coleco_bios.bin",
+    };
+
+    for (size_t i = 0; i < RG_COUNT(paths); i++)
+    {
+        void *data;
+        size_t size;
+        if (!rg_storage_read_file(paths[i], &data, &size, 0))
+            continue;
+        if (size == 0x2000)
+        {
+            RG_LOGI("ColecoVision BIOS: %s", paths[i]);
+            coleco.rom = data;
+            return true;
+        }
+        RG_LOGE("%s is %d bytes, not 8192", paths[i], (int)size);
+        free(data);
+    }
+    return false;
+}
+
 void sms_main(void)
 {
     const rg_handlers_t handlers = {
@@ -123,6 +151,12 @@ void sms_main(void)
         option.console = 6;
     else
         option.console = 0;
+
+    if (option.console == 6 && !load_coleco_bios())
+    {
+        rg_gui_alert(_("BIOS file missing"), _("ColecoVision games need\ncoleco.rom (8192 bytes) in\nretro-go/bios on the card."));
+        rg_system_exit();
+    }
 
     if (rg_extension_match(app->romPath, "zip"))
     {
