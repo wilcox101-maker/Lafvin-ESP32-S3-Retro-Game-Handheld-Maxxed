@@ -539,12 +539,22 @@ void gb_hw_write(unsigned a, byte b)
 				break;
 			case RI_SB:
 				REG(r) = b;
+				if (hw.link && (R_SC & 0x81) == 0x80)
+					hw.link->listen(b);
 				break;
 			case RI_SC:
 				if ((b & 0x81) == 0x81)
+				{
 					hw.serial = 1952; // 8 * 122us;
+					if (hw.link)
+						hw.link->start(R_SB, hw.link_clock);
+				}
 				else
+				{
 					hw.serial = 0;
+					if (hw.link && (b & 0x81) == 0x80)
+						hw.link->listen(R_SB);
+				}
 				REG(r) = b; /* & 0x7f; */
 				break;
 			case RI_DIV:
