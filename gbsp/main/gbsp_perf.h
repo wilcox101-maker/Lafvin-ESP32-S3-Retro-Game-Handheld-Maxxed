@@ -1,5 +1,10 @@
 #pragma once
 #include "gpsp_log.h"
+/* RG_LOGD is an empty macro in release builds, so these lines go to the log directly; the log level
+   set in the menu still decides at run time whether they are printed. */
+#ifndef GP_LOGD
+#define GP_LOGD(x, ...) rg_system_log(RG_LOG_DEBUG, RG_LOG_TAG, x, ## __VA_ARGS__)
+#endif
 #ifndef GP_PERF_WORKERS
 #define GP_PERF_WORKERS() ((void)0)
 #endif
@@ -55,7 +60,7 @@ static void gp_perf_end(bool drawn, int skip)
     uint32_t emu_rate = (uint64_t)n * 100000000u / (uint64_t)(now - gp_perf.since);
     uint32_t draw_rate = (uint64_t)gp_perf.drawn * 100000000u / (uint64_t)(now - gp_perf.since);
     /* D/S are averages for drawn/skipped frames (zero if none in the window). */
-    RG_LOGD("perf: emu %u.%02u fps, draw %u.%02u fps, exec D/S/max %u.%02u/%u.%02u/%u.%02u ms, "
+    GP_LOGD("perf: emu %u.%02u fps, draw %u.%02u fps, exec D/S/max %u.%02u/%u.%02u/%u.%02u ms, "
             "wait %u.%02u ms, disp %u.%02u ms, audio %u.%02u ms, policy %d cap %d",
             (unsigned)(emu_rate / 100), (unsigned)(emu_rate % 100),
             (unsigned)(draw_rate / 100), (unsigned)(draw_rate % 100),
@@ -72,7 +77,7 @@ static void gp_perf_end(bool drawn, int skip)
         uint32_t render = mhz ? gbsp_stat_render_cyc / mhz / n : 0, held = mhz ? gbsp_stat_sync_cyc / mhz / n : 0;
         uint32_t card = gamepak_page_us / n, exec = (uint32_t)(gp_perf.exec / n);
         uint32_t cpu = exec > held + card ? exec - held - card : 0;
-        RG_LOGD("split: per frame cpu %u.%02u ms, held up by picture %u.%02u ms (%u waits), card %u.%02u ms (%u pages), "
+        GP_LOGD("split: per frame cpu %u.%02u ms, held up by picture %u.%02u ms (%u waits), card %u.%02u ms (%u pages), "
                 "sound out and pacing %u.%02u ms; core 1 picture %u.%02u ms per frame, %u.%02u per drawn frame",
                 (unsigned)(cpu / 1000), (unsigned)((cpu % 1000) / 10), (unsigned)(held / 1000), (unsigned)((held % 1000) / 10),
                 (unsigned)gbsp_stat_syncs, (unsigned)(card / 1000), (unsigned)((card % 1000) / 10),
