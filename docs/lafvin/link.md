@@ -84,6 +84,18 @@ What it shows (60 simulated seconds each, emulation set to 60% of a frame):
 The Bluetooth model sends at fixed moments plus 2.5 ms; that overhead is a guess to be replaced by a
 measurement. Every byte arrived once and in order, and both consoles stayed identical, in all cases.
 
+## Bluetooth carrier and the two-board test
+
+`libs/link/rg_linkble.c` finds the other kit, connects at a 7.5 ms interval and moves the packets. It is
+**not part of the kit's build**: it stays out until the figures below exist. The link is not encrypted.
+
+`tools/lafvin/link-radio-test/` is a separate program for two bare ESP32-S3 N16R8 boards, both with the
+same image and powered by USB. It prints on the serial port the internal memory before and after
+Bluetooth starts (`MEM`), and for button delays of 1 to 4 frames how many frames had to wait (`PADS`) and
+how early the other side's presses arrived (`LEAD`). It has only been compiled. Build it with ESP-IDF
+5.3.2: `idf.py build` in that folder. Its free memory is that of a small program, not of `retro-core`: only
+the difference before and after says something about the kit.
+
 ## Limits and open points
 
 * No commercial game has been run over the link. How often a game swaps bytes decides how it feels.
