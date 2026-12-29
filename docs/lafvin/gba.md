@@ -66,7 +66,12 @@ and the game runs at 41 to 53 fps. Fit and Off are equal in the same scene. Two 
   have one for every line of a frame. With the drawing slowed down on purpose, Butano Fighter still waited four
   times a drawn frame for its 32 palette copies; now it does not wait.
 
-What this brings on the kit is not measured. Checked in the emulated chip with `GBATEST_SKIP=2`: checksums of all
+Image .16, scaling Off, shows what is there to win: in its two slow windows the game ran at 41.2 and 47.5 fps, and
+each frame spent 4.0 and 4.3 ms waiting for the picture, 5.4 and 2.4 ms reading the card and about 14 ms on the
+game itself. Without the first of these the same figures give about 49 and 60 fps. That is an estimate; the rest of
+the slow window is card reads, because the 8 MB game has a 3 MB cache.
+
+What the two changes bring on the kit is not measured. Checked in the emulated chip with `GBATEST_SKIP=2`: checksums of all
 500 pictures drawn in 1,500 frames are the same before and after, in all three free games, with save, load and both
 resets; Varooom 3D and Butano Fighter also with no frames skipped. The same checksums came out with every line
 slowed by 0.3 ms, which makes the drawing run into the skipped frames every time.
