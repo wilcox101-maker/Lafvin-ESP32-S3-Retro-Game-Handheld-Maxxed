@@ -77,6 +77,13 @@ DatFile* partman::load_records(LPCSTR lpFileName, bool fullTiltMode)
 				assertm(bmpHeader.Size + sizeof(dat8BitBmpHeader) == fieldSize, "partman: Wrong bitmap field size");
 				assertm(bmpHeader.Resolution <= 2, "partman: bitmap resolution out of bounds");
 
+				if (bmpHeader.Resolution != 0)
+				{
+					// The kit only ever draws the smallest of Full Tilt's three sizes
+					fseek(fileHandle, bmpHeader.Size, SEEK_CUR);
+					delete entryData;
+					continue;
+				}
 				auto bmp = new gdrv_bitmap8(bmpHeader);
 				entryData->Buffer = reinterpret_cast<char*>(bmp);
 				fread(bmp->IndexedBmpPtr, 1, bmpHeader.Size, fileHandle);
@@ -95,6 +102,12 @@ DatFile* partman::load_records(LPCSTR lpFileName, bool fullTiltMode)
 				fread(&zMapHeader, 1, sizeof(dat16BitBmpHeader), fileHandle);
 
 				auto length = fieldSize - sizeof(dat16BitBmpHeader);
+				if (zMapResolution != 0)
+				{
+					fseek(fileHandle, static_cast<int>(length), SEEK_CUR);
+					delete entryData;
+					continue;
+				}
 
 				auto zMap = new zmap_header_type(zMapHeader.Width, zMapHeader.Height, zMapHeader.Stride);
 				zMap->Resolution = zMapResolution;

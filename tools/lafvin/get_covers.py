@@ -56,7 +56,8 @@ SYSTEMS = {
 ARCADE = {
     "puckman": "Puck Man", "pacman": "Pac-Man (Midway)", "mspacman": "Ms. Pac-Man", "mspacmab": "Ms. Pac-Man",
     "pacplus": "Pac-Man Plus", "crush": "Crush Roller", "eyes": "Eyes", "mrtnt": "Mr. TNT", "lizwiz": "Lizard Wizard",
-    "ponpoko": "Ponpoko", "dremshpr": "Dream Shopper", "vanvan": "Van-Van Car", "galaga": "Galaga",
+    "ponpoko": "Ponpoko", "dremshpr": "Dream Shopper", "vanvan": "Van-Van Car", "galaga": "Galaga", "galaxian": "Galaxian",
+    "mooncrst": "Moon Cresta", "jumpbug": "Jump Bug",
     "galagao": "Galaga", "galagamw": "Galaga", "digdug": "Dig Dug", "digdug1": "Dig Dug", "digdugat": "Dig Dug",
     "1942": "1942", "1942a": "1942", "1942b": "1942", "frogger": "Frogger", "froggers1": "Frogger",
     "froggers2": "Frogger", "dkong": "Donkey Kong", "dkongo": "Donkey Kong", "dkongj": "Donkey Kong",
