@@ -51,6 +51,8 @@ looks in its parent's zip for files it lacks.
 | `1942.zip` | 1942 (Capcom, revision B) | | `m_1942.c` |
 | `1942a.zip`, `1942b.zip` | 1942 (revision A, first version) | `1942.zip` for the files they share | |
 | `pbaction.zip` | Pinball Action (Tehkan, set 1) | | `m_pbaction.c` |
+| `bombjack.zip` | Bomb Jack | | `m_bombjack.c` |
+| `bombjack2.zip` | Bomb Jack (earlier) | `bombjack.zip` for the files they share | |
 | `dkong.zip` | Donkey Kong (US set 1) | | `m_dkong.c` |
 | `dkongo.zip`, `dkongj.zip` | Donkey Kong (US set 2, Japan set 1) | `dkong.zip` for the files they share | |
 | `dkongjr.zip` | Donkey Kong Junior (US set F-2) | | |
@@ -78,7 +80,7 @@ Galaxian, Moon Cresta, Jump Bug.
 | Kit | Game |
 |---|---|
 | D-pad | Stick |
-| A | Fire (pump in Dig Dug, jump in Donkey Kong and Ponpoko, smoke screen in Rally-X, shoot in Eyes, Mr. TNT, Lizard Wizard and Van-Van Car) |
+| A | Fire (pump in Dig Dug, jump in Donkey Kong, Ponpoko and Bomb Jack, smoke screen in Rally-X, shoot in Eyes, Mr. TNT, Lizard Wizard and Van-Van Car) |
 | B | Second button (the loop in 1942, the bomb in Xevious) |
 | SELECT | Insert a coin |
 | START | One-player start |
@@ -98,7 +100,7 @@ Action sets have an encrypted program.
 
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action and Donkey Kong: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action, Bomb Jack and Donkey Kong: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
@@ -108,6 +110,8 @@ normal way round: their 288 x 224 picture is shown as it is.
 
 - **Galaga and Xevious have no explosion noise.** It comes from a Namco 54xx chip whose program is not described
   anywhere public beyond its command list. Tunes and the shot sounds are there.
+- **Bomb Jack checks its memory at power-on**, as the machine does: a test page, then a grid, for some 20 seconds
+  before the title. Its sound has no output filters (MAME leaves them out too).
 - **Xevious's score chip** (Namco 50xx, which also answers the game's check at start) is written from the table of
   points in MAME 0.106's notes. The owner's set starts and scores with it on a PC; point values those notes mark as
   guesses count as nothing, so a score could come out low if the game uses one of them.
