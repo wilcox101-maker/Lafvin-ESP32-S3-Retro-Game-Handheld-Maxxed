@@ -1,5 +1,5 @@
 // The Z80 for SMS Plus: the arcade tab's core (../../arcade/z80.c) behind the interface of the old one (z80.h).
-// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
+// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0-or-later (see COPYING in the repository root).
 //
 // Nothing here or in the arcade core comes from z80.c. Where the two could have differed in timing, this one follows
 // the old one, because SMS Plus is tuned to it: a port handler sees the cycle count with the instruction's own cycles

@@ -11,7 +11,7 @@ Licences read in the source files. Speeds are what the projects publish for an E
 
 | Core | Licence, read in | Speed on an ESP32-S3 | Fits? |
 |---|---|---|---|
-| Z80: this project's own, `retro-core/components/arcade/z80.c` | GPL-2.0, file header | below | **Used**, in all of them. 1 KB pages like SMS Plus |
+| Z80: this project's own, `retro-core/components/arcade/z80.c` | GPL-2.0-or-later, file header | below | **Used**, in all of them. 1 KB pages like SMS Plus |
 | Z80: superzazu/z80 d64fe10 | MIT, `LICENSE` | none found | Every memory access is a call through a pointer; used as a second opinion in the tests |
 | Z80: floooh/chips 7ef8776 | zlib, `LICENSE` | none found | Works clock by clock through a pin mask; made for exactness, not speed |
 | Z80: redcode/Z80 807a0a8 | LGPL-3.0-or-later, `Z80.c` | none found | Not beside GPL-2.0-only code |

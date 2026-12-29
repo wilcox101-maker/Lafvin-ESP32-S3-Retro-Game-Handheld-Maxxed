@@ -1,5 +1,5 @@
 // The Z80 for Gwenesis: the arcade tab's core (retro-core/components/arcade/z80.c) with the Mega Drive's memory map.
-// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
+// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0-or-later (see COPYING in the repository root).
 //
 // Nothing here or in the arcade core comes from the old one (cpus/Z80), which is not for commercial use. Build with
 // MD_OLD_Z80=1 in the environment to get that one back. Only z80inst.c includes this file.

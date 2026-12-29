@@ -24,7 +24,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | | Game Boy: gnuboy. PC Engine: PCE-GO | GPL-2.0 | their `COPYING`; the files carry no notice |
 | | SNES: Snes9x 2005 | **non-commercial**, with GPL-2.0-or-later parts | `snes9x/src/LICENSE` |
 | | Master System, Game Gear, Coleco: SMS Plus | GPL-2.0-or-later | file headers |
-| | its Z80 processor | GPL-2.0, this project's own, shared with Arcade | `smsplus/cpu/z80_gpl.c`, `arcade/z80.c` |
+| | its Z80 processor | GPL-2.0-or-later, this project's own, shared with Arcade | `smsplus/cpu/z80_gpl.c`, `arcade/z80.c` |
 | | Lynx: Handy | zlib | `handy/license.txt` |
 | | Game & Watch | GPL-3.0-or-later; processors BSD-3-Clause | `gw_sys/gw_system.c`, `cpus/sm510base.c` |
 | | Arcade boards, Ultimate Pinball player | GPL-2.0, this project's own | `arcade/README.md`; `winpin` has no notice yet |
@@ -34,7 +34,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | | Tyrian: OpenTyrian | GPL-2.0-or-later; one file BSD-3-Clause | file headers, `mtrand.c` |
 | gwenesis | Mega Drive: Gwenesis | GPL-3.0-or-later in the files, AGPL-3.0 in its `LICENSE` | `bus/gwenesis_bus.c` |
 | | its 68000: Musashi 4.60 | MIT | `cpus/m68000/m68kcpu.h` |
-| | its Z80 | GPL-2.0, this project's own, shared with Arcade | `arcade/z80.c` |
+| | its Z80 | GPL-2.0-or-later, this project's own, shared with Arcade | `arcade/z80.c` |
 | fmsx | MSX: fMSX 6.0 | **non-commercial** | file headers |
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
@@ -53,7 +53,7 @@ them is unclear.
 2. **Mixed licences inside one app.** The GPL allows no further restrictions (version 2, section 6), so its code and
    non-commercial code do not go together in one program. That is the case in retro-core (SNES) and fmsx. GPL-3.0
    code also does not go with code that is GPL-2.0 only: Game & Watch in retro-core, and Gwenesis with Retro-Go's own
-   code and this project's Z80. Apart from that Z80, these mixes are Retro-Go's; its README names fMSX as
+   code. All of these mixes are Retro-Go's; its README names fMSX as
    an exception, and does not mention the others.
    A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
    and the same setting for `make_notices.py`. The non-commercial processors of

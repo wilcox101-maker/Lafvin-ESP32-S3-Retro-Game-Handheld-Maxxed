@@ -35,7 +35,8 @@ program in `tools/tests/arcade/boards.py`. The board draws the monitor's own ras
 
 ## Credit
 
-The code here is licensed GPL-2.0 (see `COPYING` in the repository root). No MAME code is included, but the facts
+The code here is licensed GPL-2.0, `z80.c` and `z80.h` GPL-2.0-or-later (see `COPYING` in the
+repository root). No MAME code is included, but the facts
 about each board were read from MAME 0.283's sources, which are BSD-3-Clause, and the tests use MAME as the reference:
 
 - `src/mame/pacman/pacman.cpp`, `pacman_v.cpp`, `pacplus.cpp`, `pengo.cpp`, `jrpacman.cpp` (its un-garbling table by David Caldwell): Nicola Salmoria and others;

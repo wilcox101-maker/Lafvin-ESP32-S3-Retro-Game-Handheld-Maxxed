@@ -1,5 +1,5 @@
 // Z80 CPU core for the arcade boards.
-// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
+// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0-or-later (see COPYING in the repository root).
 //
 // Written for speed on the ESP32-S3: paged memory so that ROM and RAM never go through a function call,
 // and flags kept as one byte with lookup tables.

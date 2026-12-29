@@ -3,7 +3,7 @@
 
 #include "cpuintrf.h"
 
-/* 0: z80_gpl.c, the arcade tab's own Z80 (GPL-2.0). 1: the old core in z80.c, not for commercial use.
+/* 0: z80_gpl.c, the arcade tab's own Z80 (GPL-2.0-or-later). 1: the old core in z80.c, not for commercial use.
  * Build with SMS_OLD_Z80=1 in the environment to get the old one back. */
 #ifndef SMS_OLD_Z80
 #define SMS_OLD_Z80 0
