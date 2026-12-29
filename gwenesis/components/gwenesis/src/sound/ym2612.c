@@ -2123,7 +2123,8 @@ static inline void YM2612Update(int16_t *buffer, int length)
     lt += out_fm[5];
    // rt += out_fm[5];
 
-    *buffer++ = lt;
+    /* Six loud channels do not fit in 16 bits */
+    *buffer++ = lt > 32767 ? 32767 : lt < -32768 ? -32768 : lt;
 
     /* CSM mode: if CSM Key ON has occured, CSM Key OFF need to be sent       */
     /* only if Timer A does not overflow again (i.e CSM Key ON not set again) */
