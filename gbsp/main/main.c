@@ -694,9 +694,10 @@ void app_main(void)
             continue;
 #endif /* GBSP_BACKEND_VARIANT */
         }
-        if (!skip_next_frame) gp_display_begin();
+        /* Waiting for the last picture counts as this frame's work: the frame skipping has to see it */
         GP_PERF_BEGIN();
         const int64_t gp_exec_start = rg_system_timer();
+        if (!skip_next_frame) gp_display_begin();
 #if defined(RISCV_ARCH) /* GBSP_BACKEND_VARIANT */
 
         gpsp_set_buttons(map_buttons(joystick));
@@ -753,9 +754,6 @@ void app_main(void)
 
         if (!skip_next_frame)
         {
-            gbsp_render_wait();
-            GP_PERF_STAGE(wait);
-
             gp_display_finish();
             GP_PERF_STAGE(display);
         }

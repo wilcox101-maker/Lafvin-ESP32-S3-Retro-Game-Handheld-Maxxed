@@ -6,6 +6,21 @@
 static rg_surface_t *updates[3], *currentUpdate, *shownUpdate;
 static gp_frame_pool_t gp_frames;
 
+#ifdef GBSP_SELFTEST
+static uint32_t st_pictures, st_pictures_hash;
+static void gp_selftest_picture(const uint16_t *p)
+{
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < 240 * 160; i++)
+        h = (h ^ p[i]) * 16777619u;
+    st_pictures_hash = st_pictures_hash * 31 + h;
+    if (++st_pictures % 100 == 0)
+        printf("GBATEST pictures %u hash %08x\n", (unsigned)st_pictures, (unsigned)st_pictures_hash);
+}
+#else
+#define gp_selftest_picture(p) ((void)0)
+#endif
+
 static void gp_display_bind(void)
 {
     currentUpdate = updates[gp_frames.draw];
@@ -43,10 +58,23 @@ static void gp_display_configure_renderer(void)
             gp_video_renderer ? "Core 1" : "Sync", gp_video_buffers);
 }
 
+/* The emulated part of a drawn frame is over but core 1 may still be drawing its last lines. It goes on
+ * while the skipped frames run; the picture is handed on as soon as it is complete. */
+static bool gp_picture_unfinished;
+
+static void gp_display_complete(void)
+{
+    gbsp_render_wait();
+    gp_picture_unfinished = false;
+    gp_selftest_picture((const uint16_t *)currentUpdate->data);
+    gp_frame_pool_publish(&gp_frames);
+}
+
 /* Runs only on the emulation/UI thread, including scanline/audio wait polls. */
 void gbsp_display_poll(void)
 {
     if (!gp_frames.count) return;
+    if (gp_picture_unfinished && gbsp_render_idle()) gp_display_complete();
     if (gp_frames.pending >= 0 && !rg_display_is_busy()) {
         rg_display_submit(updates[gp_frames.pending], 0);
         gp_frame_pool_submit(&gp_frames);
@@ -56,6 +84,7 @@ void gbsp_display_poll(void)
 
 static void gp_display_begin(void)
 {
+    if (gp_picture_unfinished) gp_display_complete();
     gbsp_display_poll();
     if (gp_frames.count > 1 && gp_frames.draw == gp_frames.submitted)
         gp_frames.draw = -1; /* startup/menu redraw may have submitted buffer 0 */
@@ -68,24 +97,16 @@ static void gp_display_begin(void)
     gp_display_bind();
 }
 
-static bool gp_display_finish(void)
+static void gp_display_finish(void)
 {
-    bool was_busy = rg_display_is_busy();
-    /* Worker completion is a separate lifetime from display completion. */
-    gbsp_render_wait();
-    gp_frame_pool_publish(&gp_frames);
-    for (;;) {
-        gbsp_display_poll();
-        if (gp_frame_pool_next(&gp_frames, rg_display_is_busy()) >= 0) break;
-        rg_task_yield();
-    }
-    gp_display_bind();
-    return was_busy;
+    gp_picture_unfinished = true;
+    gbsp_display_poll();
 }
 
 static void gp_display_quiesce(void)
 {
     if (!gp_frames.count) return; /* system callbacks can precede video init */
+    if (gp_picture_unfinished) gp_display_complete();
     gbsp_render_wait();
     do {
         gbsp_display_poll();

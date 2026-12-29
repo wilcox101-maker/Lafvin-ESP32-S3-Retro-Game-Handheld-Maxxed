@@ -48,10 +48,28 @@ The rest of a busy drawn frame is mostly the first core waiting for the second: 
 on the second core (`gba_render` in `video.cpp`), which also scales and sends frames to the screen, and the first
 core stops whenever the game changes video memory while queued lines still need the old contents: about 58 times
 in each drawn frame of the busy scene. In the emulated chip those waits are all for the sprite list (OAM): in its
-busy scenes the game rewrites it on almost every line, and the renderer kept two copies. It now keeps 64 (62 KB
-more PSRAM; two if that is not free). Same run before and after, 5,400 frames: up to 12,943 sprite list waits in
-five seconds before, 6 in the whole run after, and all 18 picture checksums the same. How much of the 13 ms a
-drawn frame spent waiting comes back on the kit is not measured yet.
+busy scenes the game rewrites it on almost every line, and the renderer kept two copies. Image .16 keeps 64. Same run before and after, 5,400 frames: up to 12,943 sprite list waits in
+five seconds before, 6 in the whole run after, and all 18 picture checksums the same.
+
+On the kit, image .16 took Butano Fighter (Fit) from 94% speed, 56 fps and 67% busy to 100%, 60 fps and 61% busy
+(the game menu's own line, one reading of each image; the scene need not have been the same).
+
+**Varooom 3D** is held up differently (kit log, image .15): the game's own code takes a steady 12 ms a frame, but
+the second core needs 13 to 25 ms for one picture, so a drawn frame takes 26 to 39 ms, a skipped one 10 to 13 ms,
+and the game runs at 41 to 53 fps. Fit and Off are equal in the same scene. Two changes after image .16:
+
+- The first core used to wait at the end of every drawn frame until the picture was complete. Now it goes on with
+  the skipped frames, the second core finishes the picture meanwhile, and only the next drawn frame waits. Safe
+  because each line is drawn from its own copy of the registers, sprite list, palette and video memory, and none
+  of those copies is written during a skipped frame. That wait now counts as work for the automatic frame skipping.
+- Sprite list and palette copies share one ring of 192 (1 KB each; 64 or 6 if that is not free), so either kind can
+  have one for every line of a frame. With the drawing slowed down on purpose, Butano Fighter still waited four
+  times a drawn frame for its 32 palette copies; now it does not wait.
+
+What this brings on the kit is not measured. Checked in the emulated chip with `GBATEST_SKIP=2`: checksums of all
+500 pictures drawn in 1,500 frames are the same before and after, in all three free games, with save, load and both
+resets; Varooom 3D and Butano Fighter also with no frames skipped. The same checksums came out with every line
+slowed by 0.3 ms, which makes the drawing run into the skipped frames every time.
 
 With `Debug log` on (game menu, About, Debug; it stays on for the next game too) the app prints every five
 seconds, in release builds too:
@@ -173,6 +191,9 @@ or the real card. Those are bench rows 43 to 50.
     . $IDF_PATH/export.sh
     GBATEST_FRAMES=1800 tools/lafvin/gba_qemu.sh /path/to/game.gba 150 /tmp/out
 
+`GBATEST_SKIP=2` always leaves out two frames after a drawn one, so two builds draw the same frames and their
+`GBATEST pictures … hash` lines can be compared.
+
 The table above was run as development builds. With `GBAREL=1` the script builds with the release settings the kit's
 image uses, so code that is left out of release builds is left out of the test too (a development-only function
 called from release code once broke the kit build without any emulator run noticing). Run that way on 2026-12-29,
@@ -196,4 +217,3 @@ that only exist with the translator); that is fixed. The kit always runs the tra
   stop reading from the card mid-play.
 - Smaller translator caches for large games (more room for the game itself).
 - Find idle loops automatically; gpSP's list (`gba_over.h`) knows about 200 games.
-- L and R on Bluetooth and USB pads: the pad set-up screen has no L and R entries yet.
