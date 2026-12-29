@@ -67,6 +67,28 @@ static rg_gui_event_t scroll_mode_cb(rg_gui_option_t *option, rg_gui_event_t eve
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t screensaver_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    static const int steps[] = {0, 1, 2, 5, 10};
+    int i = 0;
+    while (i < 4 && steps[i] < gui.screensaver)
+        i++;
+    if (event == RG_DIALOG_PREV)
+        i = (i + 4) % 5;
+    if (event == RG_DIALOG_NEXT)
+        i = (i + 1) % 5;
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        gui.screensaver = steps[i];
+        gui_save_config();
+    }
+    if (gui.screensaver)
+        sprintf(option->value, "%d min", gui.screensaver);
+    else
+        strcpy(option->value, _("Off"));
+    return RG_DIALOG_VOID;
+}
+
 static rg_gui_event_t start_screen_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     const char *modes[START_SCREEN_COUNT] = {_("Auto"), _("Carousel"), _("Browser")};
@@ -553,6 +575,12 @@ static void retro_loop(void)
             next_idle_event = rg_system_timer() + 100000;
             if (gui.idle_counter % 10 == 1)
                 redraw_pending = true;
+            if (gui.screensaver && gui.idle_counter >= (uint32_t)gui.screensaver * 600)
+            {
+                gui_screensaver(); // returns on a key press, which is swallowed
+                joystick = prev_joystick = 0;
+                redraw_pending = true;
+            }
         }
         else if (gui.idle_counter)
         {
@@ -609,6 +637,7 @@ static void options_handler(rg_gui_option_t *dest)
         {0, _("Color theme"),  "-", RG_DIALOG_FLAG_NORMAL, &color_theme_cb},
         {0, _("Preview"),      "-", RG_DIALOG_FLAG_NORMAL, &show_preview_cb},
         {0, _("Scroll mode"),  "-", RG_DIALOG_FLAG_NORMAL, &scroll_mode_cb},
+        {0, "Screen saver",    "-", RG_DIALOG_FLAG_NORMAL, &screensaver_cb},
         {0, _("Start screen"), "-", RG_DIALOG_FLAG_NORMAL, &start_screen_cb},
         {0, _("Hide tabs"),    "-", RG_DIALOG_FLAG_NORMAL, &toggle_tabs_cb},
         #ifdef RG_ENABLE_NETWORKING
