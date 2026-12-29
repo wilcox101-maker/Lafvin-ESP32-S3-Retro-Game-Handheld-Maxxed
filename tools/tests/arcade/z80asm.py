@@ -53,6 +53,7 @@ class Asm:
     def jp(self, nn): self._abs(0xC3, nn)
     def jr(self, t): self._rel(0x18, t)
     def jr_nz(self, t): self._rel(0x20, t)
+    def jr_z(self, t): self._rel(0x28, t)
     def jr_nc(self, t): self._rel(0x30, t)
 
     def poke(self, address, value):

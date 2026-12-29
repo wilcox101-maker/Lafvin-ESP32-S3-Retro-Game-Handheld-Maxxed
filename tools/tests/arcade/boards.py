@@ -196,6 +196,65 @@ def xevious(rom, rng, flip):
     rom[5][0x500:0x700] = bytes(v & 7 for v in rom[5][0x500:0x700])   # The palette has 128 colours
 
 
+@board("bombjack", "bombjack2")
+def bombjack(rom, rng, flip):
+    # Regions: 0 program (the last ROM, which sits at C000, at 8000), 1 sound program, 3 characters, 4 background
+    # tiles, 5 sprites, 6 background pictures
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x9000), a.jp("start")
+    a.at(0x66)
+    handler(a, 0x8000, [(0xB000, 0x9100), (0xB002, 0x9140), (0xB004, 0x9180), (0xB005, 0x91C0)],
+            [(0xB000, 0)], [(0xB000, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x8000, 0x10)
+    a.copy(0x1000, 0x9000, 0x800)            # Characters and their colours
+    a.copy(0x2000, 0x9800, 0x80)             # Sprites
+    a.copy(0x2100, 0x9C00, 0x100)            # Palette
+    a.poke(0x9A00, 8), a.poke(0x9A01, 5)     # Pairs 6 to 8 are large sprites
+    a.poke(0x9E00, 0x10 | rng.randrange(8))  # One of the background pictures
+    a.poke(0xB004, flip)
+    a.poke(0xB800, 93)                       # Sound command
+    a.poke(0xB000, 1)
+    a.label("loop"), a.ld_a_mem(0xB003), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    # MAME 0.264, which this is compared with, goes by an older reading of the board than the one the code here
+    # follows (0.283): there a sprite is large when its code has the top bit, and a flipped large one is placed by
+    # bit 5 of its colour byte. The sprites are made up so that both readings give the same picture.
+    for n in range(32):
+        at = 0x2000 + n * 4
+        large = 6 <= n >> 1 <= 8
+        if large and not n & 1:
+            rom[0][at] = 0xA0 | rom[0][at] & 0x1F
+            rom[0][at + 1] |= 0x20
+        else:
+            rom[0][at] &= 0x7F
+            rom[0][at + 1] &= ~0x20
+            if large:                        # The second of a pair: off the picture in the older reading
+                rom[0][at + 2] = 241 if flip else 0
+    # Sound: every picture the interrupt looks for a command; the main loop makes it the pitch of the third chip
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4400), a.jp("start")
+    a.at(0x66)
+    a.db(0xF5), a.ld_a_mem(0x6000), a.db(0xB7), a.jr_z("none")   # push af; or a
+    a.ld_mem_a(0x4000)
+    a.label("none")
+    a.db(0xF1, 0xED, 0x45)                                        # pop af; retn
+    a.at(0x100)
+    a.label("start")
+    a.clear(0x4000, 4)
+    for chip in (0x00, 0x10, 0x80):
+        a.db(0x3E, 7, 0xD3, chip, 0x3E, 0x3F, 0xD3, chip + 1)     # all channels off
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.db(0x3E, reg, 0xD3, 0x80, 0x3E, v, 0xD3, 0x81)
+    a.label("loop"), a.ld_a_mem(0x4000), a.db(0xB7), a.jr_z("loop")
+    a.db(0x47, 0xAF, 0xD3, 0x80, 0x78, 0xD3, 0x81)               # register 0 = the command
+    a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
+
+
 def cross01(data):
     """What a ROM has to hold when its socket has data lines 0 and 1 crossed."""
     return bytes((v & 0xFC) | (v & 1) << 1 | (v >> 1 & 1) for v in data)
