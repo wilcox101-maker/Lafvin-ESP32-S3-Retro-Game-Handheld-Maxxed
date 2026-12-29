@@ -1,0 +1,35 @@
+# Arcade boards
+
+Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guide: `docs/lafvin/arcade.md`.
+
+| File | What |
+|---|---|
+| `z80.c`, `z80.h` | Z80 CPU. Written for this project; undocumented flags per Sean Young, "The Undocumented Z80 Documented" 0.91 |
+| `arcade.c`, `arcade.h` | Game list, loading, graphics decoding and drawing, save states, turning the picture upright |
+| `zip.c` | Finds a set's files in its zip by checksum or name (PKWARE APPNOTE 4.3; inflate from miniz) |
+| `sound.c` | Namco 3-voice wavetable sound; AY-3-8910 (for boards to come) |
+| `m_pacman.c` | Namco Pac-Man board |
+| `m_galaga.c` | Namco Galaga board, also Dig Dug |
+| `games.c` | The list of sets |
+
+Adding a board: one `m_*.c` with an `arc_board_t` and its `arc_game_t` sets, a line in `games.c`, a made-up test
+program in `tools/tests/arcade/boards.py`. The board draws the monitor's own raster as palette indexes;
+`arc_upright` turns it. Everything a save state needs sits in one struct without pointers.
+
+## Credit
+
+The code here is licensed GPL-2.0 (see `COPYING` in the repository root). No MAME code is included, but the facts
+about each board were read from MAME 0.283's sources, which are BSD-3-Clause, and the tests use MAME as the reference:
+
+- `src/mame/pacman/pacman.cpp`, `pacman_v.cpp`: Nicola Salmoria and others
+- `src/mame/namco/galaga.cpp`, `galaga_v.cpp`, `digdug.cpp`: Nicola Salmoria
+- `src/mame/namco/namco06.cpp`, `namco51.cpp`, `namco53.cpp`, `namco54.cpp`: Mike Harris, Aaron Giles
+- `src/mame/namco/starfield_05xx.cpp`: Robert Hildinger (with the chip notes of Wolfgang Scherr)
+- `src/devices/sound/namco.cpp`: Nicola Salmoria, Aaron Giles
+- `src/devices/machine/er2055.cpp`: Aaron Giles
+- What the 51xx and 53xx answer: the description in MAME 0.126's `src/mame/machine/namcoio.c`
+
+MAME: https://www.mamedev.org, https://github.com/mamedev/mame
+
+Other projects looked at for how they did it, with no code taken: harbaum/galagino (GPL-3.0) and superzazu/z80 (MIT,
+used as the second opinion in `test_z80.c`, fetched by hand and not part of this repository).

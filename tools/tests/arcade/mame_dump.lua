@@ -26,6 +26,7 @@ local function each_frame()
     f = io.open(out .. ".cpu", "wb")
     for a = 0, region.size - 1 do f:write(string.char(region:read_u8(a))) end
     f:close()
+    if os.getenv("ARC_SNAP") then manager.machine.video:snapshot() end  -- As the player sees it, turned upright
     n = -1
     manager.machine:exit()
     return

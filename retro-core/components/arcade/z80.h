@@ -5,6 +5,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// smsplus, in the same program, has a Z80 with the same function names
+#define z80_init  arc_z80_init
+#define z80_reset arc_z80_reset
+#define z80_run   arc_z80_run
+#define z80_map   arc_z80_map
+
 #define Z80_PAGE_BITS 10 // 1 KB pages
 #define Z80_PAGES     (1 << (16 - Z80_PAGE_BITS))
 

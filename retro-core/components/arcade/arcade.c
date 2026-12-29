@@ -186,3 +186,17 @@ uint32_t arc_rgb332(uint8_t v)
     return arc_resistors(ohms, 3, v & 7) << 16 | arc_resistors(ohms, 3, (v >> 3) & 7) << 8 |
            arc_resistors(ohms + 1, 2, v >> 6);
 }
+
+void IRAM_ATTR arc_upright(const uint8_t *raster, uint8_t *out, int out_pitch)
+{
+    int w = arc.game->board->width, h = arc.game->board->height;
+    bool clockwise = arc.game->board->rotate == 90;
+    for (int y = 0; y < w; y++, out += out_pitch)
+    {
+        // Clockwise: the raster's left edge becomes the top, its bottom edge the left
+        const uint8_t *src = clockwise ? raster + (h - 1) * w + y : raster + (w - 1 - y);
+        int step = clockwise ? -w : w;
+        for (int x = 0; x < h; x++, src += step)
+            out[x] = *src;
+    }
+}

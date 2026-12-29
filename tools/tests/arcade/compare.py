@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 import xml.etree.ElementTree as ElementTree
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -27,11 +28,39 @@ from boards import BOARDS
 HERE = Path(__file__).resolve().parent
 ARCADE = HERE.parents[2] / "retro-core/components/arcade"
 os.environ["PATH"] += ":/usr/games"  # Where Debian and Ubuntu put MAME
+MINIZ = HERE.parents[2] / "components/retro-go/libs/miniz"  # On the kit the ESP32's ROM has it
 FRAMES = 110
 
 
 def ppm(path, w, h, rgb):
     path.write_bytes(b"P6 %d %d 255\n" % (w, h) + rgb)
+
+
+def read_png(path):
+    """Width, height and RGB bytes of an 8-bit RGB or RGBA PNG without interlacing (what MAME writes)."""
+    raw = path.read_bytes()
+    pos, idat = 8, b""
+    while pos < len(raw):
+        size, kind = struct.unpack(">I4s", raw[pos:pos + 8])
+        body = raw[pos + 8:pos + 8 + size]
+        if kind == b"IHDR":
+            w, h, depth, colour = struct.unpack(">IIBB", body[:10])
+            assert depth == 8 and colour in (2, 6), "unexpected PNG kind"
+            n = 3 if colour == 2 else 4
+        elif kind == b"IDAT":
+            idat += body
+        pos += size + 12
+    data, out, prev = zlib.decompress(idat), bytearray(), bytearray(w * n)
+    for y in range(h):
+        f, line = data[y * (w * n + 1)], bytearray(data[y * (w * n + 1) + 1:(y + 1) * (w * n + 1)])
+        for i in range(len(line)):
+            a, b, c = (line[i - n] if i >= n else 0), prev[i], (prev[i - n] if i >= n else 0)
+            p = a + b - c
+            paeth = a if abs(p - a) <= abs(p - b) and abs(p - a) <= abs(p - c) else b if abs(p - b) <= abs(p - c) else c
+            line[i] = (line[i] + (0, a, b, (a + b) // 2, paeth)[f]) & 255
+        prev = line
+        out += line if n == 3 else bytes(v for i, v in enumerate(line) if i % 4 != 3)
+    return w, h, bytes(out)
 
 
 def loudest(samples, rate):
@@ -54,18 +83,17 @@ def check(job):
     name, seed, flip, tmp, exe, roms = job
     rng = random.Random("%s %d" % (name, seed))
     work = tmp / ("%s-%d" % (name, flip))
-    romdir = work / "roms" / name
+    romdir = work / "roms"
     romdir.mkdir(parents=True)
     files = [r for r in roms if r[0] == name]
     regions = {}
     for _, _, _, region, _, _, size in files:
         regions.setdefault(region, bytearray(rng.randbytes(size)))
     BOARDS[name](regions, rng, flip)
-    with zipfile.ZipFile(work / "roms" / (name + ".zip"), "w") as z:
+    # Packed for one variant and stored for the other, so that run_board's zip reader meets both
+    with zipfile.ZipFile(romdir / (name + ".zip"), "w", zipfile.ZIP_STORED if flip else zipfile.ZIP_DEFLATED) as z:
         for _, file, _, region, offset, size, _ in files:
-            data = bytes(regions[region][offset:offset + size])
-            (romdir / file).write_bytes(data)
-            z.writestr(file, data)
+            z.writestr(file, bytes(regions[region][offset:offset + size]))
         # Parts MAME insists on although no core needs them, such as timing PROMs
         # and the programs inside custom chips: empty ones do nothing, which is what the test wants
         for machine, rom in mame_roms(name):
@@ -85,11 +113,10 @@ def check(job):
     run("ours-state", "state")
     if (work / "ours.rgb").read_bytes() != (work / "ours-state.rgb").read_bytes():
         problems.append("a save state changes the picture")
-    env = dict(os.environ, ARC_OUT=str(work / "mame"), ARC_FRAMES=str(FRAMES), HOME=str(work))
-    # The zip is enough; the loose files are for run_board
+    env = dict(os.environ, ARC_OUT=str(work / "mame"), ARC_FRAMES=str(FRAMES), HOME=str(work), ARC_SNAP="1")
     mame = subprocess.run(["mame", name, "-rompath", work / "roms", "-video", "none", "-sound", "none", "-nothrottle",
-                           "-skip_gameinfo", "-norotate", "-samplerate", "48000", "-wavwrite", work / "mame.wav",
-                           "-seconds_to_run", "10", "-autoboot_delay", "0", "-autoboot_script", HERE / "mame_dump.lua"],
+                           "-skip_gameinfo", "-samplerate", "48000", "-wavwrite", work / "mame.wav",
+                           "-seconds_to_run", "10", "-snapshot_directory", work / "snap", "-snapsize", "auto", "-snapview", "native", "-autoboot_delay", "0", "-autoboot_script", HERE / "mame_dump.lua"],
                           env=env, cwd=work, capture_output=True, text=True)
     if not (work / "mame.argb").exists():
         return name, flip, ["MAME gave no picture: " + (mame.stdout + mame.stderr)[-600:]], speed
@@ -105,6 +132,17 @@ def check(job):
         if bad:
             xs, ys = [i % w for i in bad], [i // w for i in bad]
             problems.append("%d of %d pixels differ, x %d-%d, y %d-%d" % (len(bad), w * h, min(xs), max(xs), min(ys), max(ys)))
+    snap = list((work / "snap").rglob("*.png"))
+    if not snap:
+        problems.append("MAME gave no upright picture")
+    else:
+        sw, sh, upright = read_png(snap[0])
+        ppm(work / "mame-upright.ppm", sw, sh, upright)
+        mine = (work / "ours.up").read_bytes()
+        # MAME takes this one a frame later, so counters and stars have moved: the check is for the turn itself
+        off = sum(mine[i:i + 3] != upright[i:i + 3] for i in range(0, len(mine), 3))
+        if (sw, sh) != (h, w) or off > w * h // 100:
+            problems.append("the upright picture differs (%dx%d, %d pixels)" % (sw, sh, off))
     if name == "mspacman":  # MAME keeps the unscrambled program at 10000
         mine, ref = (work / "ours.cpu").read_bytes(), (work / "mame.cpu").read_bytes()[0x10000:]
         if any(mine[a:b] != ref[a:b] for a, b in ((0, 0x4000), (0x8000, 0xB000))):
@@ -116,6 +154,21 @@ def check(job):
     return name, flip, problems, "%s, tone %.0f Hz level %.0f (MAME %.0f Hz, %.0f)" % (speed, *a, *b)
 
 
+def zip_check(tmp, exe):
+    """A file is found by its checksum whatever its name, then by name; a bigger file gives its first part."""
+    data = bytes(range(256)) * 20
+    with zipfile.ZipFile(tmp / "ziptest.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("folder/renamed.bin", data)
+        z.writestr("Named.BIN", b"by name" * 100)
+    ask = lambda name, crc, size: subprocess.run([exe, "unzip", tmp, "ziptest", name, "%x" % crc, str(size)],
+                                                 capture_output=True, text=True,
+                                                 env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0")).stdout.strip()
+    ok = (ask("other.bin", zlib.crc32(data), len(data)) == data.hex() and ask("named.bin", 1, 700) == (b"by name" * 100).hex()
+          and ask("named.bin", 1, 14) == (b"by name" * 2).hex() and ask("absent.bin", 1, 16) == "missing")
+    print("zip reader: %s" % ("ok" if ok else "WRONG"))
+    return 0 if ok else 1
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--keep"), p.add_argument("--seed", type=int, default=1), p.add_argument("sets", nargs="*")
@@ -124,14 +177,14 @@ def main():
     exe = tmp / "run_board"
     tmp.mkdir(parents=True, exist_ok=True)
     subprocess.run(["gcc", "-O2", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-w", "-I", ARCADE,
-                    "-o", exe, HERE / "run_board.c", *sorted(ARCADE.glob("*.c")), "-lm"], check=True)
+                    "-o", exe, "-I", MINIZ, HERE / "run_board.c", *sorted(ARCADE.glob("*.c")), MINIZ / "miniz.c", "-lm"], check=True)
     roms = []
     for line in subprocess.run([exe, "list"], check=True, capture_output=True, text=True).stdout.splitlines():
         s, file, crc, region, *nums = line.split()
         roms.append((s, file, int(crc, 16), int(region), *(int(n, 16) for n in nums)))
     sets = args.sets or sorted({r[0] for r in roms})
+    failed = zip_check(tmp, exe)
     jobs = [(s, args.seed, flip, tmp, exe, roms) for s in sets for flip in (0, 1)]
-    failed = 0
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         for name, flip, problems, info in pool.map(check, jobs):
             print("%-9s %-7s %s  [%s]" % (name, "flipped" if flip else "", "; ".join(problems) or "same picture as MAME", info))

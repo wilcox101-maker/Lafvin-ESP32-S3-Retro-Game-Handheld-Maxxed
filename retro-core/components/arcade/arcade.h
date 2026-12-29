@@ -107,6 +107,14 @@ size_t arc_state_size(void);
 void arc_state_save(void *out);
 bool arc_state_load(const void *in, size_t size);
 
+// Reading sets from zips: arc_zip_load is an arc_loader_t that looks for <dir>/<set>.zip
+void arc_zip_dir(const char *dir);
+bool arc_zip_load(const char *set, const char *name, uint32_t crc, void *out, size_t size);
+void arc_zip_close(void);
+
+// Stands the raster upright: `out` is height x width pixels, rows of `out_pitch`
+void arc_upright(const uint8_t *raster, uint8_t *out, int out_pitch);
+
 // ---- Shared by the boards ----
 
 // The same shape as MAME's gfx_layout, all offsets in bits

@@ -1,6 +1,6 @@
 // Runs one arcade set on the PC and saves what came out: last picture, sound, program memory.
 //   run_board list                       the games, with every ROM file and where it goes
-//   run_board SET ROMDIR OUT FRAMES [state] [dip0 dip1 dip2]
+//   run_board SET ZIPDIR OUT FRAMES [state] [dip0 dip1 dip2]
 // Button b (bit b of the ARC_ list) is held during frames 8b to 8b+7. "state" saves, runs on, and loads half-way:
 // the result has to be the same. Licence: GPL-2.0.
 #include <stdio.h>
@@ -10,20 +10,7 @@
 #include "arcade.h"
 
 #define RATE 48000
-static const char *romdir;
-
 void *arc_alloc(size_t size, bool fast) { return calloc(1, size); }
-
-static bool loader(const char *set, const char *name, uint32_t crc, void *out, size_t size)
-{
-    char path[512];
-    snprintf(path, sizeof(path), "%s/%s", romdir, name);
-    FILE *f = fopen(path, "rb");
-    bool ok = f && fread(out, 1, size, f) == size;
-    if (f)
-        fclose(f);
-    return ok;
-}
 
 static FILE *out_file(const char *prefix, const char *ext)
 {
@@ -45,13 +32,24 @@ int main(int argc, char **argv)
                        (*g)->region_size[r->region]);
         return 0;
     }
+    if (argc == 7 && !strcmp(argv[1], "unzip")) // unzip ZIPDIR SET NAME CRC SIZE: prints the file as hex
+    {
+        size_t size = atoi(argv[6]);
+        uint8_t *data = malloc(size);
+        arc_zip_dir(argv[2]);
+        if (!arc_zip_load(argv[3], argv[4], strtoul(argv[5], NULL, 16), data, size))
+            return puts("missing"), 0;
+        for (size_t i = 0; i < size; i++)
+            printf("%02x", data[i]);
+        return puts(""), 0;
+    }
     if (argc < 5)
         return 2;
     const arc_game_t *game = arc_find(argv[1]);
-    romdir = argv[2];
+    arc_zip_dir(argv[2]);
     int frames = atoi(argv[4]), arg = 5;
     bool state = argc > arg && !strcmp(argv[arg], "state") && arg++;
-    const char *error = game ? arc_load(game, RATE, loader) : "unknown set";
+    const char *error = game ? arc_load(game, RATE, arc_zip_load) : "unknown set";
     if (error)
         return fprintf(stderr, "%s\n", error), 1;
     for (int i = 0; arg < argc; i++, arg++)
@@ -85,6 +83,13 @@ int main(int argc, char **argv)
     for (int i = 0; i < w * h; i++)
         for (int s = 16; s >= 0; s -= 8)
             fputc(arc.palette[fb[i]] >> s, f);
+    fclose(f);
+    uint8_t *up = calloc(w, h);
+    arc_upright(fb, up, h);
+    f = out_file(argv[3], "up");
+    for (int i = 0; i < w * h; i++)
+        for (int s = 16; s >= 0; s -= 8)
+            fputc(arc.palette[up[i]] >> s, f);
     fclose(f);
     f = out_file(argv[3], "cpu");
     fwrite(arc.rom[0], 1, game->region_size[0], f);
