@@ -1,6 +1,7 @@
 # LAFVIN Retro Game Kit
 
-- Status: **builds; never flashed or run on the kit.** Everything below marked "not tested" needs the board.
+- Status: **runs on the kit** (one kit, since 2026-12-29). What worked there and what has no result yet:
+  [the table in the main README](../../../../../README.md#stock-firmware-and-this-one).
 - Board: LAFVIN Retro Game Hub with an ESP32-S3-WROOM-1 N16R8 dev board (16 MB flash, 8 MB octal PSRAM),
   2.4" ST7789 320x240 SPI screen, SPI TF card module, MAX98357 amplifier module, ten buttons.
 - Refs: [LAFVIN's guide](https://lafvin-retro-game-kit.readthedocs.io/en/latest/) and
@@ -23,7 +24,7 @@ So the stock firmware is plain Retro-Go, and this target starts from the same pi
 | Instruction cache 32 KB, data cache 64 KB | Fewer cache misses on PSRAM and flash; costs 32 KB of internal RAM | ESP-IDF iperf example for the S3; ESP-IDF `Kconfig.cache` | builds, speed not measured |
 | ESP-IDF's own code built for speed (`-O2`) instead of size | 16 MB of flash, image is 8 MB with room to spare. The emulators were already `-O2`/`-O3`, so expect a small gain at best | build flags in each `CMakeLists.txt` | builds, speed not measured |
 | App partitions 2 MB each (updater 1 MB) instead of 0.6-1 MB | Room for USB, Bluetooth and later features; the layout should not change again, because card updates refuse a different layout | `tools/mkfw.py` | emulator: boot loader accepts the table |
-| Update check points at this repository, and updates install through a checked two-step write | Upstream's would list ducalex's releases, which are not builds for this kit | `launcher/main/updater.c`, `rg_update.c` | host test passes, not on hardware |
+| Update check points at this repository, and updates install through a checked two-step write | Upstream's would list ducalex's releases, which are not builds for this kit | `launcher/main/updater.c`, `rg_update.c` | host test passes; installing from the card works on the kit, Wi-Fi not tried |
 
 Unchanged from stock unless a bench option is switched on: every pin, the screen start-up bytes, screen clock
 (40 MHz), TF card on SPI at 20 MHz.
@@ -83,7 +84,8 @@ writes the other apps and reads each block back. The boot loader, the partition 
 partition sizes) therefore needs a cable and `esptool`, and the updater says so.
 
 Limits: release downloads are not signed, and upstream's HTTPS client does not verify the server.
-Only install images you built or trust. Not run on hardware.
+Only install images you built or trust. Installing from the card has worked on the kit; the Wi-Fi
+check has not been tried.
 
 ## Bluetooth LE game controllers
 
@@ -150,7 +152,7 @@ To go back: `write-flash 0x0 lafvin-stock-backup.bin`. Games and saves are on th
   `tools/tests/test_hidpad.c` (controller report reading).
 - In Espressif's QEMU (`esp32s3` machine) the boot loader starts, reads the partition table, verifies and loads the
   launcher. QEMU has no octal PSRAM, so it stops there; LAFVIN's stock build would stop at the same place.
-- Nothing has run on the kit. `docs/lafvin/bench-sheet.md` is the list of what to check, in order.
+- `docs/lafvin/bench-sheet.md` is the list of what to check on the kit, in order.
 
 ## Feature list
 
