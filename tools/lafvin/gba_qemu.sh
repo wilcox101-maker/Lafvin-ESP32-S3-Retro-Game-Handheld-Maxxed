@@ -4,7 +4,8 @@
 #   tools/lafvin/gba_qemu.sh <game.gba> [seconds] [outdir]
 # Needs: ESP-IDF exported, qemu-system-xtensa from Espressif's esp_develop 9.2.2 or newer on PATH
 # (QEMU's octal PSRAM model stops this firmware at start-up, so the lafvin-qemu target uses quad).
-# Settings, all optional: GBAJIT=0 interpreter instead of the translator; GBATEST_FRAMES=n length;
+# Settings, all optional: GBAREL=1 release build, as the kit runs; GBAJIT=0 interpreter instead of
+# the translator; GBATEST_FRAMES=n length;
 # GBATEST_PIC=n frames between pictures; GBATEST_START=1 press only START (skips opening scenes);
 # GBATEST_MENU=0 no save/load/reset pass; GBATEST_NOHLE=1 no native sound-mixer shortcut;
 # GBATEST_ROMSUM=1 check the game data in memory against the file every 15 frames;
@@ -15,13 +16,17 @@ set -e
 ROM=$1; T=${2:-240}; OUT=${3:-/tmp/gba-qemu}
 cd "$(dirname "$0")/../.."
 mkdir -p "$OUT/card/roms/gba" "$OUT/card/retro-go/config"
-if [ "$(cat gbsp/build/.rg_target 2>/dev/null)" != "lafvin-qemu-${GBAJIT:-1}" ]; then
+KIND="lafvin-qemu-${GBAJIT:-1}-${GBAREL:-0}"
+if [ "$(cat gbsp/build/.rg_target 2>/dev/null)" != "$KIND" ]; then
     python rg_tool.py --target lafvin-qemu clean gbsp >/dev/null
 fi
 touch gbsp/main/CMakeLists.txt  # the GBATEST_* settings are read when CMake runs
-GBATEST=1 PROJECT_VER=qemu python rg_tool.py --target lafvin-qemu --fatsize 0xC00000 build-img gbsp > "$OUT/build.log" 2>&1 \
+# GBAREL=1: the release settings the kit's image is built with (code left out of release builds
+# is left out here too); otherwise a development build with debug log lines
+if [ "${GBAREL:-0}" = 1 ]; then CMD=release; else CMD=build-img; fi
+GBATEST=1 PROJECT_VER=qemu python rg_tool.py --target lafvin-qemu --fatsize 0xC00000 $CMD gbsp > "$OUT/build.log" 2>&1 \
     || { grep -E "error|undefined reference" "$OUT/build.log" | cut -c1-300 | head -20; exit 1; }
-echo "lafvin-qemu-${GBAJIT:-1}" > gbsp/build/.rg_target
+echo "$KIND" > gbsp/build/.rg_target
 cp "$ROM" "$OUT/card/roms/gba/game.gba"
 if [ -n "$GBABIOS" ]; then mkdir -p "$OUT/card/retro-go/bios"; cp "$GBABIOS" "$OUT/card/retro-go/bios/gba_bios.bin"; fi  # optional: your own BIOS
 echo '{"BootName":"gba","BootArgs":"/sd/roms/gba/game.gba","BootFlags":0}' > "$OUT/card/retro-go/config/boot.json"
