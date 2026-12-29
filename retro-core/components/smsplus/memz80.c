@@ -44,8 +44,12 @@ void memctrl_w(uint8 data)
     /* autodetect loaded BIOS ROM */
     if (!(bios.enabled & 2) && ((data & 0xE8) == 0xE8))
     {
+      /* Only a program in RAM can switch its own ROM off. From ROM it is a mistake, such as Bock's Birthday 2004
+         writing FF to the Game Gear's stereo port 06, which is this port here: a real console would hang */
+      if (z80_get_pc() < 0xC000)
+        return;
       bios.enabled = 0; //option.use_bios | 2;
-      memcpy(bios.rom, cart.rom, cart.size);
+      bios.rom = cart.rom;
       memcpy(bios.fcr, cart.fcr, 4);
       bios.pages = cart.pages;
       cart.loaded = 0;
