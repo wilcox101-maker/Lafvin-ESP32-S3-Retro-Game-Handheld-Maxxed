@@ -3,8 +3,10 @@
 A new app, `quake`, runs id Software's Quake natively on the kit: it is the game's own engine rebuilt for this
 chip, not an emulator. You bring the game data.
 
-**State:** built for the kit and run in Espressif's QEMU emulator with the shareware episode. It has **not run on a
-kit yet**, so speed, sound quality and control feel are unknown.
+**State:** built for the kit and run in Espressif's QEMU emulator with the shareware episode. On the
+kit, 1.46-lafvin.17 stopped at the start: too little internal RAM was left in one piece for the game's stack. Later
+builds change that (see [Measured](#measured)) but have **not run on a kit yet**, so speed, sound quality and control
+feel are unknown.
 
 The app has its own slot, `quake`, 1.5 MB at 0xC90000, straight after `gbsp`; every other app keeps its place. A kit
 whose flash was laid out before this slot existed needs **one flash over USB**: the updater refuses an image with a
@@ -40,8 +42,8 @@ there are harmless.
 | OPTION, tapped | The kit's options | |
 | MENU | The kit's game menu | The kit's game menu |
 
-A Bluetooth pad's L and R step sideways, X is the run key and Y shows the score. Running is on from the first
-start; Quake's Options > Always run changes that.
+Running is on from the first start; Quake's Options > Always run changes that. Bluetooth pads do not work in Quake:
+there is no room for the radio beside the game.
 
 The picture fills the screen (320x200 stretched to 240 lines, the 4:3 shape it was drawn for). Scaling Off in the
 kit's options shows it line for line with black bars, which sends fewer pixels.
@@ -58,14 +60,15 @@ kit's options shows it line for line with black bars, which sends fewer pixels.
 
 | | |
 |---|---|
-| App size, kit release build | 1,363,360 bytes |
-| Fixed internal RAM, code included | 331 of 342 KB |
-| Internal RAM free in play | 61 KB, largest piece 31 KB (QEMU) |
+| App size, kit release build | 1,022,432 bytes |
+| Fixed internal RAM, code included | 315 of 342 KB |
+| Internal RAM free in play | about 30 KB, largest piece 19 KB (QEMU, with the memory the kit's drivers take added) |
 | Game stack left at the deepest point seen | 7.9 of 44 KB (QEMU) |
 
 Quake keeps its picture, depth buffer and object memory in internal RAM. To make room, this app alone uses a 32 KB
-data cache and runs FreeRTOS and the Bluetooth controller from flash (`quake/sdkconfig.quake`), as the port it
-comes from does. Whether a Bluetooth pad still fits beside it is not tested.
+data cache, runs FreeRTOS from flash, as the port it comes from does, and leaves Bluetooth out
+(`quake/sdkconfig.quake`). The game runs in the main task, whose stack is taken before ESP-IDF sets 32 KB of internal
+RAM aside; asked for later, a 44 KB piece is no longer there.
 
 What to expect of the speed: the port's author reports 37 to 38 frames a second on a LilyGO T-Deck, with the same chip
 and screen size but external memory at 120 MHz; the kit's runs at 80 MHz. At the default 40 MHz screen clock one
