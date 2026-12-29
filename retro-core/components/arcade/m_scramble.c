@@ -15,10 +15,10 @@
 enum { R_CPU, R_SOUND, R_GFX = 3, R_PROM };
 enum {
     V_SCRAMBLE, V_THEEND, V_SCOBRA, V_TAZMANIA, V_LOSTTOMB, V_ANTEATER, V_TURTLES, V_AMIDAR,
-    V_GALAXIAN, V_MOONCRST, V_JUMPBUG, V_ARMORCAR, V_MOONWAR
+    V_GALAXIAN, V_MOONCRST, V_JUMPBUG, V_ARMORCAR, V_MOONWAR, V_RESCUE, V_MINEFLD, V_SUPERBON
 };
 enum { MAP_THEEND, MAP_SCOBRA, MAP_TURTLES, MAP_GALAXIAN, MAP_MOONCRST, MAP_JUMPBUG };
-enum { PEN_BLUE = 32, PEN_BLACK, PEN_YELLOW, PEN_WHITE, PEN_MAGENTA, PEN_BG = 40, PEN_STAR = 64 };
+enum { PEN_BLUE = 32, PEN_BLACK, PEN_YELLOW, PEN_WHITE, PEN_MAGENTA, PEN_SHOT, PEN_BG = 40, PEN_STAR = 64, PEN_SHADE = 128 };
 
 #define SOUND_CLOCK (14318181 / 8) // The sound CPU and the AYs share it
 #define LINES       264
@@ -67,6 +67,12 @@ static arc_gfx_t tiles, sprites;
 static uint32_t pressed;
 static int variant, map_kind, line_now;
 #define NAMCO (map_kind >= MAP_GALAXIAN) // No 8255s, no sound CPU, switches read 1 when closed
+// Rescue and Minefield: Stern's later use of the Super Cobra board, with a shaded background behind the picture.
+// MAME still runs them in its older driver, whose picture rules differ in small ways; they are followed here.
+#define STERN (variant == V_RESCUE || variant == V_MINEFLD)
+#define OLD_STARS 252
+typedef struct { uint16_t x; uint8_t y, colour; } old_star_t;
+static old_star_t *old_stars;
 static uint32_t star_at[STARS]; // Where in the generator's cycle each star sits
 static uint8_t star_colour[STARS];
 
@@ -125,6 +131,58 @@ static uint8_t port_in(int port)
             return (v & 0xFC) | (arc.dip[0] & 0x03);
         }
         return 0xF1 | (arc.dip[1] & 0x0E);
+    }
+    if (variant == V_SUPERBON) // Lost Tomb's wiring with one stick: A fires, B is "hold"
+    {
+        if (port == 0)
+        {
+            KEY(ARC_START2, 0x01);
+            KEY(ARC_START, 0x02);
+            KEY(ARC_UP, 0x04);
+            KEY(ARC_DOWN, 0x08);
+            KEY(ARC_RIGHT, 0x10);
+            KEY(ARC_LEFT, 0x20);
+            KEY(ARC_COIN, 0x80);
+            return v;
+        }
+        if (port == 1)
+        {
+            KEY(ARC_FIRE2, 0x08);
+            KEY(ARC_FIRE, 0x40);
+            return (v & 0xFC) | (arc.dip[0] & 0x03);
+        }
+        return (v & 0xF1) | (arc.dip[1] & 0x0E);
+    }
+    if (STERN) // Two sticks, as Lost Tomb: the pad flies, and aims the gun while B is held; A is the bomb
+    {
+        bool aim = pressed & ARC_FIRE2;
+        if (port == 0)
+        {
+            KEY(ARC_FIRE, 0x01);
+            if (!aim)
+            {
+                KEY(ARC_UP, 0x04);
+                KEY(ARC_DOWN, 0x08);
+                KEY(ARC_RIGHT, 0x10);
+                KEY(ARC_LEFT, 0x20);
+            }
+            KEY(ARC_COIN, 0x80);
+            return v;
+        }
+        if (port == 1)
+        {
+            if (aim)
+            {
+                KEY(ARC_UP, 0x04);
+                KEY(ARC_DOWN, 0x08);
+                KEY(ARC_RIGHT, 0x10);
+                KEY(ARC_LEFT, 0x20);
+            }
+            return (v & 0xFC) | (arc.dip[0] & 0x03);
+        }
+        KEY(ARC_START, 0x01);
+        KEY(ARC_START2, 0x40);
+        return (v & 0xF1) | (arc.dip[1] & 0x0E);
     }
     if (variant == V_TAZMANIA || variant == V_ANTEATER || variant == V_LOSTTOMB)
     {
@@ -259,6 +317,8 @@ static uint8_t ppi_pin_in(int chip, int port)
     case V_SCRAMBLE:
     case V_THEEND: return S->prot_result;
     case V_SCOBRA:
+    case V_RESCUE:
+    case V_MINEFLD:
     case V_TURTLES: return 0x00;
     case V_AMIDAR: return arc.dip[2]; // Coin switches
     default: return 0xFF;
@@ -616,7 +676,12 @@ static bool decode_gfx(void)
     {
 #define B(n) (i >> (n) & 1)
         int from;
-        if (variant == V_ANTEATER)
+        if (variant == V_RESCUE)
+            from = (i & 0xA7F) | (B(3) ^ B(10)) << 7 | (B(1) ^ B(7)) << 8 | (B(0) ^ B(8)) << 10;
+        else if (variant == V_MINEFLD)
+            from = (i & 0xD5F) | (B(3) ^ B(7)) << 5 |
+                   (B(2) ^ B(9) ^ (B(0) & B(5)) ^ (B(3) & B(7) & (B(0) ^ B(5)))) << 7 | (B(0) ^ B(5) ^ (B(3) & B(7))) << 9;
+        else if (variant == V_ANTEATER)
             from = (i & 0x9BF) | (B(4) ^ B(9) ^ (B(2) & B(10))) << 6 | (B(2) ^ B(10)) << 9 | (B(0) ^ B(6) ^ 1) << 10;
         else
             from = (i & 0xA7F) | ((B(1) & B(8)) | ((1 ^ B(1)) & B(10))) << 7 | (B(7) ^ (B(1) & (B(7) ^ B(10)))) << 8 |
@@ -792,6 +857,49 @@ static void gal_mix(int16_t *out, int count)
     }
 }
 
+// The older driver's colours, stars and shaded background (MAME galaxold_v.cpp)
+static bool old_init(void)
+{
+    static const uint8_t star_level[4] = {0x00, 0x88, 0xCC, 0xFF};
+    for (int i = 0; i < 32; i++)
+    {
+        uint8_t v = arc.rom[R_PROM][i];
+        int r = 0x21 * (v & 1) + 0x47 * (v >> 1 & 1) + 0x97 * (v >> 2 & 1);
+        int g = 0x21 * (v >> 3 & 1) + 0x47 * (v >> 4 & 1) + 0x97 * (v >> 5 & 1);
+        int b = 0x52 * (v >> 6 & 1) + 0xAD * (v >> 7);
+        arc.palette[i] = r << 16 | g << 8 | b;
+    }
+    arc.palette[PEN_SHOT] = 0xEFEF00;
+    for (int i = 0; i < 64; i++)
+        arc.palette[PEN_STAR + i] = star_level[i & 3] << 16 | star_level[i >> 2 & 3] << 8 | star_level[i >> 4 & 3];
+    // Rescue: 128 steps of blue. Minefield: blue, then 120 steps of brown; at two columns a step, which is finer
+    // than the kit's screen shows, so that both fit the 256 colours a picture has here
+    if (variant == V_RESCUE)
+        for (int i = 0; i < 128; i++)
+            arc.palette[PEN_SHADE + i] = i << 8 | i * 2;
+    else
+        for (int k = 0; k < 64; k++)
+        {
+            int i = k * 2;
+            arc.palette[PEN_SHADE + k] = i << 8 | i * 2;
+            arc.palette[PEN_SHADE + 64 + k] = (i * 3 / 2) << 16 | (i * 3 / 4) << 8 | i / 2;
+        }
+    // The star generator as that driver steps it: 252 stars in a 512 by 256 field
+    if (!old_stars && !(old_stars = arc_alloc(OLD_STARS * sizeof(old_star_t), false)))
+        return false;
+    uint32_t generator = 0;
+    int n = 0;
+    for (int y = 0; y < 256; y++)
+        for (int x = 0; x < 512; x++)
+        {
+            generator = (generator << 1) | (((~generator >> 16) ^ (generator >> 4)) & 1);
+            int colour = ~(generator >> 8) & 0x3F;
+            if (((~generator >> 16) & 1) && (generator & 0xFF) == 0xFF && colour && n < OLD_STARS)
+                old_stars[n++] = (old_star_t){x, y, colour};
+        }
+    return true;
+}
+
 static bool init(void)
 {
     static const arc_gfx_layout_t tile_layout = {
@@ -804,11 +912,14 @@ static bool init(void)
     static const uint8_t star_level[4] = {0, 194, 214, 255}; // 150 and 100 ohms a gun, squeezed in above the picture's
     static const uint8_t kinds[] = {MAP_THEEND, MAP_THEEND,  MAP_SCOBRA,   MAP_SCOBRA,   MAP_SCOBRA,  MAP_SCOBRA,
                                     MAP_TURTLES, MAP_TURTLES, MAP_GALAXIAN, MAP_MOONCRST, MAP_JUMPBUG,
-                                    MAP_SCOBRA,  MAP_SCOBRA};
+                                    MAP_SCOBRA,  MAP_SCOBRA,  MAP_SCOBRA,   MAP_SCOBRA,   MAP_SCOBRA};
     variant = arc.game->variant;
     map_kind = kinds[variant];
-    if ((variant == V_ANTEATER || variant == V_LOSTTOMB) && !decode_gfx())
+    if ((variant == V_ANTEATER || variant == V_LOSTTOMB || STERN) && !decode_gfx())
         return false;
+    if (variant == V_SUPERBON) // The first ROM is XORed by two address lines (worked out by Chris Hardy, in MAME)
+        for (int i = 0; i < 0x1000; i++)
+            arc.rom[R_CPU][i] ^= (i & 0x200) ? ((i & 0x80) ? 0x10 : 0x12) : ((i & 0x80) ? 0x82 : 0x92);
     if (variant == V_MOONCRST) // Its program ROMs have data lines crossed and flipped by the data itself
         for (int i = 0; i < 0x4000; i++)
         {
@@ -857,6 +968,8 @@ static bool init(void)
             star_at[n] = i, star_colour[n++] = (~reg & 0x1F8) >> 3;
         reg = (reg >> 1) | ((((reg >> 12) ^ ~reg) & 1) << 16);
     }
+    if (STERN && !old_init())
+        return false;
     map();
     return true;
 }
@@ -930,10 +1043,85 @@ static void draw_shot(uint8_t *fb, int pitch, int which, int x, int y)
             fb[y * pitch + x] = pen;
 }
 
+static inline void old_dot(uint8_t *fb, int pitch, int x, int y, int pen)
+{
+    if (x >= 0 && x < 256 && y >= 16 && y < 240)
+        fb[(y - 16) * pitch + x] = pen;
+}
+
+// Rescue and Minefield, as MAME's older driver draws them: shade, stars on the upper half, characters, shots, sprites
+static void render_old(uint8_t *fb, int pitch)
+{
+    const state_t *s = S;
+    static const arc_clip_t full = {0, 0, 255, 223};
+    static const uint8_t straight[32] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
+                                         16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
+    uint8_t shade[256];
+    for (int x = 0; x < 256; x++) // The shade does not turn round with the picture
+        shade[x] = !s->bg_on ? PEN_BLACK
+                   : variant == V_RESCUE ? PEN_SHADE + (x < 128 ? x : x < 248 ? x - 120 : 0)
+                   : PEN_SHADE + (x < 128 ? x / 2 : x < 248 ? 64 + (x - 128) / 2 : 0);
+    for (int y = 0; y < 224; y++)
+        memcpy(fb + y * pitch, shade, 256);
+    if (s->stars_on)
+        for (int n = 0; n < OLD_STARS; n++)
+        {
+            int x = old_stars[n].x >> 1, y = old_stars[n].y, colour = old_stars[n].colour, blink = s->blink & 3;
+            if (x >= 128 || !((y ^ (x >> 3)) & 1) || (blink == 0 && !(colour & 1)) || (blink == 1 && !(colour & 4)) ||
+                (blink == 2 && !(y & 2)))
+                continue;
+            old_dot(fb, pitch, s->flip_x ? 255 - x : x, s->flip_y ? 255 - y : y, PEN_STAR + colour);
+        }
+    for (int col = 0; col < 32; col++)
+    {
+        int scroll = s->obj[col * 2];
+        const uint8_t *pens = straight + (s->obj[col * 2 + 1] & 7) * 4;
+        for (int row = 0; row < 32; row++)
+        {
+            int x = col * 8, y = (row * 8 - scroll) & 0xFF;
+            if (s->flip_x) x = 248 - x;
+            if (s->flip_y) y = 248 - y;
+            if (y > 8 && y < 240)
+                arc_draw_mask(fb, pitch, &full, &tiles, s->vram[row * 32 + col], pens, -1, s->flip_x, s->flip_y, x, y - 16);
+        }
+    }
+    for (int n = 0; n < 8; n++) // Shots: two pixels square, all eight wherever they are
+    {
+        const uint8_t *shot = s->obj + 0x60 + n * 4;
+        int y = 255 - shot[1], x = 255 - shot[3] - 6;
+        if (s->flip_y)
+            y = 255 - y;
+        for (int i = 0; i < 4; i++)
+            old_dot(fb, pitch, x + (i & 1), y + (i >> 1), PEN_SHOT);
+    }
+    arc_clip_t clip = full;
+    if (s->flip_x)
+        clip.x1 = 238;
+    else
+        clip.x0 = 17;
+    for (int n = 7; n >= 0; n--)
+    {
+        const uint8_t *o = s->obj + 0x40 + n * 4;
+        uint8_t x = o[3] + 1, y = o[0];
+        bool fx = o[1] & 0x40, fy = o[1] & 0x80;
+        if (s->flip_x) x = 240 - x, fx = !fx;
+        if (s->flip_y) fy = !fy;
+        else y = 240 - y;
+        if (n < 3)
+            y++;
+        arc_draw_mask(fb, pitch, &clip, &sprites, o[1] & 0x3F, straight + (o[2] & 7) * 4, -1, fx, fy, x, y - 16);
+    }
+}
+
 static void render(uint8_t *fb, int pitch)
 {
     const state_t *s = S;
     static const arc_clip_t full = {0, 0, 255, 223};
+    if (STERN)
+    {
+        render_old(fb, pitch);
+        return;
+    }
     static const uint8_t straight[32] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
                                          16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
     int back = map_kind == MAP_TURTLES ? PEN_BG + s->bg_rgb
@@ -1033,11 +1221,12 @@ static void audio(int16_t *out, int count)
             out[i] = mix[i] * 3 / 4; // Level by MAME's
         return;
     }
-    ay_mix_load(&S->ay[0], SOUND_CLOCK, mix, count, arc.sample_rate, AY_LOAD_KONAMI);
-    ay_mix_load(&S->ay[1], SOUND_CLOCK, mix, count, arc.sample_rate, AY_LOAD_KONAMI);
+    int load = STERN ? AY_LOAD_PLAIN : AY_LOAD_KONAMI; // MAME's older driver takes the chips straight to the speaker
+    ay_mix_load(&S->ay[0], SOUND_CLOCK, mix, count, arc.sample_rate, load);
+    ay_mix_load(&S->ay[1], SOUND_CLOCK, mix, count, arc.sample_rate, load);
     bool mute = S->control & 0x10;
     for (int i = 0; i < count; i++)
-        out[i] = mute ? 0 : mix[i] * 7 / 10; // Level after the board's filter stage, by MAME's model of it
+        out[i] = mute ? 0 : STERN ? mix[i] * 6 / 25 : mix[i] * 7 / 10; // Levels by MAME's, the second after its filter model
 }
 
 #define COINS {"Coins per game", "1|2", 1, 0x06, {0x00, 0x02}}
@@ -1052,6 +1241,10 @@ BOARD(scramble, 0x00, 0x00, 0, {"Lives", "3|4|5", 0, 0x03, {0x00, 0x01, 0x02}}, 
 BOARD(scobra, 0x01, 0x02, 0, {"Lives", "3|4", 0, 0x02, {0x00, 0x02}}, {"Continue", "Yes|No", 0, 0x01, {0x01, 0x00}});
 BOARD(armorcar, 0x01, 0x0A, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}});
 BOARD(moonwar, 0x00, 0x02, 0, {"Lives", "3|4|5", 0, 0x03, {0x00, 0x01, 0x02}});
+BOARD(rescue, 0x01, 0x02, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}}, {"Difficulty", "Easy|Hard", 1, 0x08, {0x00, 0x08}});
+BOARD(minefld, 0x01, 0x0E, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}},
+      {"Difficulty", "Easy|Medium|Hard|Hardest", 1, 0x0C, {0x0C, 0x08, 0x04, 0x00}});
+BOARD(superbon, 0x01, 0x02, 0, {"Lives", "3|5", 0, 0x03, {0x01, 0x02}});
 BOARD(tazmania, 0x01, 0x0A, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}});
 BOARD(losttomb, 0x01, 0x02, 0, {"Lives", "3|5", 0, 0x03, {0x01, 0x02}});
 BOARD(anteater, 0x01, 0x0A, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}});
@@ -1103,6 +1296,21 @@ SET(moonwar, "Moon War", V_MOONWAR,
     A8("moon_war_ii_ra20_5d.5d", 0xbb48a646, 0x0800),
     G("moon_war_ii_ra20_5f.5f", 0xc5fa1aa0, "moon_war_ii_ra20_5h.5h", 0xa6ccc652),
     C("moonwar_ii_color_6ea1.6e", 0x99614c6c));
+SET(rescue, "Rescue", V_RESCUE,
+    P("rb15acpu.bin", 0xd7e654ba, 0x0000), P("rb15bcpu.bin", 0xa93ea158, 0x1000), P("rb15ccpu.bin", 0x058cd3d0, 0x2000),
+    P("rb15dcpu.bin", 0xd6505742, 0x3000), P("rb15ecpu.bin", 0x604df3a4, 0x4000), A8("rb15csnd.bin", 0x8b24bf17, 0x0000),
+    A8("rb15dsnd.bin", 0xd96e4fb3, 0x0800), G("rb15fcpu.bin", 0x4489d20c, "rb15hcpu.bin", 0x5512c547),
+    C("rescue.clr", 0x40c6bcbd));
+SET(minefld, "Minefield", V_MINEFLD,
+    P("ma22c", 0x1367a035, 0x0000), P("ma22e", 0x68946d21, 0x1000), P("ma22f", 0x7663aee5, 0x2000),
+    P("ma22h", 0x9787475d, 0x3000), P("ma22j", 0x2ceceb54, 0x4000), P("ma22l", 0x85138fc9, 0x5000),
+    A8("ma15c", 0x8bef736b, 0x0000), A8("ma15d", 0xf67b3f97, 0x0800), G("ma15f", 0x9f703006, "ma15h", 0xed0dccb1),
+    C("minefld.clr", 0x1877368e));
+SET(superbon, "Agent Super Bond", V_SUPERBON,
+    P("2d.cpu", 0x60c0ba18, 0x0000), P("2e.cpu", 0xddcf44bf, 0x1000), P("2f.cpu", 0xbb66c2d5, 0x2000),
+    P("2h.cpu", 0x74f4f04d, 0x3000), P("2j.cpu", 0x78effb08, 0x4000), P("2l.cpu", 0xe9dcecbd, 0x5000),
+    P("2m.cpu", 0x3ed0337e, 0x6000), A8("5c", 0xb899be2a, 0x0000), A8("5d.snd", 0x80640a04, 0x0800),
+    G("5f.cpu", 0x5b9d4686, "5h.cpu", 0x58c29927), C("82s123.6e", 0x9b87f90d));
 SET(tazmania, "Tazz-Mania", V_TAZMANIA,
     P("2c.cpu", 0x932c5a06, 0x0000), P("2e.cpu", 0xef17ce65, 0x1000), P("2f.cpu", 0x43c7c39d, 0x2000),
     P("2h.cpu", 0xbe829694, 0x3000), P("2j.cpu", 0x6e197271, 0x4000), P("2k.cpu", 0xa1eb453b, 0x5000),
