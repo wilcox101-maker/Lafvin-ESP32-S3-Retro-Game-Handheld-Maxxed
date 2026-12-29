@@ -184,6 +184,14 @@ void rg_storage_init(void)
     if (err != ESP_OK) // check but do not abort, let esp_vfs_fat_sdspi_mount decide
         RG_LOGW("SPI bus init failed (0x%x)", err);
 
+    // ESP-IDF 5's SDSPI driver waits for the card to stop being busy *before* it selects it
+    // (sdspi_host_start_command: poll_busy(slot, 40, true) comes ahead of cs_low). A card that is
+    // not selected lets go of its data-out wire, and the SPI driver sets no pull on it, so the wait
+    // can read zeros and run the whole 40 ms on every command. A pull-up makes the idle wire read
+    // high. Harmless where the card module already has one. (ESP-IDF issue 16909 found the same
+    // cure; Retro-Go issue 190 is the report, and RG_STORAGE_SDSPI_HOLD_CS below is its other cure.)
+    gpio_set_pull_mode(RG_GPIO_SDSPI_MISO, GPIO_PULLUP_ONLY);
+
     sdmmc_host_t host_config = SDSPI_HOST_DEFAULT();
     host_config.slot = RG_STORAGE_SDSPI_HOST;
     host_config.max_freq_khz = RG_STORAGE_SDSPI_SPEED;
