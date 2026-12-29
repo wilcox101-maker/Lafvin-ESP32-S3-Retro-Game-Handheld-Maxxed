@@ -35,6 +35,7 @@
 #include "gwenesis_savestate.h"
 
 #define NoiseInitialState   0x8000  /* Initial state of shift register */
+#define WHITE_NOISE_TAPS    0x0009  /* The PSG in Sega's VDP, as in SMS Plus (FB_SEGAVDP) */
 #define PSG_CUTOFF          0x6     /* Value below which PSG does not output */
 
 // #define PSG_MAX_VOLUME 2800
@@ -75,6 +76,7 @@ void gwenesis_SN76489_Init( int PSGClockValue, int SamplingRate,int freq_divisor
 {
     gwenesis_SN76489.dClock=(float)PSGClockValue/16/SamplingRate;
     gwenesis_SN76489.divisor = freq_divisor;
+    gwenesis_SN76489.WhiteNoiseFeedback = WHITE_NOISE_TAPS;
 
     gwenesis_SN76489_Reset();
 }
@@ -264,5 +266,6 @@ void gwenesis_sn76489_save_state() {
 void gwenesis_sn76489_load_state() {
   SaveState* state = saveGwenesisStateOpenForRead("sn76489");
   saveGwenesisStateGetBuffer(state, "gwenesis_SN76489", &gwenesis_SN76489, sizeof(gwenesis_SN76489));
+  gwenesis_SN76489.WhiteNoiseFeedback = WHITE_NOISE_TAPS; /* 0 in saves of older firmware: no white noise */
 
 }

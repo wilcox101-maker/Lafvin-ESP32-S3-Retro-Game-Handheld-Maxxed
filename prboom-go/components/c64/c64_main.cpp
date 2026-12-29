@@ -342,6 +342,8 @@ static void options_handler(rg_gui_option_t *dest)
 
 /* The game loop */
 
+static int left_out; // pictures left out for each one shown in the last second, rounded, for the menu's top line
+
 static void read_pad(void)
 {
     static uint32_t last;
@@ -351,6 +353,7 @@ static void read_pad(void)
 
     if (fresh & (RG_KEY_MENU | RG_KEY_OPTION))
     {
+        app->frameskip = left_out; // the menu's top line shows it; run() sets it back
         if (fresh & RG_KEY_MENU)
             rg_gui_game_menu();
         else
@@ -384,6 +387,7 @@ static void log_split(int busy, bool drawn)
     pictures += drawn;
     if (++frames < 50)
         return;
+    left_out = (frames - pictures + pictures / 2) / std::max(pictures, 1);
     auto &c = TheC64->clocks;
     const uint32_t per_us = 240 * frames;
     // Not RG_LOGD: that is empty in release builds
@@ -398,7 +402,6 @@ static void run(void)
     // Nine sound buffers, 50 ms, for the usual four. While one plays, the other three hold 540 samples, fewer than the
     // 640 of a frame: every submission had to wait, also in a frame that was late.
     rg_audio_set_largest_submit(2 * SAMPLES);
-    app->frameskip = -1; // pictures are left out by the rule below, not by the system's
 
     // Not static: that would take memory from Doom, which shares this app
     int16_t *mono = (int16_t *)rg_alloc(SAMPLES * sizeof(int16_t), MEM_FAST);
@@ -443,7 +446,8 @@ static void run(void)
         const int busy = rg_system_timer() - start;
         rg_system_tick(busy);
         ahead = std::min(std::max(ahead + app->frameTime - busy, -40000), 20000);
-        log_split(busy, draw);
+        log_split(busy, skipped == 0);
+        app->frameskip = -1; // pictures are left out by the rule above, not by the system's
 
         // Without new samples the sound hardware repeats its last ones: leave it with silence
         if (!hurry)
