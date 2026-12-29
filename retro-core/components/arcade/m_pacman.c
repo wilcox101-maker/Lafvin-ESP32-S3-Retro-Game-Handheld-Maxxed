@@ -1,19 +1,23 @@
-// Namco Pac-Man board: Pac-Man, Ms. Pac-Man.
+// Namco Pac-Man board: Pac-Man, Ms. Pac-Man and the games other makers ran on it or on copies of it.
 // Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
-// Board facts: MAME src/mame/pacman/pacman.cpp and pacman_v.cpp (BSD-3-Clause, Nicola Salmoria and others).
+// Board facts: MAME src/mame/pacman/pacman.cpp, pacman_v.cpp and pacplus.cpp (BSD-3-Clause, Nicola Salmoria and others).
 #include <stdlib.h>
 #include <string.h>
 #include "arcade.h"
 
 enum { R_CPU, R_GFX = 3, R_PROM, R_SOUND };
-enum { V_PACMAN, V_MSPACMAN, V_MSPACMAB };
+enum { V_PACMAN, V_MSPACMAN, V_MSPACMAB, V_CRUSH, V_EYES, V_LIZWIZ, V_PACPLUS, V_PONPOKO, V_DREMSHPR, V_VANVAN };
+#define SANRITSU(v) ((v) >= V_DREMSHPR) // Sanritsu's boards: more RAM, NMI, AY-3-8910 or two SN76496 for the Namco sound
 
 typedef struct
 {
-    uint8_t vram[0x400], cram[0x400], ram[0x400]; // ram: 4c00-4fff, its last 16 bytes are sprite codes
+    uint8_t vram[0x400], cram[0x400], ram[0x800]; // ram: 4800-4fff (Namco: 4c00 up), its last 16 bytes are sprite codes
     uint8_t pos[0x10];
     uint8_t irq_mask, flip;
+    uint8_t prot_off, prot_offset, prot_count; // Crush Roller's protection chip
     wsg_t wsg;
+    ay_t ay;
+    sn_t sn[2];
 } state_t;
 
 #define S   ((state_t *)arc.state)
@@ -22,11 +26,30 @@ typedef struct
 static arc_gfx_t tiles, sprites;
 static uint8_t lut[256];
 static uint32_t pressed;
+static int xoff; // Van-Van Car's monitor shows the middle 256 columns only
+
+// Crush Roller: a chip on latch outputs 4-7 answers on the upper bits of both switch ports. The program
+// clocks it once a frame and checks the answers against its table at 0ebd (MAME maketrax_special_port2_r, 3_r).
+static uint8_t crush_port(int port, int offset)
+{
+    static const uint8_t answer[2][30] = {
+        {0x00, 0xc0, 0x00, 0x40, 0xc0, 0x40, 0x00, 0xc0, 0x00, 0x40, 0x00, 0xc0, 0x00, 0x40, 0xc0,
+         0x40, 0x00, 0xc0, 0x00, 0x40, 0x00, 0xc0, 0x00, 0x40, 0xc0, 0x40, 0x00, 0xc0, 0x00, 0x40},
+        {0x1f, 0x3f, 0x2f, 0x2f, 0x0f, 0x0f, 0x0f, 0x3f, 0x0f, 0x0f, 0x1c, 0x3c, 0x2c, 0x2c, 0x0c,
+         0x0c, 0x0c, 0x3c, 0x0c, 0x0c, 0x11, 0x31, 0x21, 0x21, 0x01, 0x01, 0x01, 0x31, 0x01, 0x01}};
+    uint8_t dip = port ? 0 : arc.dip[0] & 0x3F;
+    if (!S->prot_off)
+        return answer[port][S->prot_offset] | dip;
+    if (port)
+        return offset == 0x00 ? 0x1F : offset == 0x09 ? 0x30 : offset == 0x0C ? 0x00 : 0x20;
+    return dip | (offset == 0x01 || offset == 0x04 ? 0x40 : offset == 0x05 || offset == 0x0E || offset == 0x10 ? 0xC0 : 0);
+}
 
 static uint8_t rd(uint16_t a)
 {
     if ((a & 0x5000) == 0x5000) // A15 and A13 are not decoded
     {
+        int variant = arc.game->variant;
         uint8_t v = 0xFF;
         switch (a & 0xC0)
         {
@@ -35,16 +58,22 @@ static uint8_t rd(uint16_t a)
             if (pressed & ARC_LEFT) v &= ~0x02;
             if (pressed & ARC_RIGHT) v &= ~0x04;
             if (pressed & ARC_DOWN) v &= ~0x08;
+            if ((pressed & ARC_FIRE) && (variant == V_PONPOKO || SANRITSU(variant))) v &= ~0x10;
+            if (variant == V_PONPOKO) v ^= 0x1F; // Its stick and button close to +5 V
+            if (variant == V_CRUSH) v &= ~0x10;  // Cabinet switch: upright
             if (pressed & ARC_COIN) v &= ~0x20;
             return v;
         case 0x40:
             if (pressed & ARC_START) v &= ~0x20;
             if (pressed & ARC_START2) v &= ~0x40;
+            if ((pressed & ARC_FIRE) && (variant == V_EYES || variant == V_LIZWIZ)) v &= ~0x10;
+            if (variant == V_PONPOKO) v ^= 0xFF;
+            if (variant == V_CRUSH) v &= 0x6F;
             return v;
         case 0x80:
-            return arc.dip[0];
+            return variant == V_CRUSH ? crush_port(0, a & 0x3F) : arc.dip[0];
         default:
-            return 0;
+            return variant == V_CRUSH ? crush_port(1, a & 0x3F) : arc.dip[1];
         }
     }
     return 0xBF; // Open bus at 4800-4bff
@@ -66,18 +95,96 @@ static void wr(uint16_t a, uint8_t d)
             break;
         case 1: S->wsg.enable = d & 1; break;
         case 3: S->flip = d & 1; break;
+        case 4:
+            if (arc.game->variant != V_CRUSH)
+                break;
+            if (d == 0)
+                S->prot_off = 1, S->prot_count = S->prot_offset = 0;
+            else if (d == 1)
+            {
+                S->prot_off = 0;
+                if (++S->prot_count == 60)
+                    S->prot_count = 0, S->prot_offset = (S->prot_offset + 1) % 30;
+            }
+            break;
         }
     }
     else if (a < 0x60)
-        wsg_write(&S->wsg, a - 0x40, d);
+    {
+        if (!SANRITSU(arc.game->variant))
+            wsg_write(&S->wsg, a - 0x40, d);
+    }
     else if (a < 0x70)
         S->pos[a - 0x60] = d;
 }
 
 static void out(uint16_t port, uint8_t d)
 {
-    if ((port & 0xFF) == 0)
-        CPU->r.irq_vector = d;
+    port &= 0xFF;
+    switch (arc.game->variant)
+    {
+    case V_DREMSHPR:
+        if (port == 7)
+            S->ay.latch = d;
+        else if (port == 6)
+            ay_write(&S->ay, d);
+        break;
+    case V_VANVAN:
+        if (port == 1 || port == 2)
+            sn_write(&S->sn[port - 1], d);
+        break;
+    default:
+        if (port == 0)
+            CPU->r.irq_vector = d;
+    }
+}
+
+static uint8_t swap2(uint8_t v, int a, int b) // Two data lines crossed
+{
+    return ((v >> a ^ v >> b) & 1) ? v ^ (1 << a | 1 << b) : v;
+}
+
+// Eyes and Mr. TNT: D3 and D5 crossed on the program ROMs; D4 and D6, A0 and A2 on the graphics ROMs
+static void eyes_decode(void)
+{
+    uint8_t *rom = arc.rom[R_CPU], *gfx = arc.rom[R_GFX], t[8];
+    for (int i = 0; i < 0x4000; i++)
+        rom[i] = swap2(rom[i], 3, 5);
+    for (int i = 0; i < 0x2000; i += 8)
+    {
+        for (int j = 0; j < 8; j++)
+            t[j] = swap2(gfx[i + ((j & 2) | (j >> 2 & 1) | (j & 1) << 2)], 4, 6);
+        memcpy(gfx + i, t, 8);
+    }
+}
+
+// Pac-Man Plus: the CPU module swaps and inverts data lines by a pattern the address picks
+static void pacplus_decode(void)
+{
+    static const uint8_t method[6][9] = {
+        {7, 6, 5, 4, 3, 2, 1, 0, 0x00}, {7, 6, 5, 4, 3, 2, 1, 0, 0x28}, {6, 1, 3, 2, 5, 7, 0, 4, 0x96},
+        {6, 1, 5, 2, 3, 7, 0, 4, 0xbe}, {0, 3, 7, 6, 4, 2, 1, 5, 0xd5}, {0, 3, 4, 6, 7, 2, 1, 5, 0xdd}};
+    static const uint8_t pick[32] = {0, 2, 4, 2, 4, 0, 4, 2, 2, 0, 2, 2, 4, 0, 4, 2,
+                                     2, 2, 4, 0, 4, 2, 4, 0, 0, 4, 0, 4, 4, 2, 4, 2};
+    uint8_t *rom = arc.rom[R_CPU];
+    for (int a = 0; a < 0x4000; a++)
+    {
+        const uint8_t *m = method[pick[(a & 1) | (a >> 1 & 2) | (a >> 3 & 4) | (a >> 4 & 8) | (a >> 5 & 16)] ^ (a >> 11 & 1)];
+        uint8_t v = 0;
+        for (int b = 0; b < 8; b++)
+            v = v << 1 | (rom[a] >> m[b] & 1);
+        rom[a] = v ^ m[8];
+    }
+}
+
+// Ponpoko: each character's two halves, and each sprite's four quarters, sit in another order in the ROMs
+static void ponpoko_decode(void)
+{
+    uint8_t *gfx = arc.rom[R_GFX], t[8];
+    for (int i = 0; i < 0x1000; i += 0x10)
+        memcpy(t, gfx + i, 8), memcpy(gfx + i, gfx + i + 8, 8), memcpy(gfx + i + 8, t, 8);
+    for (int i = 0x1000; i < 0x2000; i += 0x20)
+        memcpy(t, gfx + i + 0x18, 8), memmove(gfx + i + 8, gfx + i, 0x18), memcpy(gfx + i, t, 8);
 }
 
 static uint8_t swap_bits(uint8_t v) // 0,4,5,7,6,3,2,1
@@ -132,7 +239,8 @@ static bool mspacman_decode(void)
 static void map(void)
 {
     uint8_t *rom = arc.rom[R_CPU];
-    bool high = arc.game->variant != V_PACMAN;
+    int variant = arc.game->variant;
+    bool high = arc.game->region_size[R_CPU] > 0x4000; // Own ROM at 8000; otherwise A15 is not decoded
     CPU->read = rd, CPU->write = wr, CPU->out = out;
     z80_map(CPU, 0x0000, 0x3FFF, rom, NULL);
     z80_map(CPU, 0x8000, 0xBFFF, high ? rom + 0x8000 : rom, NULL);
@@ -141,7 +249,10 @@ static void map(void)
         uint16_t base = 0x4000 | (m & 1) << 13 | (m & 2) << 14;
         z80_map(CPU, base, base + 0x3FF, S->vram, S->vram);
         z80_map(CPU, base + 0x400, base + 0x7FF, S->cram, S->cram);
-        z80_map(CPU, base + 0xC00, base + 0xFFF, S->ram, S->ram);
+        if (SANRITSU(variant))
+            z80_map(CPU, base + 0x800, base + 0xFFF, S->ram, S->ram);
+        else
+            z80_map(CPU, base + 0xC00, base + 0xFFF, S->ram + 0x400, S->ram + 0x400);
     }
 }
 
@@ -153,10 +264,18 @@ static bool init(void)
         16, 16, 2, 64, {0, 4},
         {64, 65, 66, 67, 128, 129, 130, 131, 192, 193, 194, 195, 0, 1, 2, 3},
         {0, 8, 16, 24, 32, 40, 48, 56, 256, 264, 272, 280, 288, 296, 304, 312}, 512};
+    int variant = arc.game->variant;
+    if (variant == V_EYES)
+        eyes_decode();
+    else if (variant == V_PACPLUS)
+        pacplus_decode();
+    else if (variant == V_PONPOKO)
+        ponpoko_decode();
+    xoff = variant == V_VANVAN ? 16 : 0;
     if (!arc_decode_gfx(&tiles, arc.rom[R_GFX], &tile_layout) ||
         !arc_decode_gfx(&sprites, arc.rom[R_GFX] + 0x1000, &sprite_layout))
         return false;
-    if (arc.game->variant == V_MSPACMAN && !mspacman_decode())
+    if (variant == V_MSPACMAN && !mspacman_decode())
         return false;
     for (int i = 0; i < 32; i++)
         arc.palette[i] = arc_rgb332(arc.rom[R_PROM][i]);
@@ -166,21 +285,30 @@ static bool init(void)
     return true;
 }
 
-static void reset(void) {}
+static void reset(void)
+{
+    ay_reset(&S->ay);
+    sn_reset(&S->sn[0]), sn_reset(&S->sn[1]);
+}
 
 // 18.432 MHz / 6 = 3.072 MHz, 264 lines of 192 cycles. The interrupt comes as the beam leaves the picture.
 static void ARC_HOT frame(uint32_t buttons)
 {
     pressed = buttons;
     if (S->irq_mask)
-        z80_irq(CPU, true);
+    {
+        if (SANRITSU(arc.game->variant))
+            z80_nmi(CPU);
+        else
+            z80_irq(CPU, true);
+    }
     z80_run(CPU, 264 * 192);
 }
 
 static void render(uint8_t *fb, int pitch)
 {
     const state_t *s = S;
-    static const arc_clip_t full = {0, 0, 287, 223}, middle = {16, 0, 271, 223};
+    const arc_clip_t full = {0, 0, 287 - 2 * xoff, 223}, middle = {16 - xoff, 0, 271 - xoff, 223};
     for (int row = 0; row < 28; row++)
         for (int col = 0; col < 36; col++)
         {
@@ -189,12 +317,12 @@ static void render(uint8_t *fb, int pitch)
             int x = col * 8, y = row * 8;
             if (s->flip)
                 x = 280 - x, y = 216 - y;
-            arc_draw(fb, pitch, &full, &tiles, s->vram[i], lut + (s->cram[i] & 0x1F) * 4, s->flip, s->flip, x, y);
+            arc_draw(fb, pitch, &full, &tiles, s->vram[i], lut + (s->cram[i] & 0x1F) * 4, s->flip, s->flip, x - xoff, y);
         }
-    const uint8_t *code = s->ram + 0x3F0;
+    const uint8_t *code = s->ram + 0x7F0;
     for (int o = 14; o >= 0; o -= 2)
     {
-        int x = 272 - s->pos[o + 1], y = s->pos[o] - 31 + (o <= 4); // The first three sit one line lower
+        int x = 272 - xoff - s->pos[o + 1], y = s->pos[o] - 31 + (o <= 4); // The first three sit one line lower
         const uint8_t *pens = lut + (code[o + 1] & 0x1F) * 4;
         for (int wrap = 0; wrap <= 256; wrap += 256)
             arc_draw_mask(fb, pitch, &middle, &sprites, code[o] >> 2, pens, 0, code[o] & 1, code[o] & 2, x - wrap, y);
@@ -205,23 +333,62 @@ static void audio(int16_t *out, int count)
 {
     int32_t mix[count];
     memset(mix, 0, sizeof(mix));
-    wsg_mix(&S->wsg, arc.rom[R_SOUND], mix, count, arc.sample_rate);
+    if (arc.game->variant == V_DREMSHPR)
+    {
+        ay_mix(&S->ay, 1789750, mix, count, arc.sample_rate);
+        for (int i = 0; i < count; i++)
+            mix[i] = mix[i] * 3 / 4;
+    }
+    else if (arc.game->variant == V_VANVAN)
+        sn_mix(&S->sn[0], 1789750, mix, count, arc.sample_rate), sn_mix(&S->sn[1], 1789750, mix, count, arc.sample_rate);
+    else
+        wsg_mix(&S->wsg, arc.rom[R_SOUND], mix, count, arc.sample_rate);
     for (int i = 0; i < count; i++)
-        out[i] = mix[i];
+        out[i] = mix[i] > 32767 ? 32767 : mix[i];
 }
 
-static const arc_dip_t dips[] = {
-    {"Lives", "1|2|3|5", 0, 0x0C, {0x00, 0x04, 0x08, 0x0C}},
-    {"Bonus life", "10000|15000|20000|None", 0, 0x30, {0x00, 0x10, 0x20, 0x30}},
-    {"Difficulty", "Normal|Hard", 0, 0x40, {0x40, 0x00}},
-    {0},
-};
+#define COINS(shift, a, b, c, d) {"Coins per game", "1|2|Two games a coin|Free play", 0, 3 << shift, {a << shift, b << shift, c << shift, d << shift}}
+#define BOARD(name, w, turn, dip1, dip2, ...)                                                                   \
+    static const arc_dip_t name##_dips[] = {__VA_ARGS__, {0}};                                                  \
+    static const arc_board_t name##_board = {                                                                   \
+        .width = w, .height = 224, .rotate = turn, .fps = 60.606f, .state_size = sizeof(state_t),               \
+        .init = init, .reset = reset, .frame = frame, .render = render, .audio = audio,                         \
+        .dips = name##_dips, .dip_default = {dip1, dip2}}
 
-static const arc_board_t board = {
-    .width = 288, .height = 224, .rotate = 90, .fps = 60.606f, .state_size = sizeof(state_t),
-    .init = init, .reset = reset, .frame = frame, .render = render, .audio = audio,
-    .dips = dips, .dip_default = {0xC9},
-};
+BOARD(pacman, 288, 90, 0xC9, 0x00,
+      {"Lives", "1|2|3|5", 0, 0x0C, {0x00, 0x04, 0x08, 0x0C}},
+      {"Bonus life", "10000|15000|20000|None", 0, 0x30, {0x00, 0x10, 0x20, 0x30}},
+      {"Difficulty", "Normal|Hard", 0, 0x40, {0x40, 0x00}});
+BOARD(crush, 288, 90, 0x31, 0x00,
+      COINS(0, 1, 3, 2, 0),
+      {"Lives", "3|4|5|6", 0, 0x0C, {0x00, 0x04, 0x08, 0x0C}},
+      {"First pattern", "Easy|Hard", 0, 0x10, {0x10, 0x00}},
+      {"Teleport holes", "Off|On", 0, 0x20, {0x20, 0x00}});
+BOARD(eyes, 288, 90, 0xFB, 0x00,
+      COINS(0, 3, 1, 2, 0),
+      {"Lives", "2|3|4|5", 0, 0x0C, {0x0C, 0x08, 0x04, 0x00}},
+      {"Bonus life", "50000|75000|100000|125000", 0, 0x30, {0x30, 0x20, 0x10, 0x00}});
+BOARD(mrtnt, 288, 90, 0xFB, 0x00,
+      COINS(0, 3, 1, 2, 0),
+      {"Lives", "2|3|4|5", 0, 0x0C, {0x0C, 0x08, 0x04, 0x00}},
+      {"Bonus life", "75000|100000|125000|150000", 0, 0x30, {0x30, 0x20, 0x10, 0x00}});
+BOARD(lizwiz, 288, 90, 0xFB, 0x00,
+      COINS(0, 3, 1, 2, 0),
+      {"Lives", "2|3|4|5", 0, 0x0C, {0x0C, 0x08, 0x04, 0x00}},
+      {"Bonus life", "75000|100000|125000|150000", 0, 0x30, {0x30, 0x20, 0x10, 0x00}},
+      {"Difficulty", "Normal|Hard", 0, 0x40, {0x40, 0x00}});
+BOARD(ponpoko, 288, 0, 0xE1, 0xB1,
+      {"Lives", "2|3|4|5", 0, 0x30, {0x00, 0x10, 0x20, 0x30}},
+      {"Bonus life", "10000|30000|50000|None", 0, 0x03, {0x01, 0x02, 0x03, 0x00}},
+      {"Coins per game", "1|2|Free play", 1, 0x0F, {0x01, 0x02, 0x00}});
+BOARD(dremshpr, 288, 270, 0xFF, 0x00,
+      COINS(6, 3, 0, 2, 1),
+      {"Lives", "3|4|5|6", 0, 0x30, {0x30, 0x20, 0x10, 0x00}},
+      {"Bonus life", "30000|50000|70000|None", 0, 0x0C, {0x08, 0x04, 0x00, 0x0C}});
+BOARD(vanvan, 256, 270, 0xFE, 0x00,
+      COINS(6, 3, 0, 2, 1),
+      {"Lives", "3|4|5|6", 0, 0x30, {0x30, 0x20, 0x10, 0x00}},
+      {"Bonus life", "20000, 100000|40000, 140000|70000, 200000|None", 0, 0x0C, {0x08, 0x04, 0x00, 0x0C}});
 
 #define PROMS(n1, n2, n3)                                                                                      \
     {n1, 0x2fc650bd, R_PROM, 0x00, 0x20}, {n2, 0x3eb3a8e4, R_PROM, 0x20, 0x100},                               \
@@ -258,7 +425,51 @@ static const arc_rom_t mspacmab_roms[] = {
     PROMS("82s123.7f", "82s126.4a", "82s126.1m")};
 
 #define SIZES(cpu) {[R_CPU] = cpu, [R_GFX] = 0x2000, [R_PROM] = 0x120, [R_SOUND] = 0x100}
-const arc_game_t arc_puckman = {"puckman", NULL, "Puck Man", &board, V_PACMAN, puckman_roms, SIZES(0x4000)};
-const arc_game_t arc_pacman = {"pacman", "puckman", "Pac-Man", &board, V_PACMAN, pacman_roms, SIZES(0x4000)};
-const arc_game_t arc_mspacman = {"mspacman", "pacman", "Ms. Pac-Man", &board, V_MSPACMAN, mspacman_roms, SIZES(0xC000)};
-const arc_game_t arc_mspacmab = {"mspacmab", "mspacman", "Ms. Pac-Man (bootleg)", &board, V_MSPACMAB, mspacmab_roms, SIZES(0xC000)};
+const arc_game_t arc_puckman = {"puckman", NULL, "Puck Man", &pacman_board, V_PACMAN, puckman_roms, SIZES(0x4000)};
+const arc_game_t arc_pacman = {"pacman", "puckman", "Pac-Man", &pacman_board, V_PACMAN, pacman_roms, SIZES(0x4000)};
+const arc_game_t arc_mspacman = {"mspacman", "pacman", "Ms. Pac-Man", &pacman_board, V_MSPACMAN, mspacman_roms, SIZES(0xC000)};
+const arc_game_t arc_mspacmab = {"mspacmab", "mspacman", "Ms. Pac-Man (bootleg)", &pacman_board, V_MSPACMAB, mspacmab_roms, SIZES(0xC000)};
+
+// The games below came from other makers, on Pac-Man boards or on their own copies of the design
+#define SET(id, parent, title, variant, cpu, ...)                                                               \
+    static const arc_rom_t id##_roms[] = {__VA_ARGS__, {0}};                                                    \
+    const arc_game_t arc_##id = {#id, parent, title, &id##_board, variant, id##_roms, SIZES(cpu)}
+#define P(file, crc, at) {file, crc, R_CPU, at, 0x1000}
+#define G(file1, crc1, file2, crc2) {file1, crc1, R_GFX, 0x0000, 0x1000}, {file2, crc2, R_GFX, 0x1000, 0x1000}
+#define C(file1, crc1, file2, crc2) {file1, crc1, R_PROM, 0x00, 0x20}, {file2, crc2, R_PROM, 0x20, 0x100}
+#define W {"82s126.1m", 0xa9cc86bf, R_SOUND, 0x00, 0x100}
+
+SET(crush, NULL, "Crush Roller", V_CRUSH, 0x4000,
+    P("crushkrl.6e", 0xa8dd8f54, 0x0000), P("crushkrl.6f", 0x91387299, 0x1000), P("crushkrl.6h", 0xd4455f27, 0x2000),
+    P("crushkrl.6j", 0xd59fc251, 0x3000), G("maketrax.5e", 0x91bad2da, "maketrax.5f", 0xaea79f55),
+    C("82s123.7f", 0x2fc650bd, "2s140.4a", 0x63efb927), W);
+SET(eyes, NULL, "Eyes", V_EYES, 0x4000,
+    P("d7", 0x3b09ac89, 0x0000), P("e7", 0x97096855, 0x1000), P("f7", 0x731e294e, 0x2000), P("h7", 0x22f7a719, 0x3000),
+    G("d5", 0xd6af0030, "e5", 0xa42b5201), C("82s123.7f", 0x2fc650bd, "82s129.4a", 0xd8d78829), W);
+SET(mrtnt, NULL, "Mr. TNT", V_EYES, 0x4000,
+    P("tnt.1", 0x0e836586, 0x0000), P("tnt.2", 0x779c4c5b, 0x1000), P("tnt.3", 0xad6fc688, 0x2000),
+    P("tnt.4", 0xd77557b3, 0x3000), G("tnt.5", 0x3038cc0e, "tnt.6", 0x97634d8b),
+    C("82s123.7f", 0x2fc650bd, "82s126.4a", 0x3eb3a8e4), W);
+SET(lizwiz, NULL, "Lizard Wizard", V_LIZWIZ, 0xC000,
+    P("6e.cpu", 0x32bc1990, 0x0000), P("6f.cpu", 0xef24b414, 0x1000), P("6h.cpu", 0x30bed83d, 0x2000),
+    P("6j.cpu", 0xdd09baeb, 0x3000), P("wiza", 0xf6dea3a6, 0x8000), P("wizb", 0xf27fb5a8, 0x9000),
+    G("5e.cpu", 0x45059e73, "5f.cpu", 0xd2469717), C("7f.cpu", 0x7549a947, "4a.cpu", 0x5fdca536), W);
+#define pacplus_board pacman_board
+SET(pacplus, NULL, "Pac-Man Plus", V_PACPLUS, 0x4000,
+    P("pacplus.6e", 0xd611ef68, 0x0000), P("pacplus.6f", 0xc7207556, 0x1000), P("pacplus.6h", 0xae379430, 0x2000),
+    P("pacplus.6j", 0x5a6dff7b, 0x3000), G("pacplus.5e", 0x022c35da, "pacplus.5f", 0x4de65cdd),
+    C("pacplus.7f", 0x063dd53a, "pacplus.4a", 0xe271a166), W);
+SET(ponpoko, NULL, "Ponpoko", V_PONPOKO, 0xC000,
+    P("ppokoj1.bin", 0xffa3c004, 0x0000), P("ppokoj2.bin", 0x4a496866, 0x1000), P("ppokoj3.bin", 0x17da6ca3, 0x2000),
+    P("ppokoj4.bin", 0x9d39a565, 0x3000), P("ppoko5.bin", 0x54ca3d7d, 0x8000), P("ppoko6.bin", 0x3055c7e0, 0x9000),
+    P("ppoko7.bin", 0x3cbe47ca, 0xA000), P("ppokoj8.bin", 0x04b63fc6, 0xB000),
+    G("ppoko9.bin", 0xb73e1a06, "ppoko10.bin", 0x62069b5d), C("82s123.7f", 0x2fc650bd, "82s126.4a", 0x3eb3a8e4), W);
+SET(dremshpr, NULL, "Dream Shopper", V_DREMSHPR, 0xC000,
+    P("red_1.50", 0x830c6361, 0x0000), P("red_2.51", 0xd22551cc, 0x1000), P("red_3.52", 0x0713a34a, 0x2000),
+    P("red_4.53", 0xf38bcaaa, 0x3000), P("red_5.39", 0x6a382267, 0x8000), P("red_6.40", 0x4cf8b121, 0x9000),
+    P("red_7.41", 0xbd4fc4ba, 0xA000), G("red-20.18", 0x2d6698dc, "red-21.19", 0x38c9ce9b),
+    C("6331-1.6", 0xce1d9503, "6301-1.37", 0x39d6fb5c));
+SET(vanvan, NULL, "Van-Van Car", V_VANVAN, 0xC000,
+    P("van-1.50", 0xcf1b2df0, 0x0000), P("van-2.51", 0xdf58e1cb, 0x1000), P("van-3.52", 0x15571e24, 0x2000),
+    P("van-4.53", 0xb724cbe0, 0x3000), P("van-5.39", 0xdb67414c, 0x8000),
+    G("van-20.18", 0x60efbe66, "van-21.19", 0x5dd53723), C("6331-1.6", 0xce1d9503, "6301-1.37", 0x4b803d9f));

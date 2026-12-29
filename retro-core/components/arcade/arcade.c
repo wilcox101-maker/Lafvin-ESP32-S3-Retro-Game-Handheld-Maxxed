@@ -191,6 +191,12 @@ void ARC_HOT arc_upright(const uint8_t *raster, uint8_t *out, int out_pitch)
 {
     int w = arc.game->board->width, h = arc.game->board->height;
     bool clockwise = arc.game->board->rotate == 90;
+    if (arc.game->board->rotate == 0) // The monitor lies flat: nothing to turn
+    {
+        for (int y = 0; y < h; y++)
+            memcpy(out + y * out_pitch, raster + y * w, w);
+        return;
+    }
     for (int y = 0; y < w; y++, out += out_pitch)
     {
         // Clockwise: the raster's left edge becomes the top, its bottom edge the left

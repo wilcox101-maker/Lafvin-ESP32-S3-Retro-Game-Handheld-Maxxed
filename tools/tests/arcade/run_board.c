@@ -72,7 +72,12 @@ int main(int argc, char **argv)
                 return fprintf(stderr, "state refused\n"), 1;
             free(s);
         }
-        game->board->frame(1u << (i / 8) & 0x1FF);
+        // A longer run of a real set: ARC_PRESS="300:80,420:40" holds those buttons for ten frames each
+        uint32_t buttons = i < 72 ? 1u << (i / 8) : 0;
+        for (const char *p = getenv("ARC_PRESS"); p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : "")
+            if (i >= atoi(p) && i < atoi(p) + 10 && strchr(p, ':'))
+                buttons |= strtoul(strchr(p, ':') + 1, NULL, 16);
+        game->board->frame(buttons);
         game->board->render(fb, w);
         game->board->audio(pcm, n);
         fwrite(pcm, 2, n, snd);
@@ -85,7 +90,7 @@ int main(int argc, char **argv)
             fputc(arc.palette[fb[i]] >> s, f);
     fclose(f);
     uint8_t *up = calloc(w, h);
-    arc_upright(fb, up, h);
+    arc_upright(fb, up, game->board->rotate ? h : w);
     f = out_file(argv[3], "up");
     for (int i = 0; i < w * h; i++)
         for (int s = 16; s >= 0; s -= 8)

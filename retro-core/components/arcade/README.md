@@ -7,8 +7,8 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `z80.c`, `z80.h` | Z80 CPU. Written for this project; undocumented flags per Sean Young, "The Undocumented Z80 Documented" 0.91 |
 | `arcade.c`, `arcade.h` | Game list, loading, graphics decoding and drawing, save states, turning the picture upright |
 | `zip.c` | Finds a set's files in its zip by checksum or name (PKWARE APPNOTE 4.3; inflate from miniz) |
-| `sound.c` | Namco 3-voice wavetable sound; AY-3-8910 |
-| `m_pacman.c` | Namco Pac-Man board |
+| `sound.c` | Namco 3-voice wavetable sound; AY-3-8910; SN76496 |
+| `m_pacman.c` | Namco Pac-Man board, with the games other makers ran on it (Crush Roller, Eyes, Ponpoko and others) |
 | `m_galaga.c` | Namco Galaga board, also Dig Dug |
 | `m_frogger.c` | Konami Frogger board |
 | `m_1942.c` | Capcom 1942 board |
@@ -26,7 +26,8 @@ program in `tools/tests/arcade/boards.py`. The board draws the monitor's own ras
 The code here is licensed GPL-2.0 (see `COPYING` in the repository root). No MAME code is included, but the facts
 about each board were read from MAME 0.283's sources, which are BSD-3-Clause, and the tests use MAME as the reference:
 
-- `src/mame/pacman/pacman.cpp`, `pacman_v.cpp`: Nicola Salmoria and others
+- `src/mame/pacman/pacman.cpp`, `pacman_v.cpp`, `pacplus.cpp`: Nicola Salmoria and others;
+  `src/devices/sound/sn76496.cpp`: Nicola Salmoria (Van-Van Car's sound chips)
 - `src/mame/namco/galaga.cpp`, `galaga_v.cpp`, `digdug.cpp`: Nicola Salmoria
 - `src/mame/namco/namco06.cpp`, `namco51.cpp`, `namco53.cpp`, `namco54.cpp`: Mike Harris, Aaron Giles
 - `src/mame/namco/starfield_05xx.cpp`: Robert Hildinger (with the chip notes of Wolfgang Scherr)
@@ -47,3 +48,6 @@ MAME: https://www.mamedev.org, https://github.com/mamedev/mame
 
 Other projects looked at for how they did it, with no code taken: harbaum/galagino (GPL-3.0) and superzazu/z80 (MIT,
 used as the second opinion in `test_z80.c`, fetched by hand and not part of this repository).
+
+Cross-check: FinalBurn Neo's `src/burn/drv/pre90s/d_pacman.cpp` was read to see that it treats the Pac-Man board's
+relatives the same way (protection answers, sound chip ports, NMI). None of its code is used.

@@ -3,8 +3,10 @@
 The **Arcade** tab plays a few classic arcade boards. It is part of the `retro-core` app, so it needs no partition of
 its own.
 
-> **Status: built and checked on a PC against MAME with made-up test files. No real game has been run, and nothing has
-> run on the kit.** Bench rows 37 to 42 and 51 on in [`bench-sheet.md`](bench-sheet.md) are the first real test.
+> **Status: built and checked on a PC against MAME with made-up test files. On the kit, Pac-Man plays (the owner,
+> 2026-12-29).** The eight other games on the Pac-Man board (Pac-Man Plus to Van-Van Car below) have started and
+> taken a coin on a PC from the owner's own sets, and have not run on the kit. Bench rows 37 to 42, 51 to 54 and 60
+> on in [`bench-sheet.md`](bench-sheet.md) list what is still to try.
 
 ## Games
 
@@ -18,6 +20,14 @@ looks in its parent's zip for files it lacks.
 | `puckman.zip` | Puck Man (Namco) | | |
 | `mspacman.zip` | Ms. Pac-Man | `pacman.zip` unless its files are in the same zip | |
 | `mspacmab.zip` | Ms. Pac-Man (bootleg) | | |
+| `pacplus.zip` | Pac-Man Plus | | |
+| `crush.zip` | Crush Roller (set 1) | | |
+| `eyes.zip` | Eyes (US, set 1) | | |
+| `mrtnt.zip` | Mr. TNT | | |
+| `lizwiz.zip` | Lizard Wizard | | |
+| `ponpoko.zip` | Ponpoko (wide picture: its monitor was not turned) | | |
+| `dremshpr.zip` | Dream Shopper | | |
+| `vanvan.zip` | Van-Van Car | | |
 | `galaga.zip` | Galaga (Namco rev. B) | | `m_galaga.c` |
 | `galagao.zip`, `galagamw.zip` | Galaga (Namco older, Midway) | | |
 | `digdug.zip` | Dig Dug (rev 2) | | |
@@ -37,7 +47,7 @@ Game files are not included and never will be. Use dumps of boards you own.
 | Kit | Game |
 |---|---|
 | D-pad | Stick |
-| A | Fire (pump in Dig Dug, jump in Donkey Kong) |
+| A | Fire (pump in Dig Dug, jump in Donkey Kong and Ponpoko, shoot in Eyes, Mr. TNT, Lizard Wizard and Van-Van Car) |
 | B | Second button (the loop in 1942) |
 | SELECT | Insert a coin |
 | START | One-player start |
@@ -69,6 +79,9 @@ turns with the picture. Menus stay the normal way up.
   from the board's own sound processor and are exact.
 - **Frogger's sound has no tone filter.** The board switches capacitors across the sound chip's outputs to soften
   some notes; here every note has the chip's plain square edge. 1942's fixed output filter is left out as well.
+- **Ponpoko** is the one game here whose monitor lay flat, so its picture is wide and OPTION has no Screen entry.
+- **Old save states of the Pac-Man games no longer load** after this change (the state grew with the new boards'
+  memory and sound chips); the game starts from power-on instead.
 - Speed on the kit is not measured. Galaga and Dig Dug run three Z80s; on a PC the three take about three times
   Pac-Man's time per frame.
 - No tab logo or banner yet: the tab shows its name as text.
@@ -87,7 +100,12 @@ turns with the picture. Menus stay the normal way up.
   main CPU, 1942's interrupt lines, ROM banks and line-by-line sprite rules, and Pinball Action's timer chip (a
   command pulse and a running timer both interrupt its sound CPU), and Donkey Kong's sprite copy chip, 16-sprites-
   a-line rule, colour circuit and sound processor (an 8035: its timer, interrupt, test pins and the tune ROM pages
-  all set the pitch of the test tone, which matches). It does not cover what only a real game does.
+  all set the pitch of the test tone, which matches), and for the Pac-Man board's relatives: Crush Roller's
+  protection chip, the crossed data lines of Eyes and Mr. TNT, Pac-Man Plus's scrambled program, Ponpoko's graphics
+  order and unturned monitor, and the Sanritsu boards' extra memory, NMI and sound chips (AY-3-8910, two SN76496).
+  It does not cover what only a real game does.
+- A real set can be run on the PC with `run_board SET ZIPFOLDER OUT FRAMES` and `ARC_PRESS` for a coin and a start;
+  the eight relatives were started that way from the owner's sets and looked at, not compared with MAME.
 
 ## Licence and sources
 
