@@ -43,6 +43,16 @@ static int scan_folder_cb(const rg_scandir_t *entry, void *arg)
         if (strcmp(app->short_name, "pin") == 0 && strcasecmp(entry->basename, "PINBALL.DAT") != 0
                 && strcasecmp(entry->basename, "CADET.DAT") != 0 && strcasecmp(entry->basename, "DRAGON.DAT") != 0)
             type = RETRO_TYPE_INVALID;
+        // Ultimate Pinball: a table is an EXE with its sounds next to it (SPACERAN.EXE, SPACERAN.BNK); the game's
+        // launcher and uninstaller are not tables
+        if (type == RETRO_TYPE_FILE && strcmp(app->short_name, "upb") == 0)
+        {
+            char bank[RG_PATH_MAX + 2];
+            snprintf(bank, sizeof bank, "%s", entry->path);
+            char *dot = strrchr(bank, '.');
+            if (!dot || strlen(dot) != 4 || (memcpy(dot, ".BNK", 4), !rg_storage_exists(bank)))
+                type = RETRO_TYPE_INVALID;
+        }
     }
     else if (entry->is_dir)
     {
@@ -710,6 +720,8 @@ void applications_init(void)
 #if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(RG_TARGET_SDL2) // the PC preview lists it too
     // Space Cadet: the folder holds the game's own files; PINBALL.DAT is the one to pick
     application("Pinball", "pin", "dat", "retro-core", 0);
+    // Ultimate Pinball: each table is the game's own Windows program, run on an x86 interpreter
+    application("Ultimate Pinball", "upb", "exe", "retro-core", 0);
 #endif
     application("Atari Lynx", "lnx", "lnx zip", "retro-core", 64);
     // application("Atari 2600", "a26", "a26 zip", "stella-go", 0);

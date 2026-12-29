@@ -1,0 +1,67 @@
+// 32-bit x86 user-mode interpreter for the Ultimate Pinball tables.
+// Own code (GPL-2). Behaviour from the Intel 64 and IA-32 manual, volume 2.
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+#define X86_BASE 0x00400000u       // guest address of mem[0] (the EXE's image base)
+#define X86_HLE_BASE 0xF0000000u   // calls to X86_HLE_BASE + n go to the host as call n
+#define X86_RETURN 0xFFFFFFF0u     // return address that ends x86_run
+
+enum { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
+
+typedef struct
+{
+    uint32_t r[8];
+    uint32_t eip;
+    // Flags are worked out only when something reads them
+    uint32_t fa, fb, fr;           // operands and result of the last flag-setting operation
+    uint8_t fop, fsize;            // which operation, operand size in bytes
+    uint8_t cf, of, df;            // carry and overflow when fop says they are explicit
+    double st[8];
+    uint8_t top;
+    uint16_t fcw, fsw;
+    uint32_t fs_base;
+    uint64_t count;                // instructions run
+} x86_t;
+
+typedef struct
+{
+    uint8_t *mem;                  // the page frames held in memory
+    uint32_t size;                 // size of the program's address space, from X86_BASE
+    uint32_t frames, frames_used, hand;
+    bool flat;                     // every page has its frame: nothing swaps
+    uint8_t **map;                 // page -> where it is in memory, or 0
+    uint8_t *state;                // page -> swapped / dirty / used lately
+    uint32_t *frame_page;
+    FILE *swap;
+    uint32_t page_reads, page_writes;
+    bool stop;                     // set by the host to leave x86_run
+    const char *error;
+    uint32_t error_at;
+} x86_mem_t;
+
+extern x86_mem_t x86m;
+
+// Supplied by the host: handles call n; must pop the return address and arguments.
+void x86_hle(x86_t *c, uint32_t n);
+
+void x86_init(x86_t *c);
+// Runs until the host stops it, X86_RETURN is reached or `limit` instructions have run.
+void x86_run(x86_t *c, uint64_t limit);
+void x86_push(x86_t *c, uint32_t v);
+
+uint32_t x86_flags(x86_t *c);
+#define X86_PAGE 4096u
+// `resident` bytes of the `size`-byte address space are held in memory, the rest in the swap file
+// (a temporary file when swap_path is 0). resident >= size: everything in memory, no file.
+bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path);
+void x86_mem_free(void);
+bool x86_valid(uint32_t addr, uint32_t len);
+void *x86_ptr(uint32_t addr, uint32_t len);
+bool x86_copy_out(void *to, uint32_t addr, uint32_t len);
+bool x86_copy_in(uint32_t addr, const void *from, uint32_t len);   // from == 0 writes zeros
+bool x86_zero(uint32_t addr, uint32_t len);
+uint32_t x86_r32(uint32_t addr);
+void x86_w32(uint32_t addr, uint32_t v);

@@ -27,6 +27,8 @@ void app_main(void)
         arcade_main();
     else if (strcmp(app->configNs, "pin") == 0)
         pinball_main();
+    else if (strcmp(app->configNs, "upb") == 0)
+        winpin_main();
 #ifndef __TINYC__
     else if (strcmp(app->configNs, "lnx") == 0)
         lynx_main();
