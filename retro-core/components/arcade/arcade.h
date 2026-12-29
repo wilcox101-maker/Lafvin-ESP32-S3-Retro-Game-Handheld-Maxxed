@@ -184,7 +184,12 @@ typedef struct
 
 void ay_reset(ay_t *s);
 void ay_write(ay_t *s, uint8_t data); // To the latched register
-void ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate);
+enum { AY_LOAD_PLAIN, AY_LOAD_10K, AY_LOAD_KONAMI }; // How the board loads the output pins: it shapes the volume steps
+void ay_mix_load(ay_t *s, int clock, int32_t *mix, int count, int rate, int load);
+static inline void ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate)
+{
+    ay_mix_load(s, clock, mix, count, rate, AY_LOAD_PLAIN);
+}
 
 typedef struct
 {

@@ -248,8 +248,8 @@ static void audio(int16_t *out, int count)
 {
     int32_t mix[count];
     memset(mix, 0, sizeof(mix));
-    ay_mix(&S->ay[0], AY_CLOCK, mix, count, arc.sample_rate);
-    ay_mix(&S->ay[1], AY_CLOCK, mix, count, arc.sample_rate);
+    ay_mix_load(&S->ay[0], AY_CLOCK, mix, count, arc.sample_rate, AY_LOAD_10K);
+    ay_mix_load(&S->ay[1], AY_CLOCK, mix, count, arc.sample_rate, AY_LOAD_10K);
     for (int i = 0; i < count; i++)
         out[i] = mix[i] / 2;
 }

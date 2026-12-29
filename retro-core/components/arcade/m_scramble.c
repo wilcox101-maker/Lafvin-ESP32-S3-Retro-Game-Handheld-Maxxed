@@ -1033,8 +1033,8 @@ static void audio(int16_t *out, int count)
             out[i] = mix[i] * 3 / 4; // Level by MAME's
         return;
     }
-    ay_mix(&S->ay[0], SOUND_CLOCK, mix, count, arc.sample_rate);
-    ay_mix(&S->ay[1], SOUND_CLOCK, mix, count, arc.sample_rate);
+    ay_mix_load(&S->ay[0], SOUND_CLOCK, mix, count, arc.sample_rate, AY_LOAD_KONAMI);
+    ay_mix_load(&S->ay[1], SOUND_CLOCK, mix, count, arc.sample_rate, AY_LOAD_KONAMI);
     bool mute = S->control & 0x10;
     for (int i = 0; i < count; i++)
         out[i] = mute ? 0 : mix[i] * 7 / 10; // Level after the board's filter stage, by MAME's model of it
