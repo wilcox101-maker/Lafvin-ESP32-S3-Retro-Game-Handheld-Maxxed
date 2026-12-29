@@ -58,6 +58,8 @@ jobs:
         git config --global --add safe.directory "$GITHUB_WORKSPACE"   # the container runs as another user
         . "$IDF_PATH/export.sh"
         PROJECT_VER=ci python rg_tool.py --target lafvin-retro-game release
+        # not in the image yet: it needs a slot in the partition table
+        PROJECT_VER=ci python rg_tool.py --target lafvin-retro-game build quake
 
     - name: Upload image
       uses: actions/upload-artifact@v4

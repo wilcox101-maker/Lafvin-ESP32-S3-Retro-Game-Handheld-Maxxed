@@ -26,6 +26,7 @@ PROJECT_APPS = {
   'fmsx':         [0, 16, 589824],
   'updater':      [0, 16, 524288],
   'gbsp':         [0, 16, 1572864],
+  'quake':        [0, 16, 1572864],
 }
 # PROJECT_APPS = {}
 # for t in glob.glob("*/CMakeLists.txt"):
