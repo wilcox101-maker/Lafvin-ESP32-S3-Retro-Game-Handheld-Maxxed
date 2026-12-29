@@ -32,6 +32,8 @@ looks in its parent's zip for files it lacks.
 | `vanvan.zip` | Van-Van Car | | |
 | `pengo.zip` | Pengo (Sega, the set MAME calls not encrypted, rev A) | | |
 | `pengoj.zip` | Pengo (Japan, not encrypted) | `pengo.zip` for the files they share | |
+| `jrpacman.zip` | Jr. Pac-Man (Bally Midway) | | |
+| `jrpacmanf.zip` | Jr. Pac-Man (speed-up) | `jrpacman.zip` for the files they share | |
 | `galaga.zip` | Galaga (Namco rev. B) | | `m_galaga.c` |
 | `galagao.zip`, `galagamw.zip` | Galaga (Namco older, Midway) | | |
 | `digdug.zip` | Dig Dug (rev 2) | | |
@@ -115,6 +117,8 @@ up and down move the car while it is in the air.
 B and D-pad up are its buttons 3 and 4. One of those two serves the ball and the other shakes the table; the board's
 connector list names both but not which is which, so bench row 53 finds out. Only set 1 runs: the other Pinball
 Action sets have an encrypted program.
+
+**Jr. Pac-Man**: the stick only; the maze is two screens wide and moves along with him.
 
 **Pengo**: the stick walks, A pushes or breaks the ice block in front. Only `pengo` and `pengoj` run: the other Pengo
 sets (`pengoa`, `pengob`, `pengoc`, `pengoja`, `pengojb` and the copies of them) need Sega's encrypted CPU module.
@@ -236,6 +240,9 @@ and Commando (Sega) 224 x 256.
   in at the left edge, colours, and the sound chips' tone and level.
   For Vulgus: the memory map, the background scrolled both ways with its four colour banks, tall sprites, the
   see-through character colour, flipped and not, and the sound CPU taking a command and playing it at MAME's level.
+  For Jr. Pac-Man: the program un-garbled as MAME does it, the long maze at any scroll position with its column
+  colours, both sets of characters and sprites, the maze over and under the sprites, flipped and not; and the
+  owner's set shows MAME's title picture, colours included.
   For Exed Exes: both backgrounds read from their map ROM and scrolled, 128 sprites over one another and behind
   the front background, the characters on and off, and each of the three sound chips at MAME's pitch and level.
   It does not cover what only a real game does.
