@@ -255,6 +255,48 @@ def bombjack(rom, rng, flip):
     rom[1][:len(code)] = code
 
 
+@board("timeplt", "timepltc", "timeplta")
+def timeplt(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 3 characters, 4 sprites, 5 colour PROMs
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xB000), a.jp("start")
+    a.at(0x66)
+    handler(a, 0xA800, [(0xC300, 0xA500), (0xC320, 0xA540), (0xC360, 0xA580), (0xC200, 0xA5C0)],
+            [(0xC300, 0)], [(0xC300, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xA800, 0x10)
+    a.copy(0x1000, 0xA000, 0x800)            # Colours, then characters
+    a.copy(0x1800, 0xB000, 0x100)            # Sprites: place and picture
+    a.copy(0x1900, 0xB400, 0x100)            # Sprites: colour and line
+    a.poke(0xC302, 0 if flip else 1), a.poke(0xC308, 1), a.poke(0xC306, 0)
+    a.poke(0xC000, 93)                       # Sound command: the sound program below makes it the pitch
+    a.poke(0xC304, 0), a.poke(0xC304, 1)     # Interrupt the sound CPU
+    a.poke(0xC300, 1)
+    # As the game does for its clouds: one sprite is somewhere else in the lower half of the picture
+    a.label("loop"), a.ld_mem_a(0xC200)      # watchdog
+    a.ld_a_mem(0xC000), a.db(0xFE, 128, 0x9F, 0xE6, 0x60, 0xC6, 0x40)   # cp 128; sbc a,a; and 60h; add a,40h
+    a.ld_mem_a(0xB03E), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    rom[0][0x193F] = 121                     # That sprite lies across the middle line
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x3400), a.jp("start")
+    a.at(0x38)
+    a.ld_a(14), a.ld_mem_a(0x5000), a.ld_a_mem(0x4000), a.db(0x47)   # b = port A of the first chip: the command
+    a.db(0xAF), a.ld_mem_a(0x5000), a.db(0x78), a.ld_mem_a(0x4000), a.db(0xFB, 0xC9)   # register 0 = b; ei; ret
+    a.at(0x100)
+    a.label("start")
+    for chip in (0x4000, 0x6000):
+        a.ld_a(7), a.ld_mem_a(chip + 0x1000), a.ld_a(0x3F), a.ld_mem_a(chip)   # all channels off
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.ld_a(reg), a.ld_mem_a(0x5000), a.ld_a(v), a.ld_mem_a(0x4000)
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
+
+
 def cross01(data):
     """What a ROM has to hold when its socket has data lines 0 and 1 crossed."""
     return bytes((v & 0xFC) | (v & 1) << 1 | (v >> 1 & 1) for v in data)
