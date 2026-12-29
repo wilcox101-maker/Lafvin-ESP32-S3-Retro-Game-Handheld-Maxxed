@@ -847,7 +847,7 @@ static void reset(void)
     S->gal.bg_high[0] = S->gal.bg_high[1] = S->gal.bg_high[2] = S->gal.fire_high = 1;
 }
 
-static void ARC_HOT frame(uint32_t buttons)
+static void frame(uint32_t buttons)
 {
     pressed = buttons;
     // The stars blink on a 555 timer: 100k, 10k and 10 uF give 0.8316 s, 50.4 frames
@@ -901,7 +901,7 @@ static void draw_shot(uint8_t *fb, int pitch, int which, int x, int y)
             fb[y * pitch + x] = pen;
 }
 
-static void ARC_HOT render(uint8_t *fb, int pitch)
+static void render(uint8_t *fb, int pitch)
 {
     const state_t *s = S;
     static const arc_clip_t full = {0, 0, 255, 223};

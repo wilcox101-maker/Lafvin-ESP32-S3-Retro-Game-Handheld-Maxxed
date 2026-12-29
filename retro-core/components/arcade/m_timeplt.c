@@ -246,7 +246,7 @@ static void reset(void)
     ay_reset(&S->ay[0]), ay_reset(&S->ay[1]);
 }
 
-static void ARC_HOT frame(uint32_t buttons)
+static void frame(uint32_t buttons)
 {
     state_t *s = S;
     pressed = buttons;
@@ -269,7 +269,7 @@ static void ARC_HOT frame(uint32_t buttons)
     }
 }
 
-static void ARC_HOT draw_tiles(uint8_t *fb, int pitch, int layer)
+static void draw_tiles(uint8_t *fb, int pitch, int layer)
 {
     const state_t *s = S;
     static const arc_clip_t full = {0, 0, 255, 223};
@@ -291,7 +291,7 @@ static void ARC_HOT draw_tiles(uint8_t *fb, int pitch, int layer)
         }
 }
 
-static void ARC_HOT render(uint8_t *fb, int pitch)
+static void render(uint8_t *fb, int pitch)
 {
     if (!VIDEO_ON)
     {
