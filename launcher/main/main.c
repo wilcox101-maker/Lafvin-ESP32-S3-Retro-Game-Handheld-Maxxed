@@ -60,6 +60,9 @@ static rg_gui_event_t layout_cb(rg_gui_option_t *option, rg_gui_event_t event)
     {
         gui.layout = layout;
         gui.layout_lines = 0;
+        rg_gui_set_look(layout);
+        if (layout != LAYOUT_CLASSIC)
+            gui.browse = true;
         gui_save_config();
         gui_redraw();
         return RG_DIALOG_REDRAW;
@@ -533,7 +536,7 @@ static void retro_loop(void)
             else if (joystick == RG_KEY_B) {
                 if (tab->navpath)
                     gui_event(TAB_BACK, tab);
-                else
+                else if (gui.layout == LAYOUT_CLASSIC) // the other layouts stay in the list
                     gui.browse = false;
                 redraw_pending = true;
             }
