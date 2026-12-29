@@ -42,6 +42,7 @@ class midi
 {
 public:
 	static int play_pb_theme();
+	static int play_track(int number, bool replay);
 	static int music_stop();
 	static int music_init();
 	static void music_shutdown();

@@ -75,8 +75,9 @@ Too many bumps tilt the table, as on the real thing.
 Full Tilt! Pinball (1995) holds the first version of Space Cadet. If you own it, copy `CADET.DAT` and the `SOUND`
 folder from its `CADET` folder into a folder of their own on the card, for example `roms/pin/fulltilt`, and pick
 `CADET.DAT` in the Pinball tab. The table file holds its pictures in three sizes; the kit loads only the smallest,
-which is what lets it fit (about 4.3 MB on a PC against 9.4 MB for all three). The music is the first of that game's
-three tunes (`SOUND/TABA1.MID`); the two mission tunes are not played. Checked on a PC only: a ball is launched,
+which is what lets it fit (about 4.3 MB on a PC against 9.4 MB for all three). The music is that game's own
+(`SOUND/TABA1.MID`), and its second tune (`TABA2.MID`) takes over while a mission is on, as on a PC. The third
+(`TABA3.MID`) is for multiball, which this port does not have yet, so it is never heard. Checked on a PC only: a ball is launched,
 scores and drains. The differences in rules between the two versions (current SpaceCadetPinball handles more of
 them than the code this port started from) have not been gone through, and it has not run on a kit.
 
