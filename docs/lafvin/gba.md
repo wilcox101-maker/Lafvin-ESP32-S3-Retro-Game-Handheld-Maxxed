@@ -16,6 +16,23 @@ One panic on a game menu pick in Butano Fighter on the first image; its text was
 repeat. That image's log showed 2.4 KB of the GBA task's 20 KB stack left after the plain menus, so the stack is
 now 28 KB (10.7 KB left after save and both resets). Best-supported cause, not a proven one.
 
+### Where a frame's time goes
+
+Read from the kit log of Butano Fighter (3.4 MB, scaled to fit, screen at 80 MHz): a frame that is not drawn
+takes the emulator 6.3 to 10.8 ms, a drawn one 9.5 ms in calm scenes and 20 to 29 ms in busy ones, and a frame
+that needs game data from the card up to 168 ms. From the code: the picture is drawn line by line on the
+second core (`gba_render` in `video.cpp`), which also scales and sends frames to the screen; the first core
+stops and waits for it whenever the game writes video memory before the queued lines are drawn. So the extra
+time of a drawn frame is waiting, not emulation. Not yet measured: how that wait divides between the line
+renderer and the screen work, which is what bench row 72 is for.
+
+With the log level at debug (game menu, About, Debug) the app prints every five seconds, in release builds too:
+
+    perf: emu 59.74 fps, draw 29.97 fps, exec D/S/max 9.50/6.26/45.29 ms, ...
+    split: per frame cpu 8.06 ms, held up by picture 0.12 ms (3408 waits), card 0.49 ms (13 pages), ...
+
+`cpu` is what is left of the emulator's time after the waits for the picture and the card reads are taken off.
+
 ### A game that hangs: check the file first
 
 One of the owner's games (a European release, 8 MB on the cartridge) hung with looping sound whenever Start

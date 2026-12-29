@@ -756,7 +756,9 @@ void app_main(void)
         }
 
         gp_save_tick(gp_save_bus_quiet());
+        GP_PERF_STAGE(display); /* the save tick: next to nothing unless a save is being queued */
         size_t frames_count = sound_read_samples((s16 *)mixbuffer, AUDIO_BUFFER_LENGTH);
+        GP_PERF_STAGE(mix);
 #ifdef GBSP_SELFTEST
         gbsp_selftest_frame((const uint16_t *)shownUpdate->data, (const int16_t *)mixbuffer, frames_count * 2);
 #endif
@@ -795,7 +797,9 @@ void app_main(void)
 
         GP_PERF_STAGE(display);
         gp_save_tick(false);
+        GP_PERF_STAGE(display); /* the save tick: next to nothing unless a save is being queued */
         size_t frames_count = sound_read_samples((s16 *)mixbuffer, AUDIO_BUFFER_LENGTH);
+        GP_PERF_STAGE(mix);
 #ifdef GBSP_SELFTEST
         gbsp_selftest_frame((const uint16_t *)shownUpdate->data, (const int16_t *)mixbuffer, frames_count * 2);
 #endif

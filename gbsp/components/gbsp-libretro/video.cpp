@@ -2746,11 +2746,23 @@ static void render_line(u32 vcount, const rline_t *ls)
 extern "C" { volatile u32 gbsp_rq, gbsp_rd; }
 static u8 rq_line[256];
 
+/* Frame-time split for the "perf" log lines (gbsp/main/gbsp_perf.h), in CPU cycles: lines drawn on
+   core 1, and core 0 held up until core 1 has caught up. Read and zeroed by core 0. */
+extern "C" { volatile u32 gbsp_stat_render_cyc, gbsp_stat_sync_cyc, gbsp_stat_syncs; }
+#ifdef ESP_PLATFORM
+#include "esp_cpu.h"
+#define GBSP_CYCLES() esp_cpu_get_cycle_count()
+#else
+#define GBSP_CYCLES() 0u
+#endif
+
 static inline void render_next(void)
 {
   u32 rd = __atomic_load_n(&gbsp_rd, __ATOMIC_RELAXED);
   u32 line = rq_line[rd & 255];
+  const u32 c0 = GBSP_CYCLES();
   render_line(line, &rlines[line]);
+  gbsp_stat_render_cyc += GBSP_CYCLES() - c0;
   __atomic_store_n(&gbsp_rd, rd + 1, __ATOMIC_RELEASE);
 }
 
@@ -2834,10 +2846,13 @@ extern "C" void gbsp_render_sync(void)
 #ifdef GBAPROF
   gbaprof_syncs++;
 #endif
+  const u32 c0 = GBSP_CYCLES();
   xTaskNotifyGive(rtask);
   while (__atomic_load_n(&gbsp_rd, __ATOMIC_ACQUIRE) != __atomic_load_n(&gbsp_rq, __ATOMIC_ACQUIRE))
     ;
   __sync_synchronize();
+  gbsp_stat_sync_cyc += GBSP_CYCLES() - c0;
+  gbsp_stat_syncs++;
 #ifdef GBAPROF
   gbaprof_wait_us += rg_system_timer() - t0;
   gbaprof_wait_by[gbsp_sync_src & 7] += rg_system_timer() - t0;

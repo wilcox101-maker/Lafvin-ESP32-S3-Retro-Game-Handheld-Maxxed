@@ -37,7 +37,11 @@ static inline uint32_t gbsp_shoulders_chooser(void)
         {RG_KEY_OPTION, _("Options"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_END,
     };
+    /* silence while the game stands still, as the firmware's own menus do (rg_gui.c); without it
+       the sound chip driver keeps repeating the last buffer it was given */
+    rg_audio_set_mute(true);
     intptr_t sel = rg_gui_dialog(_("OPTION = L   MENU = R"), choices, 1);
+    rg_audio_set_mute(false);
     return (sel == RG_KEY_MENU || sel == RG_KEY_OPTION) ? (uint32_t)sel : 0;
 }
 

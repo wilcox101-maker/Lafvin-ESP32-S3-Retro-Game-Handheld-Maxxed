@@ -255,6 +255,7 @@ extern char gamepak_filename[512];
 #elif defined(XTENSA_ARCH) /* GBSP_BACKEND_VARIANT */
 extern u32 gamepak_size;
 extern u32 gamepak_page_loads;   /* 32 KB pages read from SD (diagnostics) */
+extern u32 gamepak_page_us;
 extern char gamepak_title[13];
 extern char gamepak_code[5];
 extern char gamepak_maker[3];
