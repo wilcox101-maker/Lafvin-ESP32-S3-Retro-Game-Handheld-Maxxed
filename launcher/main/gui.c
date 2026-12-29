@@ -664,6 +664,14 @@ void gui_redraw(void)
     rg_display_sync(true);
     rg_gui_set_surface(gui.surface);
 
+    if (gui.layout != rg_gui_get_look()) // Options > Theme changed the look
+    {
+        gui.layout = rg_gui_get_look();
+        gui.layout_lines = 0;
+        if (gui.layout != LAYOUT_CLASSIC)
+            gui.browse = true;
+    }
+
     tab_t *tab = gui_get_current_tab();
     if (!tab)
     {

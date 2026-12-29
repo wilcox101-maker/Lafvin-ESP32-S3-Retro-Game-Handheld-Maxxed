@@ -1790,7 +1790,16 @@ static rg_gui_event_t font_type_cb(rg_gui_option_t *option, rg_gui_event_t event
 
 static rg_gui_event_t theme_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
-    if (event == RG_DIALOG_ENTER)
+    // One Theme setting for everything: left and right step through the built-in looks.
+    // Themes on the card (retro-go/themes) only apply to the Classic look, where A opens the folder.
+    static const char *const names[RG_LOOK_COUNT] = {"Classic", "Side wheel", "Terminal", "Neon grid"};
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        rg_gui_set_look((gui.look + (event == RG_DIALOG_NEXT ? 1 : RG_LOOK_COUNT - 1)) % RG_LOOK_COUNT);
+        strcpy(option->value, names[gui.look]);
+        return RG_DIALOG_REDRAW;
+    }
+    if (event == RG_DIALOG_ENTER && gui.look == RG_LOOK_CLASSIC)
     {
         char *path = rg_gui_file_picker("Theme", RG_BASE_PATH_THEMES, NULL, false, true);
         if (path != NULL)
@@ -1802,7 +1811,10 @@ static rg_gui_event_t theme_cb(rg_gui_option_t *option, rg_gui_event_t event)
         }
     }
 
-    strcpy(option->value, rg_gui_get_theme_name() ?: "Default");
+    if (gui.look == RG_LOOK_CLASSIC && rg_gui_get_theme_name())
+        snprintf(option->value, 24, "%s", rg_gui_get_theme_name());
+    else
+        strcpy(option->value, names[gui.look]);
     return RG_DIALOG_VOID;
 }
 
