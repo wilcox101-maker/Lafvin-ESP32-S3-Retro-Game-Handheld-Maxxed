@@ -100,7 +100,7 @@ same name, so the game's launcher and uninstaller stay out of the list.
 
 How it is put together (`retro-core/main/main_winpin.c`):
 
-- The table gets what the kit has free less 1 MB for menus and the like, up to 7 MB (4 MB up to image .16); the rest of its 20 MB address space waits in
+- The table gets what the kit has free less 2 MB for menus and the like, about 5.7 MB (4 MB up to image .16); the rest of its 20 MB address space waits in
   `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to. That file is made once
   at its full 20 MB, closed, and then used again by every table, so a RESET or power cut in the middle of a table
   leaves nothing behind (up to image .14 each run lost about 9 MB on the card: the file grew and was never closed).
@@ -248,18 +248,20 @@ second, busy 93, "plays good". The log's ten-second stretches give 20 to 40 ms o
 pictures of 52 to 485 ms, and two stretches with only 24 and 26 pictures a second. The likely cause is the card: a page
 costs about 4 ms to read and 8 ms to write, and the load alone moved 1,821 in and 1,924 out, about 23 s by those costs.
 
-Only 4 MB of the table was kept in memory while the kit had about 8 MB free when the app started. Now all but 1 MB of
-the free memory is used, which should come to about 7 MB. The PC, 3,000 pictures each at 30, all 40 tables, pages per
+Only 4 MB of the table was kept in memory while the kit had about 8 MB free when the app started. Now all but 2 MB of
+the free memory is used, which should come to about 5.7 MB. The 2 MB are for saving a screenshot from the menu: its PNG
+encoder took up to 1.25 MB on the PC, on top of a 230 KB copy of the picture and the menu's own 150 KB. The PC, 3,000 pictures each at 30, all 40 tables, pages per
 table on average:
 
 | Kept | Loading: read / written | About 60 s of play: read / written |
 |---|---|---|
 | 4 MB | 2,853 / 2,665 | 718 / 176 |
-| 6.7 MB | 1,742 / 2,039 | 104 / 41 |
+| 5.7 MB | 2,243 / 2,326 | 133 / 39 |
+| 6.7 MB, not used | 1,742 / 2,039 | 104 / 41 |
 
-Space Ranger goes from 2,112 / 2,052 to 831 / 1,348 while loading and from 145 / 95 to 44 / 44 in play. Pictures and
-sound are the same at both sizes on every table. By the card's bench speed Space Ranger should load about 10 s sooner.
-**Not run on a kit yet.** Bat, Spaceship, Satelite and Moscow still have moments with 12 to 50 pages for one picture.
+Space Ranger goes from 2,112 / 2,052 to 858 / 1,631 while loading and from 145 / 95 to 44 / 44 in play. Pictures and
+sound are the same at all sizes on every table. By the card's bench speed Space Ranger should load about 8 s sooner.
+**Not run on a kit yet.** Bat, Spaceship, Satelite and Moscow still have moments with 20 to 52 pages for one picture.
 
 ## The score panel
 

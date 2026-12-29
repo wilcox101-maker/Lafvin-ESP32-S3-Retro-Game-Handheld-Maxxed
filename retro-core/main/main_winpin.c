@@ -15,7 +15,7 @@
 #define UPB_ADDRESS_SPACE (20 << 20)   // the table's own memory: most of it lives in the swap file on the card
 #define UPB_RESIDENT_MOST (7 << 20)    // how much of it is kept in the kit's memory at most: every page kept saves trips to the card
 #define UPB_RESIDENT_LEAST (2 << 20)
-#define UPB_LEFT_FREE (1 << 20)        // memory left for menus, screenshots and the card
+#define UPB_LEFT_FREE (2 << 20)        // memory left for the menus: saving a screenshot takes up to 1.7 MB for a moment
 #define UPB_PIECE 25000                // instructions between looks at the buttons: about 50 ms on the kit
 #define UPB_LOADING_AFTER 500000       // microseconds without a new picture before it counts as loading
 #define UPB_SLOW_FPS 30                // pictures a second when the kit can't keep up with WINPIN_FPS; the game keeps its speed
@@ -138,6 +138,8 @@ void winpin_main(void)
     };
     app = rg_system_reinit(WINPIN_RATE, &handlers, NULL);
 
+    // Read before the two pictures are made and take them off by hand: the figure is up to a second old
+    int spare = (int)rg_system_get_stats().freeBlockExt - 2 * UPB_WIDTH * UPB_HEIGHT * 2 - UPB_LEFT_FREE;
     updates[0] = rg_surface_create(UPB_WIDTH, UPB_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
     updates[1] = rg_surface_create(UPB_WIDTH, UPB_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
     currentUpdate = updates[0];
@@ -147,8 +149,6 @@ void winpin_main(void)
     rg_audio_set_largest_submit(RG_COUNT(mixbuffer));
 
     // Keep as much of the table in memory as the kit can spare; the rest waits in a file on the card
-    rg_stats_t stats = rg_system_get_stats();
-    int spare = stats.freeBlockExt - UPB_LEFT_FREE;
     if (spare < UPB_RESIDENT_LEAST)
         fatal(_("Not enough memory for a table."));
     resident = RG_MIN(spare, UPB_RESIDENT_MOST) & ~4095;
