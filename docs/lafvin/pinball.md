@@ -141,8 +141,7 @@ State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit:
   diverter, the blocker with several shapes, and the light sweep. Also: three or more flippers, throw directions
   given as two points, ramps without an entrance line, lights that look lit or dark for a show without losing their
   state, holes that wait for the rules, and several balls at once (`TPinballTable::AddBall`, after k4zmu2a's).
-- Not there yet for Dragon's Keep: the small pictures the original draws in the message box, and a measurement
-  of memory on the kit.
+- Not there yet for Dragon's Keep: a measurement of memory on the kit.
 
 ### Skulduggery on the card
 
@@ -179,7 +178,16 @@ State on 2026-12-29, **PC test only**, never on a kit:
   ball that has left the table altogether is served again; one run lost a ball through a thin wall on the upper
   level before this was there, and the cause in the collision code has not been found.
 - The ball saver on both tables now gives exactly one ball back.
-- Not there yet: the pictures in the message box, memory measured on the kit.
+- Not there yet: memory measured on the kit.
+
+### Pictures in the message box
+
+Both tables show small pictures in the message box: a sword, coins, the row of awards that runs past before the
+skill shot. They are the characters of a second font in the table file (`font2`), so a picture is a short text
+drawn with that font, and nothing new is loaded for them. The message box on all three Full Tilt! tables now
+centres its text, as the original does (after k4zmu2a's current `TTextBox::Draw`). PC test only: the award row on
+Skulduggery and the sword on Dragon's Keep were seen in the harness's pictures; the other pictures were not looked
+at one by one.
 
 ### Music on the two tables
 

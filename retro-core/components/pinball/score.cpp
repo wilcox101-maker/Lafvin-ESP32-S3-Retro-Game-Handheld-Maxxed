@@ -9,6 +9,7 @@
 
 
 score_msg_font_type* score::msg_fontp;
+score_msg_font_type* score::pic_fontp;
 
 int score::init()
 {
@@ -59,37 +60,49 @@ scoreStruct* score::dup(scoreStruct* score, int scoreIndex)
 	return new scoreStruct(*score);
 }
 
-void score::load_msg_font(LPCSTR lpName)
+static score_msg_font_type* load_font(LPCSTR lpName)
 {
 	if (!pb::record_table)
-		return;
+		return nullptr;
 
 	int groupIndex = pb::record_table->record_labeled(lpName);
 	if (groupIndex < 0)
-		return;
+		return nullptr;
 
-	msg_fontp = new score_msg_font_type();
+	auto font = new score_msg_font_type();
 
 	// FT font has multiple resolutions
 	auto gapArray = reinterpret_cast<int16_t*>(pb::record_table->field(groupIndex, FieldTypes::ShortArray));
 	if (gapArray)
-		msg_fontp->GapWidth = gapArray[fullscrn::GetResolution()];
+		font->GapWidth = gapArray[fullscrn::GetResolution()];
 	else
-		msg_fontp->GapWidth = 0;
-	if (!dsi::isDSi()) msg_fontp->GapWidth /= 2;
+		font->GapWidth = 0;
+	if (!dsi::isDSi()) font->GapWidth /= 2;
 
 	for (auto charIndex = 32; charIndex < 128; charIndex++, ++groupIndex)
 	{
 		auto bmp = pb::record_table->GetBitmap(groupIndex);
 		if (!bmp)
 			break;
-		msg_fontp->Chars[charIndex] = bmp;
+		font->Chars[charIndex] = bmp;
 		if (!dsi::isDSi()) bmp->ScaleIndexed(0.5f, 0.5f);
-		if (!msg_fontp->Height)
-			msg_fontp->Height = bmp->Height;
+		if (!font->Height)
+			font->Height = bmp->Height;
 		//bmp->XPosition /= 2;
 		//bmp->YPosition /= 2;
 	}
+	return font;
+}
+
+void score::load_msg_font(LPCSTR lpName)
+{
+	msg_fontp = load_font(lpName);
+}
+
+void score::load_pic_font(LPCSTR lpName)
+{
+	delete pic_fontp;
+	pic_fontp = load_font(lpName);
 }
 
 
@@ -100,6 +113,8 @@ void score::unload_msg_font()
 		delete msg_fontp;
 		msg_fontp = nullptr;
 	}
+	delete pic_fontp;
+	pic_fontp = nullptr;
 }
 
 void score::erase(scoreStruct* score, int blitFlag)

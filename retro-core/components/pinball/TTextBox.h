@@ -21,7 +21,8 @@ public:
 	~TTextBox() override;
 	int Message(int code, float value) override;
 	void Clear();
-	void Display(const char* text, float time);
+	// "picture": the text is drawn with the table's picture font (Full Tilt!'s other tables)
+	void Display(const char* text, float time, bool picture = false);
 	void Draw();
 
 	static void TimerExpired(int timerId, void* tb);
