@@ -766,6 +766,54 @@ def vulgus(rom, rng, flip):
     rom[1][:len(code)] = code
 
 
+@board("exedexes", "savgbees")
+def exedexes(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 2 the two background maps, 3 characters, 4 back tiles, 5 front tiles,
+    # 6 sprites, 7 PROMs (interrupt lines at 800). The board cannot turn its picture over: the second run shows
+    # the layers without the characters over them instead.
+    # MAME 0.264 does not read the interrupt PROM: main CPU at lines 240 and 0, sound CPU 240 times a second.
+    rom[7][0x800:0x900] = bytes(0x100)
+    for line, v in ((0, 0x0D), (65, 0x04), (131, 0x04), (196, 0x04), (240, 0x0A)):
+        rom[7][0x800 + line] = v
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xF000), a.jp("start")
+    a.at(0x08), a.db(0xFB, 0xC9)
+    a.at(0x10), a.jp("irq")
+    a.at(0x20)
+    a.label("irq")
+    handler(a, 0xE000, [(0xC000, 0xD100), (0xC001, 0xD140), (0xC002, 0xD180), (0xC003, 0xD1C0), (0xC004, 0xD200)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xE000, 0x10)
+    a.copy(0x1000, 0xD000, 0x800)             # Characters and their colours
+    a.copy(0x2000, 0xF000, 0x1000)            # Sprites
+    for reg in range(6):
+        a.poke(0xD800 + reg, rng.randrange(256))
+    a.poke(0xD807, 0x70)
+    a.poke(0xC800, 93)                        # Sound command: the sound program below makes it the pitch
+    a.poke(0xC804, 0 if flip else 0x80)
+    a.db(0xED, 0x46, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4800), a.jp("start")
+    a.at(0x38)
+    a.ld_a_mem(0x6000), a.db(0x47), a.poke(0x8000, 0), a.db(0x78), a.ld_mem_a(0x8001), a.db(0xFB, 0xC9)
+    a.at(0x100)
+    a.label("start")
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.poke(0x8000, reg), a.poke(0x8001, v)
+    for v in (0x9F, 0xBF, 0xDF, 0xFF, 0x88, 0x0C, 0x90):
+        a.poke(0x8002, v)
+    for v in (0x9F, 0xBF, 0xDF, 0xFF, 0x8C, 0x12, 0x92):
+        a.poke(0x8003, v)
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
+
+
 def mcs48(lines):
     """A page-0 MCS-48 program from (label or None, bytes or (opcode, label)) pairs."""
     labels, pc = {}, 0

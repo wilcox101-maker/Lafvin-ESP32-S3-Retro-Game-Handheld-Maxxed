@@ -74,6 +74,8 @@ looks in its parent's zip for files it lacks.
 | `invaders.zip` | Space Invaders (Midway) | | `m_invaders.c` |
 | `higemaru.zip` | Pirate Ship Higemaru (Capcom) | | `m_higemaru.c` |
 | `vulgus.zip` | Vulgus (Capcom) | | `m_vulgus.c` |
+| `exedexes.zip` | Exed Exes (Capcom) | | `m_exedexes.c` |
+| `savgbees.zip` | Savage Bees (Capcom, Memetron licence) | `exedexes.zip` for the files they share | |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -125,6 +127,8 @@ walks, A and B are its two buttons.
 
 **Vulgus**: the stick flies, A fires, B fires one of the big missiles picked up on the way.
 
+**Exed Exes** and **Savage Bees**: the stick flies, A fires, B is the crusher that clears the enemy's shots.
+
 **Space Invaders**: left, right and A to fire. Its black and white picture is shown through the coloured film the
 cabinet had on the glass (green for the bases and the bottom line, red for the saucer's row); the *Colour film*
 switch takes it off. The game's seven sounds come from circuits, not a sound chip, and are worked out part by
@@ -132,9 +136,9 @@ part: no sample files are needed.
 
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Vulgus, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Space Invaders: 224 x 260; Mr. Do! and Lady Bug: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Vulgus, Exed Exes, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Space Invaders: 224 x 260; Mr. Do! and Lady Bug: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
-one; turn the kit a quarter turn clockwise (counter-clockwise for 1942, Vulgus and Donkey Kong, whose monitors lay the other way) and the D-pad
+one; turn the kit a quarter turn clockwise (counter-clockwise for 1942, Vulgus, Exed Exes and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
 normal way round: their 288 x 224 picture is shown as it is (Pirate Ship Higemaru: 256 x 224, the same way). Jungler and Tactician are 224 x 288 upright, Loco-Motion
 and Commando (Sega) 224 x 256.
@@ -232,6 +236,8 @@ and Commando (Sega) 224 x 256.
   in at the left edge, colours, and the sound chips' tone and level.
   For Vulgus: the memory map, the background scrolled both ways with its four colour banks, tall sprites, the
   see-through character colour, flipped and not, and the sound CPU taking a command and playing it at MAME's level.
+  For Exed Exes: both backgrounds read from their map ROM and scrolled, 128 sprites over one another and behind
+  the front background, the characters on and off, and each of the three sound chips at MAME's pitch and level.
   It does not cover what only a real game does.
 - A real set can be run on the PC with `run_board SET ZIPFOLDER OUT FRAMES` and `ARC_PRESS` for a coin and a start;
   the sixteen games on the Pac-Man and Scramble boards, and Galaxian, Moon Cresta and Jump Bug, were started that

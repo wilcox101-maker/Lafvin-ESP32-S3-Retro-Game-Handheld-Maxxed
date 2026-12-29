@@ -22,6 +22,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_rallyx.c` | Namco Rally-X board (Rally-X, New Rally-X); Konami's games on the same video board with Time Pilot's sound board (Jungler, Loco-Motion, Tactician, Commando by Sega) |
 | `m_higemaru.c` | Capcom Pirate Ship Higemaru board |
 | `m_vulgus.c` | Capcom Vulgus board |
+| `m_exedexes.c` | Capcom Exed Exes board (Exed Exes, Savage Bees) |
 | `m_invaders.c` | Midway's 8080 board as built for Space Invaders, with its sound board (op-amps, 555s, SN76477) |
 | `mcs48.c`, `mcs48.h` | Intel 8035/8048 microcontroller (Donkey Kong's sound CPU); each instruction checked against MAME's |
 | `games.c` | The list of sets |
@@ -71,6 +72,7 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
   film sits)
 - `src/mame/capcom/higemaru.cpp`: Mirko Buffoni
 - `src/mame/capcom/vulgus.cpp`: Mirko Buffoni
+- `src/mame/capcom/exedexes.cpp`: Richard Davies, Paul Swan
 - What the 51xx and 53xx answer: the description in MAME 0.126's `src/mame/machine/namcoio.c`
 
 MAME: https://www.mamedev.org, https://github.com/mamedev/mame
