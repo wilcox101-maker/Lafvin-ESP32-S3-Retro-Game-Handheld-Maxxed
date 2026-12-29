@@ -36,7 +36,7 @@ static inline void gp_fs_init(gp_fs_t *s, gp_fs_profile_t profile, int mode)
     s->mode = mode < -1 || mode > profile.max_level ? -1 : mode;
     s->level = s->mode < 0 ? profile.initial_level : s->mode;
     s->hold = 3;
-    s->since_drop = s->since_raise = 30;
+    s->since_drop = s->since_raise = 60;
 }
 
 static inline void gp_fs_record(gp_fs_t *s, uint32_t us, bool drawn)
@@ -83,9 +83,9 @@ static inline bool gp_fs_update(gp_fs_t *s, uint32_t budget)
         if (!s->drawn_ref[level] && drawn) s->drawn_ref[level] = drawn;
     }
     memset(s->sample, 0, sizeof(s->sample)); s->peak = 0;
-    if (s->since_drop < 30) s->since_drop++;
-    if (s->since_raise < 30) s->since_raise++;
-    if (s->since_raise >= 30) s->hold = 3;
+    if (s->since_drop < 60) s->since_drop++;
+    if (s->since_raise < 60) s->since_raise++;
+    if (s->since_raise >= 60) s->hold = 3; /* longer than the 30 s between tries below, so failed tries stay rare */
     uint32_t raise_at = (uint32_t)((uint64_t)budget * 105 / 100);
     bool useful_raise = level == 0 || !s->profile.raise_gain ||
         (dn && kn && gp_fs_gain(drawn, skipped, level) >= s->profile.raise_gain);
@@ -97,11 +97,15 @@ static inline bool gp_fs_update(gp_fs_t *s, uint32_t budget)
         s->since_raise = 0; s->good = 0;
     } else if (level > 0 && dn) {
         uint32_t predicted = gp_fs_cost(drawn, skipped, level - 1);
-        uint32_t below = s->measured[level - 1];
+        /* What the level below cost was measured in some earlier scene. Half a minute after the last
+         * raise it no longer counts, or one busy scene keeps frames skipped for the rest of the game
+         * (seen on the kit: 10 ms frames, 30 of 60 drawn). A wrong try costs about a second of slow
+         * play; after a few failed ones they come about 30 s apart. */
+        uint32_t below = s->since_raise >= 30 ? 0 : s->measured[level - 1];
         bool can_drop = predicted <= raise_at &&
             ((!below && predicted < (uint64_t)budget * 78 / 100) ||
              (below && below <= (uint64_t)budget * 97 / 100) ||
-             (s->drawn_ref[level] && (uint64_t)drawn + budget * 12 / 100 <= s->drawn_ref[level]));
+             (s->since_raise >= s->hold && s->drawn_ref[level] && (uint64_t)drawn + budget * 12 / 100 <= s->drawn_ref[level]));
         bool low_value = level > 1 && kn && s->profile.drop_gain &&
             gp_fs_gain(drawn, skipped, level - 1) < s->profile.drop_gain;
         bool fast = can_drop && drawn <= (uint64_t)budget * 72 / 100;

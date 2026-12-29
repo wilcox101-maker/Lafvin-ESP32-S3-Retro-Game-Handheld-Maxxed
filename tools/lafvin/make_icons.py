@@ -36,17 +36,19 @@ FONT57 = {  # 5 wide, 7 high
     "V": ["10001", "10001", "10001", "10001", "01010", "01010", "00100"],
     "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "6": ["01110", "10000", "10000", "11110", "10001", "10001", "01110"],
     " ": ["00000"] * 7,
 }
 FONT35 = {  # 3 wide, 5 high
     "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
-    "2": ["111", "001", "111", "100", "111"], "5": ["111", "100", "111", "001", "111"],
+    "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"], "5": ["111", "100", "111", "001", "111"],
     "6": ["111", "100", "111", "101", "111"],
     "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
     "A": ["111", "101", "111", "101", "101"], "B": ["110", "101", "110", "101", "110"],
     "C": ["111", "100", "100", "100", "111"], "E": ["111", "100", "110", "100", "111"],
     "G": ["111", "100", "101", "101", "111"], "I": ["111", "010", "010", "010", "111"],
-    "L": ["100", "100", "100", "100", "111"], "N": ["111", "101", "101", "101", "101"],
+    "L": ["100", "100", "100", "100", "111"], "M": ["101", "111", "111", "101", "101"], "N": ["111", "101", "101", "101", "101"],
     "O": ["111", "101", "101", "101", "111"], "P": ["111", "101", "111", "100", "100"],
     "S": ["111", "100", "111", "001", "111"], "H": ["101", "101", "111", "101", "101"],
     "T": ["111", "010", "010", "010", "010"], "-": ["000", "000", "111", "000", "000"],
@@ -160,6 +162,40 @@ def logo_quake():
     return im
 
 
+def logo_c64():
+    im, d = card("C64", (60, 60, 170), "8 BIT", "1982")
+    case, edge, keys = (178, 160, 130), (120, 104, 80), (84, 62, 46)
+    d.rectangle([13, 12, 32, 25], fill=(70, 70, 76))                     # monitor with the blue start screen
+    d.rectangle([15, 14, 30, 23], fill=(112, 109, 235))
+    d.rectangle([17, 15, 28, 22], fill=(46, 44, 155))
+    d.line([(18, 17), (26, 17)], fill=(112, 109, 235))
+    d.line([(18, 19), (21, 19)], fill=(112, 109, 235))
+    d.point([(18, 21)], fill=(200, 200, 255))
+    d.polygon([(6, 28), (39, 28), (42, 38), (3, 38)], fill=case, outline=edge)
+    for row, (x0, x1) in enumerate([(9, 33), (8, 33), (8, 33)]):
+        for x in range(x0, x1, 3):
+            d.rectangle([x, 30 + row * 2, x + 1, 30 + row * 2], fill=keys)
+    d.line([(13, 36), (29, 36)], fill=keys)                              # space bar
+    d.line([(36, 30), (36, 30)], fill=(220, 50, 40))                     # power light
+    d.line([(36, 32), (37, 35)], fill=keys)
+    return im
+
+
+def logo_music():
+    im, d = card("MUSIC", (200, 60, 120), "MP3", "1995")
+    d.ellipse([7, 13, 33, 39], fill=(34, 34, 42), outline=(90, 90, 104))  # record
+    d.ellipse([11, 17, 29, 35], outline=(66, 66, 78))
+    d.ellipse([16, 22, 24, 30], fill=(220, 70, 120))
+    d.point([(20, 26)], fill=(255, 255, 255))
+    note = (30, 90, 200)
+    d.rectangle([29, 16, 30, 33], fill=note)
+    d.rectangle([38, 14, 39, 31], fill=note)
+    d.polygon([(29, 16), (39, 14), (39, 18), (29, 20)], fill=note)
+    d.ellipse([24, 31, 30, 36], fill=note)
+    d.ellipse([33, 29, 39, 34], fill=note)
+    return im
+
+
 def logo_tyrian():
     """A small fighter of our own over a planet's edge: not the game's artwork."""
     im, d = card("TYRIAN", (200, 90, 30), "SHIP", "1995")
@@ -195,6 +231,7 @@ def background(kind):
     """320x240 in two tones like the other tabs' backgrounds: a large tilted outline of the machine."""
     base, shade = {"arc": ((142, 68, 173), (120, 52, 150)), "pin": ((22, 160, 133), (17, 135, 112)),
                    "quake": ((121, 85, 61), (98, 67, 47)),
+                   "music": ((176, 58, 106), (150, 44, 88)),
                    "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
     d = ImageDraw.Draw(big)
@@ -213,6 +250,12 @@ def background(kind):
         d.pieslice([170, 110, 310, 250], 180, 360, fill=base)
         d.rectangle([170, 180, 310, 430], fill=base)
         d.polygon([(200, 430), (280, 430), (255, 300), (225, 300)], fill=shade)
+    elif kind == "music":
+        d.rectangle([190, 110, 214, 350], fill=shade)
+        d.rectangle([336, 80, 360, 320], fill=shade)
+        d.polygon([(190, 110), (360, 80), (360, 135), (190, 165)], fill=shade)
+        d.ellipse([120, 310, 214, 390], fill=shade)
+        d.ellipse([266, 280, 360, 360], fill=shade)
     elif kind == "tyrian":
         d.polygon([(232, 60), (248, 60), (290, 210), (290, 360), (190, 360), (190, 210)], fill=shade)
         d.polygon([(175, 220), (175, 360), (70, 390), (70, 340)], fill=shade)
@@ -251,6 +294,11 @@ if __name__ == "__main__":
     save(banner("PINBALL"), "banner_pin.png")
     save(banner("TYRIAN"), "banner_tyrian.png")
     save(banner("MSX"), "banner_msx.png")
+    save(logo_c64(), "logo_c64.png")
+    save(banner("COMMODORE 64"), "banner_c64.png")
     save(background("arc"), "background_arc.png")
     save(background("pin"), "background_pin.png")
+    save(logo_music(), "logo_music.png")
+    save(banner("MUSIC"), "banner_music.png")
+    save(background("music"), "background_music.png")
     save(background("tyrian"), "background_tyrian.png")

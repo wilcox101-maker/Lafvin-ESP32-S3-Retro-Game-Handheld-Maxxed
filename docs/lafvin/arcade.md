@@ -20,7 +20,7 @@ looks in its parent's zip for files it lacks.
 |---|---|---|---|
 | `pacman.zip` | Pac-Man (Midway) | | `m_pacman.c` |
 | `puckman.zip` | Puck Man (Namco) | | |
-| `mspacman.zip` | Ms. Pac-Man | `pacman.zip` unless its files are in the same zip | |
+| `mspacman.zip` | Ms. Pac-Man (a black screen in builds up to .15) | `pacman.zip` unless its files are in the same zip | |
 | `mspacmab.zip` | Ms. Pac-Man (bootleg) | | |
 | `pacplus.zip` | Pac-Man Plus | | |
 | `crush.zip` | Crush Roller (set 1) | | |
@@ -220,8 +220,14 @@ and Commando (Sega) 224 x 256.
 - **AY-3-8910 volume steps** follow MAME's tables (measured pin voltages, not the data sheet's even 3 dB steps),
   with one curve for a plain load, one for 1942's 10k load and one for the Scramble and Frogger sound board. On a
   PC the test tone at volumes 4, 8, 12 and 15 keeps the same ratio to MAME's on every board with this chip
-  (`ARC_AY_VOLUME=8 compare.py`). The overall loudness of 1942 and Bomb Jack (1.7 times MAME's), Frogger (0.7) and
-  Pinball Action (0.9) is left as it was. Quiet notes are louder than before this change; not heard on a kit yet.
+  (`ARC_AY_VOLUME=8 compare.py`). The boards of 1942 and Bomb Jack come out 1.7 times as loud as MAME's, Frogger's 0.7
+  and Pinball Action's 0.9; the levels in the next line even that out. Quiet notes are louder than before this change; not heard on a kit yet.
+- **Every game comes out about equally loud**, which the real machines and MAME do not: at MAME's levels the games here
+  lie 17 dB apart (Minefield the quietest, Xevious the loudest). As ReplayGain does for music, each game has one fixed
+  gain (`level.c`) towards -19 LUFS, measured as EBU R 128 lays down over 2.5 minutes of random play. On a PC, 52 of 53
+  real sets then come within 2.5 dB of that. Time Pilot stays 4 dB quieter: its explosions already reach full scale.
+  Clones take their parent's gain; games without a real set to measure stay at MAME's level. Not heard on a kit yet.
+  To measure your own sets: `tools/tests/arcade/loudness.py [--check] ZIPDIR` (needs ffmpeg).
 - **Galaxian's and Moon Cresta's sound is a model of a circuit**, not of a chip: timers, a counter chain, noise and
   a filter. Each stage is worked out the way MAME does it from the board's part values. Held on, the note, the
   hum, the shot and the hit each come out as they do in MAME (pitch and level; the noise itself is this code's own

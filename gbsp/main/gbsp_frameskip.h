@@ -2,6 +2,7 @@
 #include <rg_system.h>
 #include <stdio.h>
 #include "gbsp_frameskip_controller.h"
+#include "gbsp_perf.h" /* GP_LOGD */
 
 static gp_fs_t gp_frameskip;
 static int frameskip_opt = -1;
@@ -89,9 +90,8 @@ static void gp_frameskip_end_frame(void)
     int64_t now = rg_system_timer();
     if (now - gp_frameskip_second >= 1000000) {
         int previous = gp_frameskip.level;
-        (void)previous; /* RG_LOGD is compiled out of release builds. */
         if (gp_fs_update(&gp_frameskip, gp_frameskip_budget))
-            RG_LOGD("frameskip: %d -> %d (draw %u us, skip %u us, budget %u us)",
+            GP_LOGD("frameskip: %d -> %d (draw %u us, skip %u us, budget %u us)",
                 previous, gp_frameskip.level, (unsigned)gp_frameskip.last_drawn,
                 (unsigned)gp_frameskip.last_skipped, (unsigned)gp_frameskip_budget);
         gp_frameskip_second = now;

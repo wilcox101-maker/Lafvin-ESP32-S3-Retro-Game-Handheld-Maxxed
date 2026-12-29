@@ -16,6 +16,7 @@
 static uint32_t gamepak_page_us, gamepak_page_loads;
 #endif
 extern volatile uint32_t gbsp_stat_render_cyc, gbsp_stat_sync_cyc, gbsp_stat_syncs;
+extern volatile uint32_t gbsp_stat_sync_by[4], gbsp_stat_sync_by_cyc[4];
 typedef struct {
     int64_t since, mark;
     uint32_t frames, drawn;
@@ -85,7 +86,15 @@ static void gp_perf_end(bool drawn, int skip)
                 (unsigned)(audio / 1000), (unsigned)((audio % 1000) / 10), (unsigned)(render / 1000), (unsigned)((render % 1000) / 10),
                 (unsigned)(gp_perf.drawn ? render * n / gp_perf.drawn / 1000 : 0),
                 (unsigned)(gp_perf.drawn ? (render * n / gp_perf.drawn % 1000) / 10 : 0));
+        /* the same waits by what the game was changing, over the whole window */
+        const uint32_t per_ms = mhz ? mhz * 1000 : 1;
+        GP_LOGD("waits: video memory %u (%u ms), sprites %u (%u ms), palette %u (%u ms), frame end %u (%u ms)",
+                (unsigned)gbsp_stat_sync_by[1], (unsigned)(gbsp_stat_sync_by_cyc[1] / per_ms),
+                (unsigned)gbsp_stat_sync_by[2], (unsigned)(gbsp_stat_sync_by_cyc[2] / per_ms),
+                (unsigned)gbsp_stat_sync_by[3], (unsigned)(gbsp_stat_sync_by_cyc[3] / per_ms),
+                (unsigned)gbsp_stat_sync_by[0], (unsigned)(gbsp_stat_sync_by_cyc[0] / per_ms));
         gbsp_stat_render_cyc = gbsp_stat_sync_cyc = gbsp_stat_syncs = 0;
+        for (int i = 0; i < 4; i++) gbsp_stat_sync_by[i] = gbsp_stat_sync_by_cyc[i] = 0;
         gamepak_page_us = 0;
     }
     GP_PERF_WORKERS();
