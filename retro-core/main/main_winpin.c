@@ -51,6 +51,13 @@ static void event_handler(int event, void *arg)
 {
     if (event == RG_EVENT_REDRAW)
         rg_display_submit(currentUpdate, 0);
+    // Every ordinary way out comes through here before the card is released: Quit, MENU while loading, sleep, shut down
+    if (event == RG_EVENT_SHUTDOWN)
+    {
+        if (winpin_settings_serial() != settingsSaved)
+            winpin_settings_save(settingsFile);
+        winpin_close();
+    }
 }
 
 static bool screenshot_handler(const char *filename, int width, int height)
