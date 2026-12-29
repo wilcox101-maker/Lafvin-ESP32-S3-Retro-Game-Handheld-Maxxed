@@ -23,10 +23,11 @@ TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 	SoundIndexP2 = visual.SoundIndex3;
 	HardHitSoundId = visual.Kicker.HardHitSoundId;
 	Threshold = 1000000000.0;
-	MaxPullback = 100;
+	// Full Tilt's other tables: half the pull, as in the original program
+	MaxPullback = pb::FullTiltTable ? 50 : 100;
 	Elasticity = 0.5f;
 	Smoothness = 0.5f;
-	PullbackIncrement = static_cast<int>(100.0 / (ListBitmap->size() * 8.0));
+	PullbackIncrement = std::max(1, static_cast<int>(MaxPullback / (ListBitmap->size() * 8.0)));
 	Unknown4F = 0.025f;
 	float* floatArr = loader::query_float_attribute(groupIndex, 0, 601);
 	table->PlungerPositionX = floatArr[0];
@@ -35,6 +36,14 @@ TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 
 void TPlunger::Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef, TEdgeSegment* edge)
 {
+	if (Relaunch)
+	{
+		Relaunch--;
+		coef = RandFloat() * MaxPullback * 0.1f + MaxPullback;
+		maths::basic_collision(ball, nextPosition, direction, Elasticity, Smoothness, 0.0f, coef);
+		Message(1005, 0.0);
+		return;
+	}
 	if (PinballTable->TiltLockFlag)
 		Message(1017, 0.0);
 	coef = RandFloat() * Boost * 0.1f + Boost; // it is intended that the passed in coef is never used!
@@ -54,7 +63,36 @@ int TPlunger::Message(int code, float value)
 			PullbackTimer(0, this);
 		}
 		return 0;
+	case 1018:
+		// Full Tilt: feed one more ball after "value" seconds and fire it at once
+		Relaunch++;
+		if (BallFeedTimer_)
+			timer::kill(BallFeedTimer_);
+		BallFeedTimer_ = timer::set(value, this, BallFeedTimer);
+		loader::play_sound(SoundIndexP1);
+		if (!PullbackTimer_)
+			PullbackTimer(0, this);
+		return 0;
+	case 1011:
+		Relaunch = 0;
+		break;
 	case 1015:
+		if (pb::FullTiltTable)
+		{
+			BallFeedTimer_ = 0;
+			if (PinballTable->BallCountNear(PinballTable->PlungerPositionX, PinballTable->PlungerPositionY,
+			                                PinballTable->CollisionCompOffset * 1.2f))
+			{
+				BallFeedTimer_ = timer::set(1.0f, this, BallFeedTimer);
+				return 0;
+			}
+			if (PinballTable->AddBall(PinballTable->PlungerPositionX, PinballTable->PlungerPositionY))
+				PinballTable->MultiballCount++;
+			PinballTable->BallInSink = 0;
+			pb::tilt_no_more();
+			control::handler(code, this);
+			return 0;
+		}
 		{
 			auto ball = PinballTable->BallList.at(0);
 			ball->Message(1024, 0.0);
@@ -83,8 +121,11 @@ int TPlunger::Message(int code, float value)
 	case 1010:
 	case 1024:
 		{
+			if (code != 1024 && Relaunch)
+				return 0; // the ball on its way fires itself
 			if (code == 1024)
 			{
+				Relaunch = 0;
 				if (BallFeedTimer_)
 					timer::kill(BallFeedTimer_);
 				BallFeedTimer_ = 0;

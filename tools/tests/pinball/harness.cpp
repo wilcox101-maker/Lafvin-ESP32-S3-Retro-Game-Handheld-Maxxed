@@ -26,10 +26,12 @@ int main(int argc, char **argv)
 {
     if (argc < 2)
     {
-        printf("usage: harness FOLDER/ [frames] [idle]   (FOLDER holds PINBALL.DAT; pictures go to the current folder;\n"
-               "       with a third word no button is pressed, so the sound file holds the music alone)\n");
+        printf("usage: harness FOLDER/ [frames] [idle|soak]   (FOLDER holds PINBALL.DAT; pictures go to the current folder;\n"
+               "       with \"idle\" no button is pressed, so the sound file holds the music alone;\n"
+               "       with \"soak\" the buttons are pressed at made-up moments, for long unattended runs)\n");
         return 2;
     }
+    const bool soak = argc > 3 && !strcmp(argv[3], "soak");
     const int rate = 22050, frames = argc > 2 ? atoi(argv[2]) : 1500;
     const char *error = pin_init(argv[1], rate);
     if (error)
@@ -42,7 +44,21 @@ int main(int argc, char **argv)
     for (int n = 0; n < frames; n++)
     {
         // Every 10 seconds: hold the plunger for a second and a bit. The flippers take turns all the time.
-        uint32_t pad = argc > 3 ? 0 : (n % 600 > 300 && n % 600 < 380 ? PIN_KEY_PLUNGER : 0) | (n / 20 % 2 ? PIN_KEY_LEFT : PIN_KEY_RIGHT);
+        uint32_t pad = argc > 3 && !soak ? 0 : (n % 600 > 300 && n % 600 < 380 ? PIN_KEY_PLUNGER : 0) | (n / 20 % 2 ? PIN_KEY_LEFT : PIN_KEY_RIGHT);
+        if (soak)
+        {
+            // Long unattended play: each flipper flips at made-up moments, the plunger fires every four seconds,
+            // a bump now and then, and a new game every three minutes. Same buttons on every run.
+            static uint32_t seed = 12345, held = 0;
+            seed = seed * 1664525u + 1013904223u;
+            if ((seed >> 24) < 20)
+                held ^= PIN_KEY_LEFT;
+            if ((seed >> 16 & 255) < 20)
+                held ^= PIN_KEY_RIGHT;
+            pad = held | (n % 240 < 70 ? PIN_KEY_PLUNGER : 0) | ((seed >> 8 & 4095) == 7 ? PIN_KEY_NUDGE_UP : 0);
+            if (n % 10800 == 10799)
+                pin_new_game();
+        }
         pin_frame(pad, 1000.0f / 60.0f);
         int count = rate * (n + 1) / 60 - rate * n / 60;
         pin_audio(samples.data(), count);
@@ -54,7 +70,7 @@ int main(int argc, char **argv)
             printf("frame %d: a score went into the high score list; best is now %d\n", n, pin_high_score(0));
 
         // PIN_NO_PICTURES=1 leaves the pictures out, for long runs
-        if (!getenv("PIN_NO_PICTURES") && (n % 60 == 59 || n == frames - 1))
+        if (!getenv("PIN_NO_PICTURES") && ((soak ? n % 1800 == 1799 : n % 60 == 59) || n == frames - 1))
         {
             int w, h;
             const uint8_t *picture = pin_picture(&w, &h);

@@ -86,7 +86,9 @@ void zdrv::paint(int width, int height, gdrv_bitmap8* dstBmp, int dstBmpXOff, in
 	{
 		for (int x = width; x > 0; --x)
 		{
-			if (*dstPtrZ >= *srcPtrZ)
+			// A pixel that is both "no colour" and "no depth" is the empty part of a cut-out picture: where the screen
+			// behind it is empty too (beside the table) it used to be drawn as white
+			if (*dstPtrZ >= *srcPtrZ && !(*srcPtrZ == 0xFFFF && *srcPtr == 0xFF))
 			{
 				*dstPtr = *srcPtr;
 				*dstPtrZ = *srcPtrZ;

@@ -141,3 +141,12 @@ int timer::check()
 	}
 	return index;
 }
+
+float timer::time_left(int timerId)
+{
+	auto current = ActiveList;
+	for (int index = 0; index < Count && current; ++index, current = current->NextTimer)
+		if (current->TimerId == timerId)
+			return std::max(0, current->TargetTime - pb::time_ticks) / 1000.0f;
+	return 0.0f;
+}

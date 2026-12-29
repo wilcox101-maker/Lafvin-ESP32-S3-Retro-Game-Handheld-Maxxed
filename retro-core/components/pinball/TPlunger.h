@@ -17,6 +17,7 @@ public:
 
 	int PullbackTimer_;
 	int BallFeedTimer_;
+	int Relaunch{}; // Full Tilt: balls still to be fed and fired without the player
 	int MaxPullback;
 	int PullbackIncrement;
 	float Unknown4F;

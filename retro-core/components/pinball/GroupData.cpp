@@ -115,35 +115,38 @@ void GroupData::SplitSplicedBitmap(const gdrv_bitmap8& srcBmp, gdrv_bitmap8& bmp
 	auto tableWidth = fullscrn::resolution_array[srcBmp.Resolution].TableWidth;
 	auto src = reinterpret_cast<uint16_t*>(srcBmp.IndexedBmpPtr);
 	auto srcChar = reinterpret_cast<char**>(&src);
-	for (int dstInd = 0;;)
+	// The file gives each run of pixels as a step from the end of the last run, counted along rows as wide as the
+	// table. Keeping the place in table rows and turning it into (row, column) also covers a step across several
+	// empty rows, which one picture of Dragon's Keep has (the k4zmu2a code this comes from takes off one row only
+	// and writes past the picture there).
+	for (int place = 0;;)
 	{
-		auto stride = static_cast<int16_t>(*src++);
-		if (stride < 0)
+		auto step = static_cast<int16_t>(*src++);
+		if (step < 0)
 			break;
-
-		// Stride is in terms of dst stride, hardcoded to match vScreen width in current resolution
-		if (stride > bmp.Width)
-		{
-			stride += bmp.Width - tableWidth;
-			assertm(stride >= 0, "Spliced bitmap: negative computed stride");
-		}
-
-		dstInd += stride;
+		place += step;
+		int row = place / tableWidth, column = place % tableWidth;
 		for (auto count = *src++; count; count--)
 		{
 			auto depth = *src++;
-			bmp.IndexedBmpPtr[dstInd] = **srcChar;
-			zMap.ZPtr1[dstInd] = depth;
-
+			if (row < bmp.Height && column < bmp.Width)
+			{
+				int dstInd = row * bmp.Stride + column;
+				bmp.IndexedBmpPtr[dstInd] = **srcChar;
+				zMap.ZPtr1[dstInd] = depth;
+			}
 			(*srcChar)++;
-			dstInd++;
+			column++;
+			place++;
 		}
 	}
 }
 
 void GroupData::SetBitmap(gdrv_bitmap8* bmp)
 {
-	assertm(Bitmaps[bmp->Resolution] == nullptr, "GroupData: bitmap override");
+	// Full Tilt's other tables give the ball a second picture of the same size; the first one is the ball
+	if (Bitmaps[bmp->Resolution] != nullptr)
+		return;
 	Bitmaps[bmp->Resolution] = bmp;
 
 	auto zMap = ZMaps[bmp->Resolution];

@@ -7,12 +7,14 @@
 #include "render.h"
 #include "timer.h"
 #include "TPinballTable.h"
+#include "TFullTilt.h"
 
 TLight::TLight(TPinballTable* table, int groupIndex) : TPinballComponent(table, groupIndex, true)
 {
 	Timer1 = 0;
 	FlasherActive = 0;
 	Timer2 = 0;
+	ShowTimer = 0;
 	Flasher.Timer = 0;
 	Reset();
 	float* floatArr1 = loader::query_float_attribute(groupIndex, 0, 900);
@@ -68,12 +70,12 @@ int TLight::Message(int code, float value)
 	case 0:
 		BmpIndex1 = 0;
 		if (FlasherActive == 0 && !FlasherFlag1 && !FlasherFlag2)
-			render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[0]);
+			render::sprite_set_bitmap(Flasher.Sprite, Flasher.BmpArr[0]);
 		break;
 	case 1:
 		BmpIndex1 = 1;
 		if (FlasherActive == 0 && !FlasherFlag1 && !FlasherFlag2)
-			render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[1]);
+			render::sprite_set_bitmap(Flasher.Sprite, Flasher.BmpArr[1]);
 		break;
 	case 2:
 		return BmpIndex1;
@@ -117,7 +119,7 @@ int TLight::Message(int code, float value)
 			}
 			else
 			{
-				render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[0]);
+				render::sprite_set_bitmap(Flasher.Sprite, Flasher.BmpArr[0]);
 			}
 			FlasherFlag1 = 1;
 			FlasherFlag2 = 0;
@@ -134,7 +136,7 @@ int TLight::Message(int code, float value)
 			}
 			else
 			{
-				render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[1]);
+				render::sprite_set_bitmap(Flasher.Sprite, Flasher.BmpArr[1]);
 			}
 			FlasherFlag2 = 1;
 			FlasherFlag1 = 0;
@@ -164,7 +166,7 @@ int TLight::Message(int code, float value)
 		{
 			bmpIndex = Flasher.BmpIndex;
 		}
-		render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[bmpIndex]);
+		render::sprite_set_bitmap(Flasher.Sprite, Flasher.BmpArr[bmpIndex]);
 		break;
 	case 12:
 		bmpIndex = BmpIndex2 + 1;
@@ -187,7 +189,7 @@ int TLight::Message(int code, float value)
 		FlasherActive = 0;
 		FlasherFlag1 = 0;
 		FlasherFlag2 = 0;
-		render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[BmpIndex1]);
+		render::sprite_set_bitmap(Flasher.Sprite, Flasher.BmpArr[BmpIndex1]);
 		break;
 	case 15:
 		TurnOffAfterFlashingFg = 0;
@@ -228,6 +230,34 @@ int TLight::Message(int code, float value)
 	case 23:
 		MessageField = static_cast<int>(floor(value));
 		break;
+	// Full Tilt, for light shows: look lit or dark without touching the light's real state. While it lasts the
+	// light's own drawing goes nowhere (Flasher.Sprite is null). Same idea as k4zmu2a's TLightFtTmpOverride codes.
+	case FtLiteShowLit:
+	case FtLiteShowDark:
+		if (ShowTimer)
+			timer::kill(ShowTimer);
+		ShowTimer = 0;
+		Flasher.Sprite = nullptr;
+		render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[code == FtLiteShowLit]);
+		if (value > 0.0f)
+			ShowTimer = timer::set(value, this, ShowExpired);
+		break;
+	case FtLiteShowEnd:
+		if (ShowTimer)
+			timer::kill(ShowTimer);
+		ShowTimer = 0;
+		if (!Flasher.Sprite)
+		{
+			Flasher.Sprite = RenderSprite;
+			if (FlasherActive)
+				bmpIndex = Flasher.BmpIndex;
+			else if (FlasherFlag1)
+				bmpIndex = 0;
+			else
+				bmpIndex = FlasherFlag2 ? 1 : BmpIndex1;
+			render::sprite_set_bitmap(RenderSprite, Flasher.BmpArr[bmpIndex]);
+		}
+		break;
 	default:
 		break;
 	}
@@ -252,6 +282,9 @@ void TLight::Reset()
 	FlasherFlag2 = 0;
 	FlasherActive = 0;
 	TurnOffAfterFlashingFg = 0;
+	if (ShowTimer)
+		timer::kill(ShowTimer);
+	ShowTimer = 0;
 	render::sprite_set_bitmap(RenderSprite, nullptr);
 	Flasher.Sprite = RenderSprite;
 	Flasher.BmpArr[0] = nullptr;
@@ -260,6 +293,13 @@ void TLight::Reset()
 	Flasher.Unknown4 = 0;
 	Flasher.Unknown3 = 0;
 	MessageField = 0;
+}
+
+void TLight::ShowExpired(int timerId, void* caller)
+{
+	auto light = static_cast<TLight*>(caller);
+	light->ShowTimer = 0;
+	light->Message(FtLiteShowEnd, 0.0f);
 }
 
 void TLight::schedule_timeout(float time)
@@ -278,7 +318,7 @@ void TLight::TimerExpired(int timerId, void* caller)
 	auto light = static_cast<TLight*>(caller);
 	if (light->FlasherActive)
 		flasher_stop(&light->Flasher, -1);
-	render::sprite_set_bitmap(light->RenderSprite, light->Flasher.BmpArr[light->BmpIndex1]);
+	render::sprite_set_bitmap(light->Flasher.Sprite, light->Flasher.BmpArr[light->BmpIndex1]);
 	light->FlasherFlag1 = 0;
 	light->FlasherFlag2 = 0;
 	light->FlasherActive = 0;

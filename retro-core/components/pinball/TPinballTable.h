@@ -42,6 +42,8 @@ public:
 
 	TFlipper* FlipperL;
 	TFlipper* FlipperR;
+	// Every flipper on each side (Full Tilt's other tables have three and four)
+	std::vector<TFlipper*> FlippersL, FlippersR;
 	scoreStruct* CurScoreStruct;
 	scoreStruct* ScoreBallcount;
 	scoreStruct* ScorePlayerNumber1;
@@ -88,6 +90,11 @@ public:
 	int UnknownP75{};
 	int BallLockedCounter{};
 	int MultiballFlag;
+	// Full Tilt tables other than Cadet: balls in play, and more than one ball at a time
+	// (after k4zmu2a's SpaceCadetPinball, MIT: TPinballTable::AddBall and BallCountInRect)
+	int MultiballCount{};
+	TBall* AddBall(float x, float y);
+	int BallCountNear(float x, float y, float margin);
 	int UnknownP78{};
 	int ReplayActiveFlag{};
 	int ReplayTimer;

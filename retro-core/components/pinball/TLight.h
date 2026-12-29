@@ -36,6 +36,8 @@ public:
 	void schedule_timeout(float time);
 
 	static void TimerExpired(int timerId, void* caller);
+	static void ShowExpired(int timerId, void* caller);
+	int ShowTimer;
 	static void flasher_stop(flasher_type* flash, int bmpIndex);
 	static void flasher_start(struct flasher_type* flash, int bmpIndex);	
 	static void flasher_callback(int timerId, void* caller);

@@ -9,6 +9,7 @@
 #include "timer.h"
 #include "TPinballTable.h"
 #include "TTableLayer.h"
+#include "TFullTilt.h"
 
 THole::THole(TPinballTable* table, int groupIndex) : TCollisionComponent(table, groupIndex, false)
 {
@@ -44,7 +45,7 @@ THole::THole(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 
 	/*Full tilt hack - FieldFlag should be on*/
 	if (pb::FullTiltMode)
-		FieldFlag = 1;
+		FieldFlag = pb::FullTiltTable ? 1 << FieldFlag : 1;
 
 	Circle.RadiusSq = visual.FloatArr[2] * visual.FloatArr[2];
 	circle.RadiusSq = Circle.RadiusSq;
@@ -67,6 +68,12 @@ int THole::Message(int code, float value)
 		Timer = 0;
 		BallCapturedSecondStage = 1;
 	}
+	if (code == FtHoleRelease && BallCapturedFlag && !BallCapturedSecondStage)
+	{
+		if (Timer)
+			timer::kill(Timer);
+		Timer = timer::set(std::max(value, 0.0f), this, TimerExpired);
+	}
 	return 0;
 }
 
@@ -84,7 +91,11 @@ void THole::Collision(TBall* ball, vector_type* nextPosition, vector_type* direc
 
 		// Ramp hole has no delay in FT.
 		auto captureTime = pb::FullTiltMode ? 0 : 0.5f;
-		Timer = timer::set(captureTime, this, TimerExpired);
+		// On the other Full Tilt tables the hole holds the ball for its own time (attribute 407), and a negative
+		// time means it waits for the table's rules to release it
+		if (pb::FullTiltTable)
+			captureTime = Unknown3;
+		Timer = captureTime < 0.0f ? 0 : timer::set(captureTime, this, TimerExpired);
 
 		if (!PinballTable->TiltLockFlag)
 		{

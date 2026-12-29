@@ -73,8 +73,7 @@ OPTION > High scores shows the list.
 
 - No save state.
 - One player only (the game's two to four player mode has no menu here).
-- Full Tilt! Pinball's other two tables (the pirate and dragon ones) are not handled: their rules exist only inside
-  that game's own programs.
+- Full Tilt! Pinball's other two tables are not in the Pinball tab yet: see "Full Tilt!'s other two tables" below.
 
 ## The Full Tilt! Pinball version of the table
 
@@ -91,3 +90,27 @@ them than the code this port started from) have not been gone through, and it ha
 
 [`tools/tests/pinball`](../../tools/tests/pinball/README.md) runs the same engine with no screen, presses the
 buttons by script and writes pictures and the sound to files.
+
+## Full Tilt!'s other two tables
+
+Full Tilt! Pinball also has Dragon's Keep and Skulduggery. All three tables run on one engine, but these two use
+kinds of parts that Space Cadet does not have, and each has its own rules. Their files are not in this repository
+either: the engine reads your own `DRAGON.DAT` or `PIRATES.DAT`, and nothing from them was copied here.
+
+State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit, not yet offered in the Pinball tab:
+
+- Dragon's Keep plays with its own rules (`ft_dragon.cpp`): the skill shot, the sword and ball saver, the quests
+  (gems, wizard, prison, gargoyle, well, dragon), the locks and the two-, three- and four-ball play, bonus count and
+  jackpots. The rules were written afresh from a reading of the game program; they are not a copy of it. In a
+  16-minute unattended run the skill shot, the gems quest, two-ball play, the bonus count and game over were all
+  seen; the other quests have not come up in a test yet, and none of it has been compared side by side with the
+  original running.
+- The words in the message box are read from your own `DRAGON.EXE`, which must sit next to `DRAGON.DAT`
+  (`ft_text.cpp`); without it the table plays and the box stays empty. No text of the game is in this repository.
+- New part kinds (`TFullTilt.cpp`): the line that moves a ball between the table's levels, the accelerator, the
+  diverter, the blocker with several shapes, and the light sweep. Also: three or more flippers, throw directions
+  given as two points, ramps without an entrance line, lights that look lit or dark for a show without losing their
+  state, holes that wait for the rules, and several balls at once (`TPinballTable::AddBall`, after k4zmu2a's).
+- Not there yet for Dragon's Keep: the small pictures the original draws in the message box, its music, and a
+  measurement of memory on the kit.
+- Still to build: Skulduggery's magnets, self-firing launcher and fourth flipper, and its rule set.
