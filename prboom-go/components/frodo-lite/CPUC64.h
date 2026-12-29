@@ -61,16 +61,7 @@ public:
 
 	// Set pointers to other objects
 	void SetChips(MOS6569 * vic, MOS6581 * sid, MOS6526_1 * cia1, MOS6526_2 * cia2,
-	              Cartridge * cart, IEC * iec, Tape * tape)
-	{
-		the_vic = vic;
-		the_sid = sid;
-		the_cia1 = cia1;
-		the_cia2 = cia2;
-		the_cart = cart;
-		the_iec = iec;
-		the_tape = tape;
-	}
+	              Cartridge * cart, IEC * iec, Tape * tape);
 
 #ifdef FRODO_SC
 	void EmulateCycle();				// Emulate one clock cycle
@@ -138,7 +129,8 @@ private:
 
 	uint8_t * ram;			// Pointer to main RAM
 	uint8_t * basic_rom;	// Pointers to ROMs
-	uint8_t * kernal_rom;
+	uint8_t * kernal_rom;		// KERNAL, or the cartridge's ROMH in Ultimax mode
+	uint8_t * builtin_kernal;
 	uint8_t * char_rom;
 	uint8_t * color_ram;	// Pointer to color RAM
 

@@ -312,11 +312,25 @@ void MOS6569::make_mc_table()
 inline uint8_t *MOS6569::get_physical(uint16_t adr)
 {
 	int va = adr | cia_vabase;
+	if (ultimax_rom) {
+		return (va & 0x3000) == 0x3000 ? ultimax_rom + (va & 0x0fff) : ram + va;
+	}
 	if ((va & 0x7000) == 0x1000) {
 		return char_rom + (va & 0x0fff);
 	} else {
 		return ram + va;
 	}
+}
+
+
+/*
+ *  Ultimax cartridge inserted or removed
+ */
+
+void MOS6569::SetUltimaxROM(uint8_t *rom)
+{
+	ultimax_rom = rom;
+	ChangedVA(cia_vabase >> 14);
 }
 
 
@@ -1303,7 +1317,13 @@ unsigned MOS6569::EmulateLine(int & retCyclesLeft)
 			border_on = false;
 		}
 
-		if (!border_on) {
+		if (skip_picture && !sprite_on) {	// Sprites are drawn even so, for their collisions
+
+			if (!border_on && display_state) {
+				vc += 40;
+			}
+
+		} else if (!border_on) {
 
 			// Display window contents
 			uint8_t *p = chunky_ptr + COL40_XSTART;		// Pointer in chunky display buffer

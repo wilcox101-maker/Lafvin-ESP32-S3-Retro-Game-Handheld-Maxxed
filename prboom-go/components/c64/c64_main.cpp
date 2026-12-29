@@ -38,6 +38,7 @@ static uint32_t pad;
 
 static int joy_port, button_b, button_start, sid_type;
 static bool exact_drive;
+static bool fast_tape;
 
 static std::string note;
 static int note_frames;
@@ -278,17 +279,43 @@ static rg_gui_event_t sid_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t fast_tape_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        fast_tape = !fast_tape;
+        rg_settings_set_number(NS_FILE, "FastTape", fast_tape);
+    }
+    strcpy(option->value, fast_tape ? "On" : "Off");
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t rewind_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event != RG_DIALOG_ENTER)
+        return RG_DIALOG_VOID;
+    c64_change_tape(TheC64, ThePrefs.TapePath);
+    FrodoNotify("TAPE AT START");
+    return RG_DIALOG_CANCEL;
+}
+
+// arg 0 = disk, 1 = tape
 static rg_gui_event_t disk_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
+    const bool tape = option->arg == 1;
+    const std::string &path = tape ? ThePrefs.TapePath : ThePrefs.DrivePath[0];
     if (event == RG_DIALOG_ENTER)
     {
-        const std::string next = NextDiskImageFile(ThePrefs.DrivePath[0]);
-        if (next.empty() || next == ThePrefs.DrivePath[0])
-            rg_gui_alert("Next disk", "No other side found. The files\nof a game need the same name\nwith a different number or\nletter at the end.");
+        const std::string next = NextDiskImageFile(path);
+        if (next.empty() || next == path)
+            rg_gui_alert(option->label, "No other side found. The files\nof a game need the same name\nwith a different number or\nletter at the end.");
         else
         {
-            c64_change_disk(TheC64, next);
-            FrodoNotify("DISK: " + next.substr(next.rfind('/') + 1));
+            if (tape)
+                c64_change_tape(TheC64, next);
+            else
+                c64_change_disk(TheC64, next);
+            FrodoNotify((tape ? "TAPE: " : "DISK: ") + next.substr(next.rfind('/') + 1));
             return RG_DIALOG_CANCEL;
         }
         return RG_DIALOG_REDRAW;
@@ -305,6 +332,12 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t){0, "Sound chip", (char *)"-", RG_DIALOG_FLAG_NORMAL, &sid_cb};
     if (!ThePrefs.DrivePath[0].empty())
         *dest++ = (rg_gui_option_t){0, "Next disk", NULL, RG_DIALOG_FLAG_NORMAL, &disk_cb};
+    if (!ThePrefs.TapePath.empty())
+    {
+        *dest++ = (rg_gui_option_t){0, "Fast tape", (char *)"-", RG_DIALOG_FLAG_NORMAL, &fast_tape_cb};
+        *dest++ = (rg_gui_option_t){1, "Next tape", NULL, RG_DIALOG_FLAG_NORMAL, &disk_cb};
+        *dest++ = (rg_gui_option_t){0, "Rewind tape", NULL, RG_DIALOG_FLAG_NORMAL, &rewind_cb};
+    }
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
@@ -348,7 +381,7 @@ static void run(void)
     // Not static: that would take memory from Doom, which shares this app
     int16_t *mono = (int16_t *)rg_alloc(SAMPLES * sizeof(int16_t), MEM_FAST);
     rg_audio_frame_t *stereo = (rg_audio_frame_t *)rg_alloc(SAMPLES * sizeof(rg_audio_frame_t), MEM_FAST);
-    int skipped = 0;
+    int skipped = 0, silence = 0;
 
     for (int frame = 1;; ++frame)
     {
@@ -357,6 +390,10 @@ static void run(void)
         pad = c64_selftest_keys(frame);
 #endif
         const int64_t start = rg_system_timer();
+
+        // While a tape loads: as fast as it goes, without sound and with one picture in ten
+        const bool hurry = fast_tape && TheC64->TapeLoading();
+        TheC64->SkipPicture(hurry && skipped < 9);
 
         c64_media_frame(TheC64, frame);
         TheC64->EmulateFrame(mono, SAMPLES);
@@ -367,7 +404,12 @@ static void run(void)
         if (note_frames > 0)
             --note_frames;
         // The screen still busy with the last picture: leave this one out, unless that went on for too long
-        if (TheC64->TakeFrame() && (rg_display_sync(false) || skipped >= 4) && app->frameskip <= skipped)
+        if (hurry && skipped < 9)
+        {
+            TheC64->TakeFrame();
+            ++skipped;
+        }
+        else if (TheC64->TakeFrame() && (rg_display_sync(false) || skipped >= 4) && app->frameskip <= skipped)
         {
             draw_overlays((uint8_t *)drawing->data + drawing->offset);
             shown = drawing;
@@ -379,6 +421,18 @@ static void run(void)
             ++skipped;
 
         rg_system_tick(rg_system_timer() - start);
+
+        // Without new samples the sound hardware repeats its last ones: leave it with silence
+        if (!hurry)
+            silence = 0;
+        else if (++silence <= 3)
+            memset(mono, 0, SAMPLES * sizeof(int16_t));
+        else
+        {
+            if (skipped == 0)
+                rg_task_delay(1); // nothing else here waits: let the system's own tasks run
+            continue;
+        }
 
         for (int i = 0; i < SAMPLES; ++i)
             stereo[i].left = stereo[i].right = mono[i];
@@ -403,6 +457,7 @@ extern "C" void c64_main(void)
     button_b = (unsigned)rg_settings_get_number(NS_FILE, "ButtonB", 0) % BUTTON_KEYS;
     button_start = (unsigned)rg_settings_get_number(NS_FILE, "ButtonStart", 3) % BUTTON_KEYS;
     sid_type = (unsigned)rg_settings_get_number(NS_APP, "SID", SIDTYPE_DIGITAL_6581) % 3;
+    fast_tape = rg_settings_get_number(NS_FILE, "FastTape", 1);
     exact_drive = rg_settings_get_number(NS_FILE, "ExactDrive", 0);
 
     ROMPaths roms;

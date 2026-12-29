@@ -2109,10 +2109,17 @@ bool CreateDiskImageFile(const std::string & path)
 static std::string next_image_file_name(const std::string & path)
 {
 	// The disk number is the last character before the extension (or before the bracket that closes
-	// it): ...Disk1.d64, ...(Disk 1).d64, ...[Side A].d64, ...2.d64. By hand instead of std::regex,
+	// it), for disks and tapes: ...Disk1.d64, ...(Disk 1).d64, ...[Side A].d64, ...2.d64. By hand instead of std::regex,
 	// which is large and recurses once per character.
 	size_t pos = path.rfind('.');
-	if (pos == std::string::npos || path.size() - pos != 4 || pos == 0 || path.compare(pos + 2, 2, "64") != 0) {
+	if (pos == std::string::npos || path.size() - pos != 4 || pos == 0) {
+		return path;
+	}
+	std::string ext = path.substr(pos + 1);
+	for (auto & e : ext) {
+		e = tolower(e);
+	}
+	if (ext.compare(1, 2, "64") != 0 && ext != "tap") {
 		return path;
 	}
 	--pos;
@@ -2124,9 +2131,11 @@ static std::string next_image_file_name(const std::string & path)
 	char & c = next[pos];
 	if (c == 'Z') {
 		c = 'A';
+	} else if (c == 'z') {
+		c = 'a';
 	} else if (c == '9') {
 		c = '1';
-	} else if ((c >= 'A' && c < 'Z') || (c >= '1' && c < '9')) {
+	} else if ((c >= 'A' && c < 'Z') || (c >= 'a' && c < 'z') || (c >= '1' && c < '9')) {
 		++c;
 	}
 	return next;

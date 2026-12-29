@@ -12,4 +12,9 @@ Changed for this firmware:
 - No ROMs are built in. The patches for the fast drive and the automatic start go only into Commodore's ROMs, told by
   the checksum of the patched places; other ROMs are left alone and `StartProgram()` starts the game.
 - Saved states also hold the NMI line and the cycles borrowed from the next line, so a loaded game continues exactly.
+- Ultimax cartridges: their upper ROM takes the KERNAL's place and is what the VIC sees at $3000 of every bank
+  (CPU side as in `esp32cbm`'s memory table; VIC side: c64preservation.com, "Ultimax", has $F000 seen at $3000).
+  Writes under the cartridge still reach RAM, which a real Ultimax does not have there.
+- `C64::TapeLoading()` counts the tape pulses the program has noticed, and `SkipPicture()` leaves out drawing on lines
+  without sprites: for loading tapes at more than the original speed.
 - `std::regex`, `std::format` and file streams are gone from the kit's build: 280 KB less flash.

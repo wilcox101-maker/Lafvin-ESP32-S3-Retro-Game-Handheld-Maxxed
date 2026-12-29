@@ -54,6 +54,7 @@ public:
 	uint8_t PBOut() const { return prb | ~ddrb; }
 
 	void TriggerFlagLine();
+	unsigned TakeFlagsRead() { unsigned n = flags_read; flags_read = 0; return n; }	// FLAG pulses the program has noticed
 
 protected:
 	uint8_t read_register(uint8_t reg);
@@ -66,6 +67,7 @@ protected:
 	void check_tod_alarm();
 
 	MOS6510 * the_cpu;	// Pointer to CPU object
+	unsigned flags_read = 0;	// For TakeFlagsRead()
 
 	// Registers
 	uint8_t pra, prb, ddra, ddrb;
@@ -255,6 +257,9 @@ inline void MOS6526::set_int_flag(uint8_t flag)
 
 inline void MOS6526::TriggerFlagLine()
 {
+	if (! (icr & 0x10)) {	// The program has read $dc0d since the pulse before
+		++flags_read;
+	}
 	set_int_flag(0x10);
 }
 

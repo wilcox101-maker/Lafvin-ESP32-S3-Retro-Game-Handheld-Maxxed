@@ -68,7 +68,7 @@
  */
 
 MOS6510::MOS6510(C64 *c64, uint8_t *Ram, uint8_t *Basic, uint8_t *Kernal, uint8_t *Char, uint8_t *Color)
- : the_c64(c64), ram(Ram), basic_rom(Basic), kernal_rom(Kernal), char_rom(Char), color_ram(Color)
+ : the_c64(c64), ram(Ram), basic_rom(Basic), kernal_rom(Kernal), builtin_kernal(Kernal), char_rom(Char), color_ram(Color)
 {
 	a = x = y = 0;
 	sp = 0xff;
@@ -87,6 +87,28 @@ MOS6510::MOS6510(C64 *c64, uint8_t *Ram, uint8_t *Basic, uint8_t *Kernal, uint8_
 
 	borrowed_cycles = 0;
 	dfff_byte = 0x55;
+}
+
+
+/*
+ *  Set pointers to other objects
+ */
+
+void MOS6510::SetChips(MOS6569 * vic, MOS6581 * sid, MOS6526_1 * cia1, MOS6526_2 * cia2,
+                       Cartridge * cart, IEC * iec, Tape * tape)
+{
+	the_vic = vic;
+	the_sid = sid;
+	the_cia1 = cia1;
+	the_cia2 = cia2;
+	the_cart = cart;
+	the_iec = iec;
+	the_tape = tape;
+
+	// An Ultimax cartridge takes the place of the KERNAL and of the VIC's $3000..$3fff
+	uint8_t * romh = cart->UltimaxROMH();
+	kernal_rom = romh ? romh : builtin_kernal;
+	vic->SetUltimaxROM(romh ? romh + 0x1000 : nullptr);
 }
 
 
@@ -264,6 +286,11 @@ void MOS6510::new_config()
 	}
 	io_in = (port & 3) && (port & 4);
 
+	if (the_cart->notEXROM && !the_cart->notGAME) {	// Ultimax: the processor port changes nothing
+		basic_in = char_in = false;
+		kernal_in = io_in = true;
+	}
+
 	bool tape_motor = (port & 0x20) == 0;
 	the_tape->SetMotor(tape_motor);
 }
@@ -278,7 +305,7 @@ inline uint8_t MOS6510::read_byte_io(uint16_t adr)
 	switch (adr >> 12) {
 		case 0x8:	// Cartridge ROML or RAM
 		case 0x9:
-			if (the_cart->notEXROM) {
+			if (the_cart->notEXROM && the_cart->notGAME) {
 				return ram[adr];
 			} else {
 				return the_cart->ReadROML(adr & 0x1fff, ram[adr], basic_in);

@@ -3,6 +3,7 @@
 
 hello.prg / hello.t64   green border, then "OK" at the top left of the screen
 hello.crt               the same as an 8 KB cartridge
+ultimax.crt             the same as an Ultimax cartridge: runs without a KERNAL, letters from its own ROM
 saver.d64               a program that saves the 16 bytes at $C000 to its own disk as "OUT",
                         then turns the border green (KERNAL said yes) or red (error)
 """
@@ -66,4 +67,19 @@ rom += hello(0x8000 + len(rom))
 crt = b"C64 CARTRIDGE   " + struct.pack(">IHHBB", 64, 0x100, 0, 0, 1) + bytes(6) + b"HELLO".ljust(32, b"\0")
 crt += b"CHIP" + struct.pack(">IHHHH", 0x2010, 0, 0, 0x8000, 0x2000) + rom.ljust(0x2000, b"\xff")
 open(out + "hello.crt", "wb").write(crt)
+# Ultimax: 4 KB at $F000, seen by the CPU at $E000 too and by the VIC at $3000 (letters 11 and 15 only, the rest empty)
+boot = bytes([0x78, 0xA2, 0xFF, 0x9A, 0xD8])                              # sei / ldx #$ff / txs / cld
+boot += bytes([0xA9, 0x7F, 0x8D, 0x0D, 0xDC, 0xA9, 3, 0x8D, 2, 0xDD, 0x8D, 0, 0xDD])  # no CIA interrupts, VIC bank 0
+boot += bytes([0xA9, 0x1B, 0x8D, 0x11, 0xD0, 0xA9, 8, 0x8D, 0x16, 0xD0, 0xA9, 0x1C, 0x8D, 0x18, 0xD0])  # screen $0400, letters $3000
+boot += bytes([0xA9, 6, 0x8D, 0x21, 0xD0, 0xA9, 0, 0xAA, 0x9D, 0, 4, 0x9D, 0, 5, 0x9D, 0, 6, 0x9D, 0, 7, 0xE8, 0xD0, 0xF1])
+at = 0xE800 + len(boot)
+upper = bytearray(0x1000)
+upper[11 * 8:12 * 8] = bytes([0x66, 0x6C, 0x78, 0x70, 0x78, 0x6C, 0x66, 0])
+upper[15 * 8:16 * 8] = bytes([0x3C, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3C, 0])
+code = boot + hello(at)
+upper[0x800:0x800 + len(code)] = code
+upper[0xFFA:0x1000] = struct.pack("<HHH", 0xE800, 0xE800, 0xE800)
+crt = b"C64 CARTRIDGE   " + struct.pack(">IHHBB", 64, 0x100, 0, 1, 0) + bytes(6) + b"ULTIMAX".ljust(32, b"\0")
+crt += b"CHIP" + struct.pack(">IHHHH", 0x1010, 0, 0, 0xF000, 0x1000) + upper
+open(out + "ultimax.crt", "wb").write(crt)
 open(out + "saver.d64", "wb").write(d64(b"SAVER", b"\x01\x08" + BASIC + saver(0x080D)))
