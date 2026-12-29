@@ -26,3 +26,6 @@ if(GBSP_CORE STREQUAL "s3")
     set_source_files_properties(cpu_threaded.c PROPERTIES COMPILE_OPTIONS "-Os;-mtext-section-literals")
 endif()
 target_compile_definitions(${COMPONENT_LIB} PRIVATE RG_BUILD_RELEASE=$<BOOL:${RG_BUILD_RELEASE}>)
+if(NOT "$ENV{GBATEST_ROMSUM}" STREQUAL "")   # test aid, see tools/lafvin/gba_qemu.sh
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE GBSP_SELFTEST_ROMSUM=1)
+endif()
