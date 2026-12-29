@@ -40,7 +40,7 @@ Copy the whole folder's files into the card's `roms/pin` folder:
 | D-pad right | Bump the table from the right |
 | START | Pause and carry on; after the last ball, a new game |
 | MENU | The firmware's menu (Reset starts a new game); its top line shows the speed |
-| OPTION | Options: Music on or off |
+| OPTION | Options: Music on or off, High scores |
 
 Too many bumps tilt the table, as on the real thing.
 
@@ -63,9 +63,15 @@ Too many bumps tilt the table, as on the real thing.
   played by a General MIDI sound bank on a PC. OPTION > Music
   turns it off.
 
+## High scores
+
+The five best scores are kept on the card with the kit's other settings, one list for each table file, and survive
+power-off. A score that earns a place goes in when its game ends; the kit has no keyboard, so no name is asked for.
+OPTION > High scores shows the list.
+
 ## Not there yet
 
-- High scores are forgotten at power-off, and there is no save state.
+- No save state.
 - One player only (the game's two to four player mode has no menu here).
 - Full Tilt! Pinball's other two tables are not in the Pinball tab yet: see "Full Tilt!'s other two tables" below.
 
