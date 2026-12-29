@@ -30,8 +30,13 @@ calls. Checked on a PC, with no screen (pictures and sound written to files):
 
 - **Space Ranger** loads, shows its attract mode, starts a one-player game, launches the ball, flips, scores (733,000
   in a scripted minute), drains and serves the next ball. Its sound effects and music play.
-- **Eight more tables** (Hunting, Ice Age, New York, Pool, Parallel Universe, Roller Coaster, San Francisco, Zodiac)
-  ran the same script with no change to the code and all scored. The other 31 were not tried.
+- **All 40 tables** were then put through the same script, with no table-specific code. 38 load, play and score in
+  the 640x480 mode, and each gives identical pictures with 4 MB kept as with all memory present.
+- **Eval and World War** stop while loading in the 640x480 mode: their `MV_G640.BNK` and `WW_G640.BNK` hold
+  800-wide pictures (they are larger than the same tables' `_G800` files), and the game copies 800-byte rows over
+  its own data. The reference emulator stops at the same instruction, so this is the game's files, not the
+  interpreter. Both tables run in the default 800x600 mode, where they ask for 18 and 22 MB and read the swap
+  file heavily at 4 MB kept.
 - The interpreter agrees with Unicorn (QEMU's x86) over 1.8 million instructions compared one by one: start-up,
   unpacking the pictures and the attract mode.
 

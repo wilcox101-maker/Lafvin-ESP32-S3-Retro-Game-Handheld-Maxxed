@@ -22,7 +22,7 @@ int main(int argc, char **argv)
 {
     winpin_setting("Screen mode", "1");
     winpin_setting("Old screen mode", "1");
-    if (argc < 4 || !winpin_open(argv[1], argv[2], 16 << 20)) return printf("%s\n", argc < 4 ? "usage" : winpin_error()), 2;
+    if (argc < 4 || !winpin_open(argv[1], argv[2], (argc > 6 ? atoi(argv[6]) : 16) << 20)) return printf("%s\n", argc < 4 ? "usage" : winpin_error()), 2;
     uint64_t from = argc > 4 ? strtoull(argv[4], 0, 0) : 0;
     copy = aligned_alloc(4096, x86m.size);
     memcpy(copy, x86m.mem, x86m.size);

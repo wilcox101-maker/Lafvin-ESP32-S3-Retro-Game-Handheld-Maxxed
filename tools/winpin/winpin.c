@@ -801,7 +801,7 @@ bool winpin_frame(void)
     switch_to(0);
     W.vblank = false;
     x86m.stop = false;
-    x86_run(CPU, 400000000);
+    x86_run(CPU, 4000000000ull);         // loading a big table takes over a billion instructions
     W.ms += 1000.0 / WINPIN_FPS;
     if (W.primary)
     {
