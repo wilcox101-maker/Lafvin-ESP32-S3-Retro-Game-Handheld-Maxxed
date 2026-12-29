@@ -2367,6 +2367,7 @@ void rg_gui_about_menu(void)
 
 void rg_gui_debug_menu(void)
 {
+    const bool debug_log = rg_system_get_log_level() >= RG_LOG_DEBUG;
     char screen_res[20], source_res[20], scaled_res[20];
     char stack_hwm[20], heap_free[20], block_free[20];
     char local_time[32], timezone[32], uptime[20];
@@ -2395,7 +2396,7 @@ void rg_gui_debug_menu(void)
         {0x004, "Save trace",           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {0x005, "Cheats    ",           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {0x006, "Crash     ",           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {0x007, "Log=debug ",           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+        {0x007, "Debug log ",           (char *)(debug_log ? "On" : "Off"), RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_END
     };
 
@@ -2463,7 +2464,9 @@ void rg_gui_debug_menu(void)
         RG_PANIC("Crash test!");
         break;
     case 0x007:
-        rg_system_set_log_level(RG_LOG_DEBUG);
+        rg_system_set_log_level(debug_log ? RG_LOG_INFO : RG_LOG_DEBUG);
+        rg_settings_set_number(NS_GLOBAL, SETTING_LOG_LEVEL, rg_system_get_log_level());
+        rg_settings_commit();
         break;
     }
 }
