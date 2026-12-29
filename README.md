@@ -31,6 +31,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
 | Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.13 it loaded in 8 minutes and played at about 19% speed. A faster version is built, not tried yet |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
+| Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Not tried; plays on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
@@ -111,5 +112,5 @@ Needs ESP-IDF 5.3 (built with v5.3.2).
 GPL-2.0, the same as Retro-Go: see [`COPYING`](COPYING). Retro-Go is by ducalex and its contributors; each emulator
 keeps its own authors and licence, listed in Retro-Go's README. The LAFVIN board build is by `wilcox101-maker`.
 The arcade boards follow [MAME](https://github.com/mamedev/mame)'s drivers, Game Boy Advance is
-gpSP with pjcau's Xtensa translator, and pinball is Andrey Muzychenko's Space Cadet decompilation; the guides give each
+gpSP with pjcau's Xtensa translator, and pinball is Andrey Muzychenko's Space Cadet decompilation, and MP3 decoding is lieff's minimp3; the guides give each
 source and licence. ROMs and BIOS files are not included and never will be.
