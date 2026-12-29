@@ -34,6 +34,8 @@ FONT57 = {  # 5 wide, 7 high
     "V": ["10001", "10001", "10001", "10001", "01010", "01010", "00100"],
     "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "6": ["01110", "10000", "10000", "11110", "10001", "10001", "01110"],
     " ": ["00000"] * 7,
 }
 FONT35 = {  # 3 wide, 5 high
@@ -135,6 +137,25 @@ def logo_pin():
     d.line([(14, 33), (20, 35)], fill=(255, 255, 255), width=2)          # flippers
     d.line([(30, 33), (24, 35)], fill=(255, 255, 255), width=2)
     d.ellipse([21, 29, 23, 31], fill=(225, 225, 235), outline=(120, 120, 130))
+    return im
+
+
+def logo_c64():
+    im, d = card("C64", (60, 60, 170), "8 BIT", "1982")
+    case, edge, keys = (178, 160, 130), (120, 104, 80), (84, 62, 46)
+    d.rectangle([13, 12, 32, 25], fill=(70, 70, 76))                     # monitor with the blue start screen
+    d.rectangle([15, 14, 30, 23], fill=(112, 109, 235))
+    d.rectangle([17, 15, 28, 22], fill=(46, 44, 155))
+    d.line([(18, 17), (26, 17)], fill=(112, 109, 235))
+    d.line([(18, 19), (21, 19)], fill=(112, 109, 235))
+    d.point([(18, 21)], fill=(200, 200, 255))
+    d.polygon([(6, 28), (39, 28), (42, 38), (3, 38)], fill=case, outline=edge)
+    for row, (x0, x1) in enumerate([(9, 33), (8, 33), (8, 33)]):
+        for x in range(x0, x1, 3):
+            d.rectangle([x, 30 + row * 2, x + 1, 30 + row * 2], fill=keys)
+    d.line([(13, 36), (29, 36)], fill=keys)                              # space bar
+    d.line([(36, 30), (36, 30)], fill=(220, 50, 40))                     # power light
+    d.line([(36, 32), (37, 35)], fill=keys)
     return im
 
 
@@ -241,6 +262,8 @@ if __name__ == "__main__":
     save(banner("PINBALL"), "banner_pin.png")
     save(banner("TYRIAN"), "banner_tyrian.png")
     save(banner("MSX"), "banner_msx.png")
+    save(logo_c64(), "logo_c64.png")
+    save(banner("COMMODORE 64"), "banner_c64.png")
     save(background("arc"), "background_arc.png")
     save(background("pin"), "background_pin.png")
     save(logo_music(), "logo_music.png")
