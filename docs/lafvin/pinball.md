@@ -195,6 +195,15 @@ Both tables play the tunes in their `SOUND` folder through the same small synthe
 to `TABC7.MID` for Dragon's Keep, `TABB1.MID` to `TABB6.MID` for Skulduggery. The rules pick a tune for the mode
 (the table's own, one a quest, one for game over), and each change starts the tune from its beginning, as the
 original does; a tune the folder lacks is replaced by the first. The tunes use a bass, guitars or a marimba, and
-drums, which the synthesiser has. PC test only: the tunes are found and mixed in over a 20,000-frame game on each
-table; nobody has listened to them yet.
+drums, which the synthesiser has. On the kit (build 1.46-lafvin.13, 2026-12-29) the owner found the music
+and sound good on both tables.
+
+### Speed of the two tables on the kit
+
+Build 1.46-lafvin.13, one ball in play, from the MENU line: Dragon's Keep speed 101%, 60 frames a second, 71% busy;
+Skulduggery 100%, 60 frames, 86% busy. A profile on a PC put about 75% to 80% of the engine's work in the
+synthesiser, which worked out every note's loudness, tone and pitch afresh for every sample; Skulduggery's marimba
+notes ring long, so more of them sound at once. It now does that once every 16 samples (0.7 ms) and draws straight
+lines between. On a PC a 12,000-frame game takes 0.17 s instead of 0.58 s (Skulduggery) and 0.15 s instead of 0.36 s
+(Dragon's Keep), with the same loudness in every octave to within 0.1 dB. The gain on the kit is not measured yet.
 - Still to build: Skulduggery's magnets, self-firing launcher and fourth flipper, and its rule set.

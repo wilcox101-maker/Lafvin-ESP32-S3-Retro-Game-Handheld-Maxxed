@@ -97,29 +97,34 @@ void pin_music_mix(int16_t* out, int count);
 
 void pin_audio(int16_t* out, int count)
 {
-	for (int n = 0; n < count; n++)
+	// A voice at a time over a short stretch: most of the voices are silent most of the time
+	const int CHUNK = 64;
+	for (int done = 0; done < count; done += CHUNK)
 	{
-		int sum = 0;
-		for (int i = 0; i < MAX_VOICES; i++)
+		const int part = std::min(count - done, CHUNK);
+		int sum[CHUNK] = {};
+		for (auto& v : voices)
 		{
-			auto& v = voices[i];
 			if (!v.wave)
 				continue;
-			uint32_t index = v.pos >> 16;
-			if (index >= v.wave->count)
-			{
+			const uint32_t length = v.wave->count, step = v.step;
+			const bool bytes = v.wave->bits == 8;
+			auto small = reinterpret_cast<const uint8_t*>(v.wave + 1);
+			auto large = reinterpret_cast<const int16_t*>(v.wave + 1);
+			auto pos = v.pos;
+			int n = 0;
+			for (; n < part && (pos >> 16) < length; n++, pos += step)
+				sum[n] += bytes ? (small[pos >> 16] - 128) * 256 : large[pos >> 16];
+			v.pos = pos;
+			if (n < part)
 				v.wave = nullptr;
-				continue;
-			}
-			if (v.wave->bits == 8)
-				sum += (reinterpret_cast<const uint8_t*>(v.wave + 1)[index] - 128) * 256;
-			else
-				sum += reinterpret_cast<const int16_t*>(v.wave + 1)[index];
-			v.pos += v.step;
 		}
 		// Half level leaves room for two loud sounds at once
-		sum /= 2;
-		out[n] = static_cast<int16_t>(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
+		for (int n = 0; n < part; n++)
+		{
+			int half = sum[n] / 2;
+			out[done + n] = static_cast<int16_t>(half > 32767 ? 32767 : half < -32768 ? -32768 : half);
+		}
 	}
 	pin_music_mix(out, count);
 }
