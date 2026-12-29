@@ -530,6 +530,10 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
+#ifdef RG_HAVE_C64
+void c64_main(void);
+#endif
+
 void app_main()
 {
     const rg_handlers_t handlers = {
@@ -542,6 +546,10 @@ void app_main()
     };
 
     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
+#ifdef RG_HAVE_C64
+    if (strcmp(app->configNs, "c64") == 0)
+        c64_main(); // does not come back
+#endif
     rg_system_set_tick_rate(TICRATE);
 
     SCREENWIDTH = RG_MIN(rg_display_get_width(), MAX_SCREENWIDTH);

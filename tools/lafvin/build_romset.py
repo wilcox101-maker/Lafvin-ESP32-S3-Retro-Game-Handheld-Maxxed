@@ -29,6 +29,7 @@ SYSTEMS = {
     "lynx": ("lnx", ("lnx",)), "lnx": ("lnx", ("lnx",)),
     "msx": ("msx", ("rom", "mx1", "mx2", "dsk")),
     "doom": ("doom", ("wad",)),
+    "c64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64")),
 }
 
 RULES = """\
@@ -42,6 +43,7 @@ md    at most 4 MB. gwenesis allows 8 MB (gwenesis_bus.h MAX_ROM_SIZE) but the b
 gba   byte 0xB2 of the header must be 0x96 (GBATEK, "GBA Cartridge Header") and the size at most
       32 MB. Zipped games are unpacked: gbsp reads plain .gba files. Games over about 3 MB do not
       fit the memory cache whole and read from the card as they play (docs/lafvin/gba.md).
+c64   needs your own ROM files in retro-go/bios/c64 (docs/lafvin/c64.md); not copied by this tool
 msx   needs MSX.ROM, MSX2.ROM, MSX2EXT.ROM in retro-go/bios/msx (fmsx/main/main.c); copied if found
 other size above zero and below 4 MB
 """
