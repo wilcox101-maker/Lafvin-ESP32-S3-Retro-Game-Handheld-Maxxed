@@ -1,4 +1,4 @@
-// When the arcade and the NES leave out a picture. Copyright (C) 2026 wilcox101-maker. Licence: GPL-2.0.
+// When the arcade and frame_skip.c leave out a picture. Copyright (C) 2026 wilcox101-maker. Licence: GPL-2.0.
 #pragma once
 
 #include <stdbool.h>
