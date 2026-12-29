@@ -14,7 +14,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_scramble.c` | Konami Scramble board in its three layouts (Scramble, Super Cobra, Turtles) and the games on them; Namco Galaxian, Moon Cresta and Jump Bug, with the Galaxian sound circuit |
 | `m_1942.c` | Capcom 1942 board |
 | `m_pbaction.c` | Tehkan Pinball Action board, with a Z80 CTC |
-| `m_dkong.c` | Nintendo Donkey Kong board, with an 8257 and the three sound circuits |
+| `m_dkong.c` | Nintendo Donkey Kong board, with an 8257 and the three sound circuits; Donkey Kong Junior with its four |
 | `mcs48.c`, `mcs48.h` | Intel 8035/8048 microcontroller (Donkey Kong's sound CPU); each instruction checked against MAME's |
 | `games.c` | The list of sets |
 
