@@ -23,13 +23,25 @@ now 28 KB (10.7 KB left after save and both resets). Best-supported cause, not a
 
 ### Where a frame's time goes
 
-Read from the kit log of Butano Fighter (3.4 MB, scaled to fit, screen at 80 MHz): a frame that is not drawn
-takes the emulator 6.3 to 10.8 ms, a drawn one 9.5 ms in calm scenes and 20 to 29 ms in busy ones, and a frame
-that needs game data from the card up to 168 ms. From the code: the picture is drawn line by line on the
-second core (`gba_render` in `video.cpp`), which also scales and sends frames to the screen; the first core
-stops and waits for it whenever the game writes video memory before the queued lines are drawn. So the extra
-time of a drawn frame is waiting, not emulation. Not yet measured: how that wait divides between the line
-renderer and the screen work, which is what bench row 72 is for.
+Measured on the kit (image .15, 2026-12-29, Butano Fighter, 3.4 MB, scaled to fit, screen at 80 MHz, frameskip
+Auto), averages over five seconds:
+
+| Scene | Game speed | Drawn | Drawn frame | Skipped frame | Waiting for sound | Waits for the picture |
+|---|---|---|---|---|---|---|
+| calm | 59.9 fps | 30.0 fps | 9.8 ms | 6.1 ms | 8.3 ms a frame | 149, 0.9 ms a frame |
+| busy | 51.3 fps | 18.8 fps | 25.8 ms (longest 32.6) | 9.6 ms | 3.5 ms a frame | 5,422, 4.9 ms a frame |
+
+The busy scene ran slow while the processor still had time over. Sound paces the game, and the sound driver held
+four buffers of 180 samples, 22 ms at 32,768 Hz. A drawn frame of 25.8 ms runs that dry, and the time is lost for
+good: the quick frames after it can only fill the queue again, not catch up. A model with nothing in it but the
+figures above gives 52.4 fps with four buffers (51.3 measured) and 59.7 with six or more. So the GBA app now asks
+for eight, 44 ms (`rg_audio_set_largest_submit` in `main.c`). The price is 2.9 KB of internal memory and sound up
+to 22 ms later. The 59.7 is an estimate until bench row 123 is run.
+
+The rest of a busy drawn frame is mostly the first core waiting for the second: the picture is drawn line by line
+on the second core (`gba_render` in `video.cpp`), which also scales and sends frames to the screen, and the first
+core stops whenever the game changes video memory while queued lines still need the old contents: about 58 times
+in each drawn frame of the busy scene. Which kind of write causes it is not known yet.
 
 With the log level at debug (game menu, About, Debug) the app prints every five seconds, in release builds too:
 
