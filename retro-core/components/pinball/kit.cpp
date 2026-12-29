@@ -1,3 +1,4 @@
+#include <strings.h>
 // The engine's front door for the kit and the PC test: start, one step, picture, palette (spacecadet.h).
 // Takes the place of the Nintendo DS port's winmain.cpp, nds_input.cpp and ndsfb_graphics.cpp.
 // Copyright (C) 2026 wilcox101-maker. Licence: MIT, as the engine (see LICENSE).
@@ -96,9 +97,32 @@ const char* pin_init(const char* folder, int sample_rate)
 {
 	static std::string error;
 	std::set_new_handler(winmain::memalloc_failure);
-	winmain::BasePath = folder;
+	// "folder" is the game's folder (ending in a slash) or the table file picked in it
+	std::string base = folder, table;
+	auto slash = base.find_last_of("/\\");
+	if (slash != std::string::npos && slash + 1 < base.size())
+	{
+		table = base.substr(slash + 1);
+		base.resize(slash + 1);
+	}
+	winmain::BasePath = base;
 	pinball::quickFlag = 0;
 	winmain::DatFileName = options::get_string("Pinball Data", pinball::get_rc_string(168, 0));
+	// Full Tilt! Pinball's own Space Cadet table: picked by name, or the only table in the folder
+	pb::FullTiltMode = false;
+	bool cadet = strcasecmp(table.c_str(), "CADET.DAT") == 0;
+	if (table.empty())
+	{
+		FILE* plain = fopen(pinball::make_path_name(winmain::DatFileName).c_str(), "rb");
+		if (plain)
+			fclose(plain);
+		cadet = !plain;
+	}
+	if (cadet)
+	{
+		winmain::DatFileName = table.empty() ? "CADET.DAT" : table;
+		pb::FullTiltMode = true;
+	}
 
 	pin_sound_rate(sample_rate);
 	pin_music_rate(sample_rate);

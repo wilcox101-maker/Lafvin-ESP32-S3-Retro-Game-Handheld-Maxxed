@@ -6,6 +6,7 @@
 // Copyright (C) 2026 wilcox101-maker. Licence: MIT, as the engine (see LICENSE).
 #include "pch.h"
 #include "pinball.h"
+#include "pb.h"
 #include "spacecadet.h"
 
 namespace
@@ -371,7 +372,8 @@ int midi::music_init()
 	for (int i = 0; i < 1 << SINE_BITS; i++)
 		sine[i] = sinf(i * PI2 / (1 << SINE_BITS));
 
-	auto path = pinball::make_path_name("PINBALL.MID");
+	// Full Tilt! keeps three tunes in its SOUND folder; the first is the table's main one
+	auto path = pinball::make_path_name(pb::FullTiltMode ? "SOUND/TABA1.MID" : "PINBALL.MID");
 	auto handle = fopen(path.c_str(), "rb");
 	if (!handle)
 		return 0;
