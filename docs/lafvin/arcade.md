@@ -57,6 +57,8 @@ looks in its parent's zip for files it lacks.
 | `timepltc.zip`, `timeplta.zip` | Time Pilot (Centuri, Atari) | `timeplt.zip` for the files they share | |
 | `pooyan.zip` | Pooyan (Konami) | | |
 | `pooyans.zip`, `pootan.zip` | Pooyan (Stern), Pootan | `pooyan.zip` for the files they share | |
+| `mrdo.zip` | Mr. Do! (Universal) | | `m_mrdo.c` |
+| `mrdot.zip` | Mr. Do! (Taito) | `mrdo.zip` for the files they share | |
 | `dkong.zip` | Donkey Kong (US set 1) | | `m_dkong.c` |
 | `dkongo.zip`, `dkongj.zip` | Donkey Kong (US set 2, Japan set 1) | `dkong.zip` for the files they share | |
 | `dkongjr.zip` | Donkey Kong Junior (US set F-2) | | |
@@ -104,7 +106,7 @@ Action sets have an encrypted program.
 
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Mr. Do!: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
@@ -112,6 +114,9 @@ normal way round: their 288 x 224 picture is shown as it is.
 
 ## Known gaps
 
+- **Mr. Do! (Universal's own version) has a protection chip that nobody has worked out.** As in MAME, the
+  program is handed the answers it checks for; MAME's notes say the game goes wrong after the EXTRA reward without
+  that. The Taito version's chip is known and is followed exactly. Not played that far here.
 - **Galaga and Xevious have no explosion noise.** It comes from a Namco 54xx chip whose program is not described
   anywhere public beyond its command list. Tunes and the shot sounds are there.
 - **Bomb Jack checks its memory at power-on**, as the machine does: a test page, then a grid, for some 20 seconds
