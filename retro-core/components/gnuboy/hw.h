@@ -222,6 +222,8 @@ typedef struct
 	int pad;		// Button status
 
 	int serial; 	// Serial cycle counter
+	unsigned link_clock; // Emulated time since power on, only kept while linked
+	const gb_link_t *link; // The other end of the link cable, if any
 	int hdma; 		// DMA cycle counter
 
 	int hwtype;		// type of emulated device

@@ -59,6 +59,43 @@ void gnuboy_set_soundbuffer(void *buffer, size_t length)
 }
 
 
+void gnuboy_set_link(const gb_link_t *link)
+{
+	GB.link = link;
+	GB.link_clock = 0;
+}
+
+
+/* Runs the CPU, then looks if the other end of the link cable has clocked a byte over */
+static int run_cpu(int cycles)
+{
+	int done = gb_cpu_emulate(cycles);
+	byte in;
+
+	if (!GB.link)
+		return done;
+
+	GB.link_clock += done;
+	if (GB.link->incoming(GB.link_clock, &in))
+	{
+		// Without bit 7 the port is not listening and the other side reads zeroes
+		// (measured on hardware: gbdev/pandocs issue 558)
+		if ((R_SC & 0x81) == 0x80)
+		{
+			byte out = R_SB;
+			R_SB = in;
+			R_SC &= 0x7f;
+			gb_hw_interrupt(IF_SERIAL, 1);
+			gb_hw_interrupt(IF_SERIAL, 0);
+			GB.link->reply(out, GB.link_clock);
+		}
+		else
+			GB.link->reply(0, GB.link_clock);
+	}
+	return done;
+}
+
+
 /*
 	Time intervals throughout the code, unless otherwise noted, are
 	specified in double-speed machine cycles (2MHz), each unit
@@ -87,14 +124,16 @@ void gnuboy_run(bool draw)
 	// LCD is powered down, it won't touch LY or do vblank
 	if (!(R_LCDC & 0x80)) {
 		cycles += 154 * 228;
-		cycles -= gb_cpu_emulate(cycles);
+		while (GB.link && cycles > 228) // in steps, or the cable is only looked at once a frame
+			cycles -= run_cpu(228);
+		cycles -= run_cpu(cycles);
 		return;
 	}
 
 	// We emulate until vblank (0..144)
 	while (R_LY <= 144) {
 		cycles += 228;
-		cycles -= gb_cpu_emulate(cycles);
+		cycles -= run_cpu(cycles);
 	}
 
 	/* When using GB_PIXEL_PALETTED, the host should draw the frame in this callback
@@ -108,7 +147,7 @@ void gnuboy_run(bool draw)
 	// Emulate vblank (145...0)
 	while (R_LY > 0) {
 		cycles += 228;
-		cycles -= gb_cpu_emulate(cycles);
+		cycles -= run_cpu(cycles);
 	}
 
 	if (GB.audio.callback && GB.audio.pos > 0) {
