@@ -27,6 +27,8 @@ looks in its parent's zip for files it lacks.
 | `1942.zip` | 1942 (Capcom, revision B) | | `m_1942.c` |
 | `1942a.zip`, `1942b.zip` | 1942 (revision A, first version) | `1942.zip` for the files they share | |
 | `pbaction.zip` | Pinball Action (Tehkan, set 1) | | `m_pbaction.c` |
+| `dkong.zip` | Donkey Kong (US set 1) | | `m_dkong.c` |
+| `dkongo.zip`, `dkongj.zip` | Donkey Kong (US set 2, Japan set 1) | `dkong.zip` for the files they share | |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -35,7 +37,7 @@ Game files are not included and never will be. Use dumps of boards you own.
 | Kit | Game |
 |---|---|
 | D-pad | Stick |
-| A | Fire (pump in Dig Dug) |
+| A | Fire (pump in Dig Dug, jump in Donkey Kong) |
 | B | Second button (the loop in 1942) |
 | SELECT | Insert a coin |
 | START | One-player start |
@@ -49,9 +51,9 @@ Action sets have an encrypted program.
 
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942 and Pinball Action: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Pinball Action and Donkey Kong: 224 x 256). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
-one; turn the kit a quarter turn clockwise (counter-clockwise for 1942, whose monitor lay the other way) and the D-pad
+one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up.
 
 ## Known gaps
@@ -61,6 +63,10 @@ turns with the picture. Menus stay the normal way up.
 - **Dig Dug high scores** are kept in a save state only, not across power-off.
 - The coin and control chips of the Galaga board (Namco 51xx and 53xx) are written from what MAME's notes say they
   answer, not from the chips' own programs. MAME could not be used to check them with test files.
+- **Donkey Kong's walk, jump and stomp sounds are approximate.** The board makes them with transistor circuits, not
+  a sound chip. Here each is a small model built from the board's part values (the same oscillators, pitch sweep and
+  fade), not a full circuit simulation, and nothing has compared them with a real board or with MAME. The tunes come
+  from the board's own sound processor and are exact.
 - **Frogger's sound has no tone filter.** The board switches capacitors across the sound chip's outputs to soften
   some notes; here every note has the chip's plain square edge. 1942's fixed output filter is left out as well.
 - Speed on the kit is not measured. Galaga and Dig Dug run three Z80s; on a PC the three take about three times
@@ -79,7 +85,9 @@ turns with the picture. Menus stay the normal way up.
   same picture. That covers memory maps, interrupts and their timing, the three-CPU hand-over, tiles, sprites,
   colours, the Galaga star field, Ms. Pac-Man's unscrambling, Frogger's and 1942's sound CPU taking a command from the
   main CPU, 1942's interrupt lines, ROM banks and line-by-line sprite rules, and Pinball Action's timer chip (a
-  command pulse and a running timer both interrupt its sound CPU). It does not cover what only a real game does.
+  command pulse and a running timer both interrupt its sound CPU), and Donkey Kong's sprite copy chip, 16-sprites-
+  a-line rule, colour circuit and sound processor (an 8035: its timer, interrupt, test pins and the tune ROM pages
+  all set the pitch of the test tone, which matches). It does not cover what only a real game does.
 
 ## Licence and sources
 

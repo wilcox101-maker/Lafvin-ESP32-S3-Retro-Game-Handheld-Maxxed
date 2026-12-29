@@ -13,6 +13,8 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_frogger.c` | Konami Frogger board |
 | `m_1942.c` | Capcom 1942 board |
 | `m_pbaction.c` | Tehkan Pinball Action board, with a Z80 CTC |
+| `m_dkong.c` | Nintendo Donkey Kong board, with an 8257 and the three sound circuits |
+| `mcs48.c`, `mcs48.h` | Intel 8035/8048 microcontroller (Donkey Kong's sound CPU); each instruction checked against MAME's |
 | `games.c` | The list of sets |
 
 Adding a board: one `m_*.c` with an `arc_board_t` and its `arc_game_t` sets, a line in `games.c`, a made-up test
@@ -32,6 +34,10 @@ about each board were read from MAME 0.283's sources, which are BSD-3-Clause, an
 - `src/mame/galaxian/galaxian.cpp`, `galaxian_v.cpp`: Aaron Giles, Couriersud and others (Frogger)
 - `src/mame/capcom/1942.cpp`, `1942_v.cpp`: Paul Leaman, Couriersud
 - `src/mame/tehkan/pbaction.cpp`: Nicola Salmoria; `src/devices/machine/z80ctc.cpp`: Wilbert Pol
+- `src/mame/nintendo/dkong.cpp`, `dkong_v.cpp`, `dkong_a.cpp`: Couriersud; `src/devices/machine/i8257.cpp`: Curt
+  Coder, Carl; `src/devices/machine/latch8.cpp`: Couriersud; `src/devices/cpu/mcs48/mcs48.cpp`: Dan Boris, Mirko
+  Buffoni, Aaron Giles, Couriersud; `src/lib/util/palette.cpp`: Aaron Giles; `src/devices/sound/disc_flt.hxx`,
+  `disc_mth.hxx`: K.Wilkins, Derrick Renaud (what the parts of Donkey Kong's sound circuits do)
 - `src/devices/machine/i8255.cpp`: Curt Coder; `src/emu/tilemap.cpp`: Aaron Giles; `src/emu/video/resnet.cpp`:
   Couriersud (how MAME flips a tile layer and turns resistor values into colours)
 - `src/devices/machine/er2055.cpp`: Aaron Giles

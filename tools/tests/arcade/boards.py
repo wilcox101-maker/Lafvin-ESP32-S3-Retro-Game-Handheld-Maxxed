@@ -253,3 +253,72 @@ def pbaction(rom, rng, flip):
     table = code[0x201:0x203] + bytes((a.labels["timer"] & 0xFF, a.labels["timer"] >> 8))
     code[0x200:0x204] = table
     rom[1][:len(code)] = code
+
+
+def mcs48(lines):
+    """A page-0 MCS-48 program from (label or None, bytes or (opcode, label)) pairs."""
+    labels, pc = {}, 0
+    for label, item in lines:
+        if isinstance(item, int):          # Move on to this address
+            pc = item
+        if label:
+            labels[label] = pc
+        if not isinstance(item, int):
+            pc += len(item)
+    out, pc = bytearray(0x100), 0
+    for _, item in lines:
+        if isinstance(item, int):
+            pc = item
+            continue
+        for v in item:
+            out[pc] = labels[v] if isinstance(v, str) else v
+            pc += 1
+    return out
+
+
+@board("dkong", "dkongo", "dkongj")
+def dkong(rom, rng, flip):
+    # Regions: 0 program, 1 sound program (8035) and tune ROM, 3 characters, 4 sprites, 5 PROMs
+    bank = rng.randrange(2)
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x6C00), a.jp("start")
+    a.at(0x66)
+    # As the game does every frame: set the 8257 up and have it copy the sprite list
+    for address, v in ((0x7808, 0x53), (0x7800, 0x00), (0x7800, 0x69), (0x7801, 0x80), (0x7801, 0x41),
+                       (0x7802, 0x00), (0x7802, 0x70 + 2 * bank), (0x7803, 0x80), (0x7803, 0x81),
+                       (0x7D85, 1), (0x7D85, 0)):
+        a.poke(address, v)
+    handler(a, 0x6000, [(0x7C00, 0x7500), (0x7D00, 0x7540), (0x7D80, 0x7580)], [(0x7D84, 0)], [(0x7D84, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x6000, 0x10)
+    a.copy(0x1000, 0x7400, 0x400)
+    a.copy(0x1400, 0x6900, 0x180)
+    a.poke(0x7D82, flip), a.poke(0x7D83, bank), a.poke(0x7D86, rng.randrange(2)), a.poke(0x7D87, rng.randrange(2))
+    a.poke(0x7C00, rng.randrange(256))        # Sound command
+    for bit in (3, 4, 5):                     # What the 8035 sees on P2.5, T1 and T0
+        a.poke(0x7D00 + bit, rng.randrange(2))
+    a.poke(0x7D80, 1)                         # Its interrupt line
+    a.poke(0x7D84, 1)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    # The 8035 waits 50 ms, then adds up everything it can see: the command, a byte of the tune ROM, its two test
+    # pins, P2.5, and whether the interrupt came. The sum sets the pitch of a square wave from its timer interrupt.
+    program = mcs48([
+        (None, (0x04, "start")),
+        (None, 0x03), (None, (0xBE, 0x01, 0x15, 0x93)),           # mov r6,#1; dis i; retr
+        (None, 0x07), (None, (0x04, "timer")),
+        ("start", 0x10), (None, (0xBE, 0x00, 0xBF, 0x00, 0xBD, 40)),
+        ("wait", (0xEF, "wait", 0xED, "wait")),
+        (None, (0x23, 0xEF, 0x3A, 0x80, 0x53, 0x0F, 0xAA)),       # P2: command latch; movx a,@r0; r2 = low half
+        (None, (0x23, 0xA3, 0x3A, 0xB8, 0x20, 0x80, 0x53, 0x07, 0x6A, 0xAA)),  # page 3 of the tune ROM, byte 20
+        (None, (0x26, "t0_low", 0xFA, 0x03, 0x04, 0xAA)),
+        ("t0_low", (0x56, "t1_high", 0xFA, 0x03, 0x02, 0xAA)),
+        ("t1_high", (0x0A, 0x53, 0x20, 0xC6, "p25_low", 0xFA, 0x03, 0x08, 0xAA)),
+        ("p25_low", (0x05, 0x00, 0xFE, 0x6A, 0x03, 0x08, 0x37, 0x17, 0xAB, 0x62, 0x55, 0x25)),
+        ("idle", (0x04, "idle")),
+        ("timer", 0x60), (None, (0xFB, 0x62, 0xFC, 0x37, 0xAC, 0x39, 0x93)),
+    ])
+    rom[1][:0x100] = program
+    rom[1][0x800:0x1000] = rom[1][:0x800]
