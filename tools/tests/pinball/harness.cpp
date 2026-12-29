@@ -26,7 +26,8 @@ int main(int argc, char **argv)
 {
     if (argc < 2)
     {
-        printf("usage: harness FOLDER/ [frames]   (FOLDER holds PINBALL.DAT; pictures go to the current folder)\n");
+        printf("usage: harness FOLDER/ [frames] [idle]   (FOLDER holds PINBALL.DAT; pictures go to the current folder;\n"
+               "       with a third word no button is pressed, so the sound file holds the music alone)\n");
         return 2;
     }
     const int rate = 22050, frames = argc > 2 ? atoi(argv[2]) : 1500;
@@ -41,7 +42,7 @@ int main(int argc, char **argv)
     for (int n = 0; n < frames; n++)
     {
         // Every 10 seconds: hold the plunger for a second and a bit. The flippers take turns all the time.
-        uint32_t pad = (n % 600 > 300 && n % 600 < 380 ? PIN_KEY_PLUNGER : 0) | (n / 20 % 2 ? PIN_KEY_LEFT : PIN_KEY_RIGHT);
+        uint32_t pad = argc > 3 ? 0 : (n % 600 > 300 && n % 600 < 380 ? PIN_KEY_PLUNGER : 0) | (n / 20 % 2 ? PIN_KEY_LEFT : PIN_KEY_RIGHT);
         pin_frame(pad, 1000.0f / 60.0f);
         int count = rate * (n + 1) / 60 - rate * n / 60;
         pin_audio(samples.data(), count);
@@ -76,7 +77,7 @@ int main(int argc, char **argv)
         }
     }
     fclose(pcm);
-    printf("%d frames, sound files %s, %ld samples louder than 1000 of %ld\n", frames, pin_has_sound() ? "found" : "missing",
+    printf("%d frames, music %s, sound files %s, %ld samples louder than 1000 of %ld\n", frames, pin_has_music() ? "found" : "missing", pin_has_sound() ? "found" : "missing",
            loud, (long)rate * frames / 60);
     return 0;
 }

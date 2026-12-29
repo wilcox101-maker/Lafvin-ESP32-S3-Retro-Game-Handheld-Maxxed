@@ -93,6 +93,8 @@ void Sound::PlaySound(s16* wavePtr, int time, int size, int samplerate)
 	TimeStamps[pick] = time;
 }
 
+void pin_music_mix(int16_t* out, int count);
+
 void pin_audio(int16_t* out, int count)
 {
 	for (int n = 0; n < count; n++)
@@ -119,6 +121,7 @@ void pin_audio(int16_t* out, int count)
 		sum /= 2;
 		out[n] = static_cast<int16_t>(sum > 32767 ? 32767 : sum < -32768 ? -32768 : sum);
 	}
+	pin_music_mix(out, count);
 }
 
 static uint32_t rd32(const uint8_t* p)

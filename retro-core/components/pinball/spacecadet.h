@@ -36,6 +36,9 @@ void pin_scale(uint16_t *out);
 void pin_audio(int16_t *out, int count);
 // True if any of the game's sound files were found
 bool pin_has_sound(void);
+// Music (the game's PINBALL.MID played by a small synthesizer): found, and on or off
+bool pin_has_music(void);
+void pin_music_enable(bool on);
 
 // The machine provides this. Shows the message and does not come back.
 void pin_fatal(const char *message);

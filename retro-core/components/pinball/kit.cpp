@@ -57,6 +57,7 @@ void operator delete[](void* block, size_t) noexcept { free(block); }
 #endif
 
 void pin_sound_rate(int rate);
+void pin_music_rate(int sample_rate);
 
 static uint32_t palette[256];
 // Each colour as RGB565 spread over 32 bits (green in the top half), so that one multiply weighs all three parts
@@ -100,8 +101,10 @@ const char* pin_init(const char* folder, int sample_rate)
 	winmain::DatFileName = options::get_string("Pinball Data", pinball::get_rc_string(168, 0));
 
 	pin_sound_rate(sample_rate);
+	pin_music_rate(sample_rate);
 	options::init();
 	Sound::Init(options::Options.SoundChannels, true);
+	midi::music_init();
 	if (pb::init())
 	{
 		error = "Could not find " + winmain::DatFileName + " in " + winmain::BasePath;
