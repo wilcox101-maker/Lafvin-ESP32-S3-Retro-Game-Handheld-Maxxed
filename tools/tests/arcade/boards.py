@@ -16,6 +16,10 @@ BOARDS = {}
 KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player Start|Coin 1|2 Players Start",
         "losttomb": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
                     "1 Player Start|Coin 1|2 Players Start",
+        "rescue": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
+                  "1 Player Start|Coin 1|2 Players Start",
+        "minefld": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
+                   "1 Player Start|Coin 1|2 Players Start",
         "moonwar": "P1 Button 3|P1 Button 4|||P1 Button 1|P1 Button 2|1 Player Start|Coin 1|2 Players Start"}
 # The AY-3-8910 volume the test tones play at: ARC_AY_VOLUME=12 checks the chip's volume steps against MAME's
 AY_VOLUME = int(os.environ.get("ARC_AY_VOLUME", "15"))
@@ -54,6 +58,9 @@ FLAT = {"ponpoko", "rallyx", "nrallyx", "higemaru"}
 # sprite, and that table also dims every other blip to 60%. Its own notes (rallyx_v.cpp) say a blip takes its colour
 # from the second half of the palette PROM unchanged, which is what the board code here shows.
 DIM_DOTS = {"rallyx", "nrallyx", "jungler", "locomotn", "tactcian", "commsega"}  # Monitor not turned: MAME's snapshot is the raster itself
+# Minefield's shaded background has 248 steps in MAME; here two columns share a step so that the picture's 256
+# colours are enough (the kit's screen cannot show the difference): its colours may be 2 of 255 apart
+SHADED = {"minefld"}
 SANRITSU = {"dremshpr", "vanvan"}
 
 
@@ -515,7 +522,8 @@ KONAMI = {  # Where each layout keeps things: stack, memory, picture, objects, 8
                     irq=0xA008, flip=(0xA018, 0xA010), on=(0xA000, 0xA028), dog=0xA800),
 }
 KONAMI_SETS = {"scramble": "theend", "theend": "theend", "scobra": "scobra", "armorcar": "scobra",
-               "moonwar": "scobra", "tazmania": "scobra",
+               "moonwar": "scobra", "rescue": "scobra", "minefld": "scobra", "superbon": "scobra",
+               "tazmania": "scobra",
                "losttomb": "scobra", "anteater": "scobra", "turtles": "turtles", "amidar": "turtles"}
 
 
@@ -561,6 +569,13 @@ def scramble(rom, rng, flip, name="scramble"):
     a.label("loop"), a.jr("loop")
     code = a.done()
     rom[1][:len(code)] = code
+    if name == "superbon":                   # Its first ROM is XORed by two address lines: garble the program to match
+        for i in range(0x1000):
+            rom[0][i] ^= (0x10 if i & 0x80 else 0x12) if i & 0x200 else (0x82 if i & 0x80 else 0x92)
+    if name in ("rescue", "minefld"):
+        # MAME 0.264 gives these two the older blue gun weights (0x4F, 0xA8); the code follows MAME 0.283's
+        # (0x52, 0xAD). The made-up colours keep the blue gun off so the rest of the picture compares exactly.
+        rom[4][:] = bytes(v & 0x3F for v in rom[4])
 
 
 @board("1942", "1942a", "1942b")
