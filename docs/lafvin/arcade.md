@@ -256,8 +256,15 @@ which needs no turning, one of the two screen buffers does. What does not fit go
 says where each buffer, program and board state landed. Leaving a game restarts the kit, and start-up code clears
 that data for the next emulator. The link stops with a message if the data is ever split or gets too small.
 
-Checked in Espressif's QEMU with made-up sets (Time Pilot, Xevious, Rally-X). The speed gain has not been measured on
-a kit: bench row 111.
+Checked in Espressif's QEMU with made-up sets (Time Pilot, Xevious, Rally-X). On a kit Time Pilot went from 73% to 58%
+busy (bench row 111).
+
+## Pictures left out
+
+The arcade leaves out a picture only when the game is so far behind that the sound could run dry
+(`retro-core/main/arcade_pace.h`, test in `tools/tests/test_arcade_pace.c`), and draws all of them again as soon as
+there is time. The second number in the menu's top line, as in "(61 0)", is pictures left out for each one drawn in the last
+second, rounded: at 0 a few may still be missing. The debug log has the exact count after "S:".
 
 ## How it was checked
 
