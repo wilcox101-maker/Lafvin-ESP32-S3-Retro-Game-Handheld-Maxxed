@@ -25,6 +25,7 @@
 #include <stdio.h>
 
 extern const char *customDataDirPath;
+extern const char *customUserDirPath;
 
 typedef struct File
 {

@@ -2320,7 +2320,7 @@ void JE_doShipSpecs(void)
 
 void JE_drawMainMenuHelpText(void)
 {
-	char tempStr[67];
+	char tempStr[66];
 	JE_byte temp;
 
 	temp = curSel[curMenu] - 2;

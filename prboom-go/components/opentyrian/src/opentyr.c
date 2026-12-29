@@ -61,6 +61,8 @@
 const char *opentyrian_str = "OpenTyrian";
 const char *opentyrian_version = OPENTYRIAN_VERSION;
 
+void tyr_saves_loaded(void);
+
 static size_t getDisplayPickerItemsCount(void)
 {
 	return 1 + (size_t)SDL_GetNumVideoDisplays();
@@ -143,7 +145,7 @@ void setupMenu(void)
 		[MENU_SETUP] = {
 			.header = "Setup",
 			.items = {
-				{ MENU_ITEM_GRAPHICS, "Graphics...", "Change the graphics settings." },
+				// Retro-Go: scaling and filters are in the kit's own Options menu
 				{ MENU_ITEM_SOUND, "Sound...", "Change the sound settings." },
 				{ MENU_ITEM_JUKEBOX, "Jukebox", "Listen to the music of Tyrian." },
 				// { MENU_ITEM_DESTRUCT, "Destruct", "Play a bonus mini-game." },
@@ -164,8 +166,8 @@ void setupMenu(void)
 		[MENU_SOUND] = {
 			.header = "Sound",
 			.items = {
-				{ MENU_ITEM_MUSIC_VOLUME, "Music Volume", "Change volume with the left/right arrow keys." },
-				{ MENU_ITEM_SOUND_VOLUME, "Sound Volume", "Change volume with the left/right arrow keys." },
+				{ MENU_ITEM_MUSIC_VOLUME, "Music Volume", "Change volume with left and right." },
+				{ MENU_ITEM_SOUND_VOLUME, "Sound Volume", "Change volume with left and right." },
 				{ MENU_ITEM_DONE, "Done", "Return to the previous menu." },
 				{ -1 }
 			},
@@ -776,6 +778,7 @@ int main(int argc, char *argv[])
 
 	loadConfiguration();
 	loadSaves();
+	tyr_saves_loaded();
 
 	xmas = xmas_time();  // arg handler may override
 

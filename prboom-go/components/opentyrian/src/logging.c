@@ -57,13 +57,7 @@ again:;
 	len = MIN(len, bufferSize - sizeof "\n");
 	strcpy(bufferPtr + len, "\n");
 
-	SDL_LogOutputFunction logOutput;
-	void *userdata;
-	SDL_LogGetOutputFunction(&logOutput, &userdata);
-	if (logOutput != NULL)
-		logOutput(userdata, SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_CRITICAL, bufferPtr);
-
-	SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", bufferPtr, NULL);
+	tyr_fatal(bufferPtr);
 
 	if (bufferPtr != buffer)
 		free(bufferPtr);

@@ -221,7 +221,7 @@ void handleSdlEvents(void)
 					assert(keyboardInputsBack < COUNTOF(keyboardInputs));
 					KeyboardInput *const input = &keyboardInputs[keyboardInputsBack];
 					input->sym = ev.key.keysym.sym;
-					input->scancode = ev.key.keysym.scancode;
+					input->scancode = tyr_menu_scancode(ev.key.keysym.scancode);
 					input->mod = ev.key.keysym.mod;
 					input->ch = 0;
 					keyboardInputsBack = keyboardInputsBack == COUNTOF(keyboardInputs) - 1 ? 0 : keyboardInputsBack + 1;

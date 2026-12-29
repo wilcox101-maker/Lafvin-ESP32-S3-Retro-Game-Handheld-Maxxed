@@ -2346,7 +2346,7 @@ void JE_sort(void)
 
 void JE_playCredits(void)
 {
-	char credstr[131][65 + 1];
+	static char credstr[131][65 + 1];
 
 	JE_byte currentpic = 0, fade = 0;
 	JE_shortint fadechg = 1;

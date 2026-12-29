@@ -2292,12 +2292,12 @@ void JE_loadMap(void)
 	JE_byte *ref[3][128]; /* [1..3, 0..127] */
 	char s[256];
 
-	JE_byte mapBuf[15 * 600]; /* [1..15 * 600] */
+	static JE_byte mapBuf[15 * 600]; /* [1..15 * 600] */
 	JE_word bufLoc;
 
 	char buffer[256];
 	int i;
-	Uint8 pic_buffer[320*200]; /* screen buffer, 8-bit specific */
+	static Uint8 pic_buffer[320*200]; /* screen buffer, 8-bit specific */
 	Uint8 *vga, *pic, *vga2; /* screen pointer, 8-bit specific */
 
 	lastCubeMax = cubeMax;

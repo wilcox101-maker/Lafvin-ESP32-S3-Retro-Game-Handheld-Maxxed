@@ -36,6 +36,7 @@
 #endif
 
 const char *customDataDirPath = NULL;
+const char *customUserDirPath = NULL;  // Retro-Go: the card's saves folder
 
 enum
 {
@@ -60,6 +61,9 @@ static File fileOpen(const char *path, const char *mode)
 {
 	errno = 0;  // fopen might not set errno
 	FILE *f = fopen(path, mode);
+	// Retro-Go: the files are read a few bytes at a time, and each read from the card has a cost
+	if (f != NULL)
+		setvbuf(f, NULL, _IOFBF, 4096);
 	return (File) { f, errno, f == NULL };
 }
 
@@ -171,6 +175,14 @@ static void determineUserDirPath(void)
 	{
 		free(userDirPath);
 		userDirPathLen = 0;
+	}
+
+	if (customUserDirPath != NULL)
+	{
+		userDirPathLen = strlen(customUserDirPath);
+		userDirPath = malloc(userDirPathLen + 1);
+		strcpy(userDirPath, customUserDirPath);
+		return;
 	}
 
 	char *basePath = SDL_GetBasePath();
