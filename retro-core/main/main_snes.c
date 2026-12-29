@@ -1,5 +1,6 @@
 #include "shared.h"
 
+#ifndef RG_PUBLIC_BUILD // Snes9x is not in public builds
 #include <snes9x.h>
 #include <math.h>
 
@@ -440,3 +441,4 @@ void snes_main(void)
         }
     }
 }
+#endif

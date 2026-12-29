@@ -30,6 +30,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | | Arcade boards, Ultimate Pinball player | GPL-2.0, this project's own | `arcade/README.md`; `winpin` has no notice yet |
 | | Space Cadet and Full Tilt! pinball | MIT | `pinball/LICENSE` |
 | prboom-go | Doom: PrBoom, with DOSBox's sound chip | GPL-2.0-or-later | file headers |
+| | C64: Frodo 4.5 Lite | GPL-2.0-or-later | file headers, `frodo-lite/C64.cpp` |
 | | Tyrian: OpenTyrian | GPL-2.0-or-later; one file BSD-3-Clause | file headers, `mtrand.c` |
 | gwenesis | Mega Drive: Gwenesis | GPL-3.0-or-later in the files, AGPL-3.0 in its `LICENSE` | `bus/gwenesis_bus.c` |
 | | its 68000 (Musashi 3.32) and Z80 (Marat Fayzullin) | **non-commercial** | `m68k.h`, `Z80.c` |
@@ -38,7 +39,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
 | updater | this project's own | GPL-2.0 | |
 
-Still in pull requests: the C64's Frodo and the native Quake (both GPL-2.0-or-later).
+Still in a pull request: the native Quake (GPL-2.0-or-later).
 
 ## Open points before a release
 
@@ -49,6 +50,9 @@ Still in pull requests: the C64's Frodo and the native Quake (both GPL-2.0-or-la
    non-commercial code do not go together in one program. That is the case in retro-core, gwenesis and fmsx. GPL-3.0
    code also does not go with code that is GPL-2.0 only. All of these mixes are Retro-Go's; its README names fMSX as
    an exception, and does not mention the others.
+   A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
+   and the same setting for `make_notices.py`. The processors of Master System, Game Gear, ColecoVision and Mega Drive
+   are still in it. The kit's own builds keep both systems.
 3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,
