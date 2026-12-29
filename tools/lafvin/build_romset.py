@@ -29,6 +29,7 @@ SYSTEMS = {
     "lynx": ("lnx", ("lnx",)), "lnx": ("lnx", ("lnx",)),
     "msx": ("msx", ("rom", "mx1", "mx2", "dsk")),
     "doom": ("doom", ("wad",)),
+    "commodore - 64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64")),
     "c64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64")),
 }
 
@@ -43,7 +44,8 @@ md    at most 4 MB. gwenesis allows 8 MB (gwenesis_bus.h MAX_ROM_SIZE) but the b
 gba   byte 0xB2 of the header must be 0x96 (GBATEK, "GBA Cartridge Header") and the size at most
       32 MB. Zipped games are unpacked: gbsp reads plain .gba files. Games over about 3 MB do not
       fit the memory cache whole and read from the card as they play (docs/lafvin/gba.md).
-c64   needs your own ROM files in retro-go/bios/c64 (docs/lafvin/c64.md); not copied by this tool
+c64   needs your own ROM files in retro-go/bios/c64 (docs/lafvin/c64.md); not copied by this tool.
+      Cartridges (.crt): only the kinds in prboom-go/components/frodo-lite/Cartridge.cpp
 msx   needs MSX.ROM, MSX2.ROM, MSX2EXT.ROM in retro-go/bios/msx (fmsx/main/main.c); copied if found
 other size above zero and below 4 MB
 """
@@ -134,7 +136,18 @@ def check_other(data):
     return None
 
 
-CHECKS = {"nes": check_nes, "gb": check_gb, "gbc": check_gb, "snes": check_snes, "md": check_md, "gba": check_gba}
+def check_c64(data):
+    if not data:
+        return "empty file"
+    if data[:16] != b"C64 CARTRIDGE   ":
+        return check_other(data)
+    kind, exrom = data[0x16] << 8 | data[0x17], data[0x18]
+    if kind not in (0, 4, 5, 7, 8, 15, 17, 18, 19, 21):
+        return "cartridge type %d is not in this emulator" % kind
+    return "Ultimax cartridges are not in this emulator" if kind == 0 and exrom else None
+
+
+CHECKS = {"c64": check_c64, "nes": check_nes, "gb": check_gb, "gbc": check_gb, "snes": check_snes, "md": check_md, "gba": check_gba}
 
 
 def read_game(path, endings):

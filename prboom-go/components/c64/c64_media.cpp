@@ -23,13 +23,37 @@ static std::string extension(const std::string &path)
     return ext;
 }
 
+// The two chips of the first 1541 hold one half of its ROM each; the core wants one file.
+static bool join_files(const std::string &a, const std::string &b, const std::string &out)
+{
+    std::vector<uint8_t> data(DRIVE_ROM_SIZE);
+    size_t got = 0;
+    for (auto &path : {a, b})
+    {
+        if (FILE *f = fopen(path.c_str(), "rb"))
+        {
+            got += fread(data.data() + got, 1, DRIVE_ROM_SIZE / 2, f);
+            fclose(f);
+        }
+    }
+    FILE *f = got == DRIVE_ROM_SIZE ? fopen(out.c_str(), "wb") : nullptr;
+    if (!f)
+        return false;
+    const bool ok = fwrite(data.data(), 1, got, f) == got;
+    return fclose(f) == 0 && ok;
+}
+
 bool c64_find_roms(const char *folder, ROMPaths &roms, std::string &missing)
 {
-    static const struct { const char *word; long size; std::string ROMPaths::*path; bool needed; } wanted[] = {
-        {"kernal", KERNAL_ROM_SIZE, &ROMPaths::KernalROMPath, true},
-        {"basic", BASIC_ROM_SIZE, &ROMPaths::BasicROMPath, true},
-        {"char", CHAR_ROM_SIZE, &ROMPaths::CharROMPath, true},
-        {"1541", DRIVE_ROM_SIZE, &ROMPaths::DriveROMPath, false},
+    // By a word in the name, or by the number Commodore printed on the chip
+    std::string drive_low, drive_high;
+    const struct { const char *word, *number; long size; std::string *path; bool needed; } wanted[] = {
+        {"kernal", "901227", KERNAL_ROM_SIZE, &roms.KernalROMPath, true},
+        {"basic", "901226", BASIC_ROM_SIZE, &roms.BasicROMPath, true},
+        {"char", "901225", CHAR_ROM_SIZE, &roms.CharROMPath, true},
+        {"1541", "251968", DRIVE_ROM_SIZE, &roms.DriveROMPath, false},
+        {"325302", "325302", DRIVE_ROM_SIZE / 2, &drive_low, false},
+        {"901229", "901229", DRIVE_ROM_SIZE / 2, &drive_high, false},
     };
     if (DIR *dir = opendir(folder))
     {
@@ -38,21 +62,29 @@ bool c64_find_roms(const char *folder, ROMPaths &roms, std::string &missing)
             std::string name = entry->d_name;
             for (auto &c : name)
                 c = tolower(c);
+            const std::string path = std::string(folder) + "/" + entry->d_name;
+            struct stat st;
+            if (name[0] == '.' || stat(path.c_str(), &st) != 0)
+                continue;
             for (auto &w : wanted)
             {
-                struct stat st;
-                const std::string path = std::string(folder) + "/" + entry->d_name;
-                if ((roms.*w.path).empty() && name[0] != '.' && name.find(w.word) != std::string::npos
-                    && stat(path.c_str(), &st) == 0 && st.st_size == w.size)
-                    roms.*w.path = path;
+                if (w.path->empty() && st.st_size == w.size
+                    && (name.find(w.word) != std::string::npos || name.find(w.number) != std::string::npos))
+                    *w.path = path;
             }
         }
         closedir(dir);
     }
+    if (roms.DriveROMPath.empty() && !drive_low.empty() && !drive_high.empty())
+    {
+        const std::string joined = std::string(folder) + "/1541-joined.bin";
+        if (join_files(drive_low, drive_high, joined))
+            roms.DriveROMPath = joined;
+    }
     missing.clear();
     for (auto &w : wanted)
     {
-        if (w.needed && (roms.*w.path).empty())
+        if (w.needed && w.path->empty())
             missing += std::string(missing.empty() ? "" : ", ") + w.word + " (" + std::to_string(w.size) + " bytes)";
     }
     return missing.empty();

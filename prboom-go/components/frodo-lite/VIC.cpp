@@ -58,6 +58,7 @@
 #include "sysdeps.h"
 
 #include "VIC.h"
+#include "esp32_platform.h"
 #include "C64.h"
 #include "CPUC64.h"
 #include "Display.h"
@@ -88,7 +89,7 @@ const int COL38_XSTOP = 0x157;
 
 
 // Tables for sprite X expansion
-uint16_t ExpTable[256] = {
+static const uint16_t ExpTableROM[256] = {
 	0x0000, 0x0003, 0x000C, 0x000F, 0x0030, 0x0033, 0x003C, 0x003F,
 	0x00C0, 0x00C3, 0x00CC, 0x00CF, 0x00F0, 0x00F3, 0x00FC, 0x00FF,
 	0x0300, 0x0303, 0x030C, 0x030F, 0x0330, 0x0333, 0x033C, 0x033F,
@@ -123,7 +124,7 @@ uint16_t ExpTable[256] = {
 	0xFFC0, 0xFFC3, 0xFFCC, 0xFFCF, 0xFFF0, 0xFFF3, 0xFFFC, 0xFFFF
 };
 
-uint16_t MultiExpTable[256] = {
+static const uint16_t MultiExpTableROM[256] = {
 	0x0000, 0x0005, 0x000A, 0x000F, 0x0050, 0x0055, 0x005A, 0x005F,
 	0x00A0, 0x00A5, 0x00AA, 0x00AF, 0x00F0, 0x00F5, 0x00FA, 0x00FF,
 	0x0500, 0x0505, 0x050A, 0x050F, 0x0550, 0x0555, 0x055A, 0x055F,
@@ -158,11 +159,15 @@ uint16_t MultiExpTable[256] = {
 	0xFFA0, 0xFFA5, 0xFFAA, 0xFFAF, 0xFFF0, 0xFFF5, 0xFFFA, 0xFFFF
 };
 
+// The tables the drawing code reads all the time: put into internal RAM when a C64 is made, because
+// static memory would be taken from the other games that share this app
+static uint16_t * ExpTable, * MultiExpTable;
+
 #ifdef FRODO_ESP32
 // ESP32: TextColorTable (16*16*256*2*4 = 512 KB) does not fit into SRAM.
 // Instead: 2 KB table of pixel masks (0xff = foreground pixel) for each
 // character data byte, colors are mixed in at runtime.
-static uint32_t TextMaskTable[256][2];
+static uint32_t (* TextMaskTable)[2];
 
 static inline uint32_t text_color(unsigned fg, unsigned bg, unsigned data, unsigned half)
 {
@@ -187,7 +192,16 @@ static union {
 
 static void init_text_color_table(uint8_t *colors)
 {
+	if (ExpTable == nullptr) {
+		ExpTable = (uint16_t *) ESP32_AllocFast(sizeof(ExpTableROM));
+		MultiExpTable = (uint16_t *) ESP32_AllocFast(sizeof(MultiExpTableROM));
+		memcpy(ExpTable, ExpTableROM, sizeof(ExpTableROM));
+		memcpy(MultiExpTable, MultiExpTableROM, sizeof(MultiExpTableROM));
+	}
 #ifdef FRODO_ESP32
+	if (TextMaskTable == nullptr) {
+		TextMaskTable = (uint32_t (*)[2]) ESP32_AllocFast(256 * sizeof(*TextMaskTable));
+	}
 	// colors[] is one-to-one (index & 0x0f), so only the masks are needed
 	for (int k = 0; k < 256; k++) {
 		uint32_t m0 = 0, m1 = 0;
