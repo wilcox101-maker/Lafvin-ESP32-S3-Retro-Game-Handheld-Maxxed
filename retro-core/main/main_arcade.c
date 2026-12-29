@@ -297,7 +297,7 @@ void arcade_main(void)
         sampleDebt -= count;
         int16_t mono[count];
         rg_audio_sample_t mixbuffer[count];
-        board->audio(mono, count);
+        arc_audio(mono, count);
         for (int i = 0; i < count; i++)
             mixbuffer[i].left = mixbuffer[i].right = mono[i];
 
