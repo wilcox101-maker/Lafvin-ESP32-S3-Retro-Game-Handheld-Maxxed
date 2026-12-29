@@ -76,6 +76,7 @@ looks in its parent's zip for files it lacks.
 | `invaders.zip` | Space Invaders (Midway) | | `m_invaders.c` |
 | `higemaru.zip` | Pirate Ship Higemaru (Capcom) | | `m_higemaru.c` |
 | `vulgus.zip` | Vulgus (Capcom) | | `m_vulgus.c` |
+| `ckong.zip` | Crazy Kong (Kyoei / Falcon) | | `m_cclimber.c` |
 | `exedexes.zip` | Exed Exes (Capcom) | | `m_exedexes.c` |
 | `savgbees.zip` | Savage Bees (Capcom, Memetron licence) | `exedexes.zip` for the files they share | |
 
@@ -131,6 +132,8 @@ walks, A and B are its two buttons.
 
 **Vulgus**: the stick flies, A fires, B fires one of the big missiles picked up on the way.
 
+**Crazy Kong**: the stick walks and climbs, A jumps.
+
 **Exed Exes** and **Savage Bees**: the stick flies, A fires, B is the crusher that clears the enemy's shots.
 
 **Space Invaders**: left, right and A to fire. Its black and white picture is shown through the coloured film the
@@ -140,9 +143,9 @@ part: no sample files are needed.
 
 A game reads its switches when it starts: after changing one, use MENU > Reset.
 
-**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Vulgus, Exed Exes, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Space Invaders: 224 x 260; Mr. Do! and Lady Bug: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
+**Screen.** These monitors stood on their side: 224 x 288 (Frogger, 1942, Vulgus, Exed Exes, Crazy Kong, Pinball Action, Bomb Jack, Time Pilot, Pooyan and Donkey Kong: 224 x 256; Space Invaders: 224 x 260; Mr. Do! and Lady Bug: 192 x 240). *Upright* (the default) fits that into the kit's 320 x 240
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
-one; turn the kit a quarter turn clockwise (counter-clockwise for 1942, Vulgus, Exed Exes and Donkey Kong, whose monitors lay the other way) and the D-pad
+one; turn the kit a quarter turn clockwise (counter-clockwise for 1942, Vulgus, Exed Exes, Crazy Kong and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
 normal way round: their 288 x 224 picture is shown as it is (Pirate Ship Higemaru: 256 x 224, the same way). Jungler and Tactician are 224 x 288 upright, Loco-Motion
 and Commando (Sega) 224 x 256.
@@ -243,6 +246,9 @@ and Commando (Sega) 224 x 256.
   For Jr. Pac-Man: the program un-garbled as MAME does it, the long maze at any scroll position with its column
   colours, both sets of characters and sprites, the maze over and under the sprites, flipped and not; and the
   owner's set shows MAME's title picture, colours included.
+  For Crazy Kong: characters with their flips, banks and scrolled columns, the eight sprites, the big sprite at
+  any place, flipped either way, over and under the sprites, the picture turned over on each axis, the sound chip's
+  tone and the voice ROM played at MAME's pitch and level; and the owner's set shows MAME's own picture at 12 s.
   For Exed Exes: both backgrounds read from their map ROM and scrolled, 128 sprites over one another and behind
   the front background, the characters on and off, and each of the three sound chips at MAME's pitch and level.
   It does not cover what only a real game does.
