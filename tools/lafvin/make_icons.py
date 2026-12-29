@@ -44,7 +44,7 @@ FONT35 = {  # 3 wide, 5 high
     "G": ["111", "100", "101", "101", "111"], "I": ["111", "010", "010", "010", "111"],
     "L": ["100", "100", "100", "100", "111"], "M": ["101", "111", "111", "101", "101"], "N": ["111", "101", "101", "101", "101"],
     "O": ["111", "101", "101", "101", "111"], "P": ["111", "101", "111", "100", "100"],
-    "T": ["111", "010", "010", "010", "010"], "-": ["000", "000", "111", "000", "000"],
+    "T": ["111", "010", "010", "010", "010"], "V": ["101", "101", "101", "101", "010"], "-": ["000", "000", "111", "000", "000"],
     " ": ["000"] * 5,
 }
 
@@ -151,6 +151,19 @@ def logo_music():
     return im
 
 
+def logo_video():
+    im, d = card("VIDEO", (40, 110, 60), "AVI", "1992")
+    d.rectangle([5, 15, 40, 38], fill=(30, 30, 38))                       # a piece of film
+    for x in range(7, 40, 5):
+        d.rectangle([x, 16, x + 2, 18], fill=(235, 235, 235))
+        d.rectangle([x, 35, x + 2, 37], fill=(235, 235, 235))
+    d.rectangle([9, 20, 36, 33], fill=(120, 200, 250))
+    d.rectangle([9, 29, 36, 33], fill=(90, 190, 90))
+    d.ellipse([30, 21, 34, 25], fill=(250, 210, 60))
+    d.polygon([(19, 21), (19, 32), (28, 26)], fill=(255, 255, 255))
+    return im
+
+
 def banner(name):
     im = Image.new("RGB", (272, 24), KEY)
     d = ImageDraw.Draw(im)
@@ -164,7 +177,8 @@ def banner(name):
 def background(kind):
     """320x240 in two tones like the other tabs' backgrounds: a large tilted outline of the machine."""
     base, shade = {"arc": ((142, 68, 173), (120, 52, 150)), "pin": ((22, 160, 133), (17, 135, 112)),
-                   "music": ((176, 58, 106), (150, 44, 88))}[kind]
+                   "music": ((176, 58, 106), (150, 44, 88)),
+                   "video": ((60, 110, 150), (46, 90, 126))}[kind]
     big = Image.new("RGB", (480, 480), base)
     d = ImageDraw.Draw(big)
     if kind == "arc":
@@ -182,6 +196,12 @@ def background(kind):
         d.polygon([(190, 110), (360, 80), (360, 135), (190, 165)], fill=shade)
         d.ellipse([120, 310, 214, 390], fill=shade)
         d.ellipse([266, 280, 360, 360], fill=shade)
+    elif kind == "video":
+        d.rectangle([90, 110, 390, 370], fill=shade)
+        for x in range(104, 380, 42):
+            d.rectangle([x, 122, x + 22, 144], fill=base)
+            d.rectangle([x, 336, x + 22, 358], fill=base)
+        d.polygon([(200, 175), (200, 305), (310, 240)], fill=base)
     else:
         d.polygon([(170, 40), (310, 40), (370, 440), (110, 440)], fill=shade)
         for x, y in [(215, 120), (270, 105), (245, 170)]:
@@ -213,3 +233,6 @@ if __name__ == "__main__":
     save(logo_music(), "logo_music.png")
     save(banner("MUSIC"), "banner_music.png")
     save(background("music"), "background_music.png")
+    save(logo_video(), "logo_video.png")
+    save(banner("VIDEO"), "banner_video.png")
+    save(background("video"), "background_video.png")

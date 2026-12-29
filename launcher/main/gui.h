@@ -186,6 +186,7 @@ void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
 void gui_draw_player(const gui_player_t *player);
+void gui_draw_video_bar(rg_surface_t *picture, const char *title, const char *note, int position, int duration);
 void gui_set_preview(tab_t *tab, rg_image_t *preview);
 void gui_load_preview(tab_t *tab);
 void gui_draw_background(tab_t *tab, int shade);

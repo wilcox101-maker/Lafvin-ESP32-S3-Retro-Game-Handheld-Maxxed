@@ -375,11 +375,18 @@ void rg_gui_copy_buffer(int left, int top, int width, int height, int stride, co
 static size_t get_glyph(uint32_t *output, const rg_font_t *font, int points, int c)
 {
     // Some glyphs are always zero width
-    if (!font || c == '\r' || c == '\n' || c == 0) // || c < 8 || c > 0xFFFF)
+    if (!font)
         return 0;
 
     if (points <= 0)
         points = font->height;
+
+    if (c == '\r' || c == '\n' || c == 0) // || c < 8 || c > 0xFFFF)
+    {
+        if (output) // fonts of one fixed width still draw it
+            memset(output, 0, points * 4);
+        return 0;
+    }
 
     const uint8_t *ptr = font->data;
     const rg_font_glyph_t *glyph = (rg_font_glyph_t *)ptr;

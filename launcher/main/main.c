@@ -14,6 +14,7 @@
 #include "browser.h"
 #include "gui.h"
 #include "music.h"
+#include "video.h"
 #include "webui.h"
 #include "usbdrive.h"
 #include "updater.h"
@@ -433,6 +434,7 @@ static void retro_loop(void)
     applications_init();
     bookmarks_init();
     music_init();
+    video_init();
     // browser_init();
 
 #ifdef RG_ENABLE_NETWORKING
