@@ -2354,4 +2354,14 @@ void gwenesis_ym2612_load_state() {
   saveGwenesisStateGetBuffer(state, "out_fm", out_fm, sizeof(out_fm));
   bitmask = saveGwenesisStateGet(state, "bitmask");
   saveGwenesisStateGetBuffer(state, "OPNREGS", OPNREGS, sizeof(OPNREGS));
+
+  /* The pointers in there are addresses of the build that saved the state: work them out again */
+  for (int c = 0; c < 6; c++)
+  {
+    FM_CH *CH = &ym2612.CH[c];
+    for (int s = 0; s < 4; s++)
+      CH->SLOT[s].DT = ym2612.OPN.ST.dt_tab[(OPNREGS[(c < 3 ? 0x030 : 0x130) + s * 4 + c % 3] >> 4) & 7];
+    CH->ALGO &= 7;
+    setup_connection(CH, c);
+  }
 }

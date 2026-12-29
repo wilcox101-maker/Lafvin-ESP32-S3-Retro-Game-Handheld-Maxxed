@@ -147,7 +147,9 @@ void z80_write_ctrl(unsigned int address, unsigned int value) {
       reset = 1;
     } else {
 
-      z80_pulse_reset();
+      // Only a line that was held down resets it. Many homebrew games write 1 again and again while they wait
+      if (reset)
+        z80_pulse_reset();
       reset = 0;
       reset_once = 1;
     }
