@@ -325,6 +325,30 @@ def pooyan(rom, rng, flip):
     timeplt_sound(rom)
 
 
+@board("mrdo", "mrdot")
+def mrdo(rom, rng, flip):
+    # Regions: 0 program, 3 front characters, 4 back characters, 5 sprites, 6 colour PROMs
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xF000), a.jp("start")
+    a.at(0x38)
+    handler(a, 0xE000, [(0xA000, 0x8D00), (0xA001, 0x8D40), (0xA002, 0x8D80), (0xA003, 0x8DC0)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xE000, 0x10)
+    a.copy(0x1000, 0x8000, 0x1000)           # Back layer, then front layer: colours and characters of each
+    a.copy(0x2000, 0x9000, 0x100)            # Sprites
+    a.poke(0x9800, flip)
+    a.poke(0xF000, rng.randrange(256)), a.poke(0xF800, rng.randrange(256))   # The back layer's place
+    for chip in (0x9801, 0x9802):
+        for v in (0x9F, 0xBF, 0xDF, 0xFF):   # all four voices off
+            a.poke(chip, v)
+    a.poke(0x9801, 0x80), a.poke(0x9801, 0x08), a.poke(0x9801, 0x90)   # 4.1 MHz / 32 / 128 = 1001 Hz
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+
+
 def cross01(data):
     """What a ROM has to hold when its socket has data lines 0 and 1 crossed."""
     return bytes((v & 0xFC) | (v & 1) << 1 | (v >> 1 & 1) for v in data)
