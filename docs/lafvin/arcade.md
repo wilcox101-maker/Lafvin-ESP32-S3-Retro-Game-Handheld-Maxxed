@@ -20,7 +20,7 @@ looks in its parent's zip for files it lacks.
 |---|---|---|---|
 | `pacman.zip` | Pac-Man (Midway) | | `m_pacman.c` |
 | `puckman.zip` | Puck Man (Namco) | | |
-| `mspacman.zip` | Ms. Pac-Man | `pacman.zip` unless its files are in the same zip | |
+| `mspacman.zip` | Ms. Pac-Man (a black screen in builds up to .15) | `pacman.zip` unless its files are in the same zip | |
 | `mspacmab.zip` | Ms. Pac-Man (bootleg) | | |
 | `pacplus.zip` | Pac-Man Plus | | |
 | `crush.zip` | Crush Roller (set 1) | | |
