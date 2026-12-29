@@ -25,6 +25,7 @@
 #include "main.h"
 #include "VIC.h"
 #include "Prefs.h"
+#include "esp32_platform.h"
 
 #ifdef FRODO_ESP32
 #else
@@ -511,6 +512,8 @@ private:
 	uint16_t f_fc;					// Filter cutoff frequency register (11 bits)
 	uint8_t f_res;					// Filter resonance register (4 bits)
 
+	int calc_fc, calc_res;			// The settings the coefficients were calculated for, -1 = none
+
 	// IIR filter coefficients
 	//
 	// Note: Compared to traditional notation we have factored
@@ -535,9 +538,9 @@ private:
 	filter_t bp_xn1, bp_xn2, bp_yn1, bp_yn2;
 	filter_t hp_xn1, hp_xn2, hp_yn1, hp_yn2;
 
-	filter_t lp_wa[2048];			// Pre-warped, normalized filter cutoff frequencies
-	filter_t bp_wa[2048];
-	filter_t hp_wa[2048];
+	filter_t *lp_wa;			// Pre-warped, normalized filter cutoff frequencies
+	filter_t *bp_wa;
+	filter_t *hp_wa;
 
 	filter_t out_lp_g;				// IIR filter coefficients for external output
 	filter_t out_hp_d, out_hp_g;
@@ -600,6 +603,11 @@ const uint8_t MOS6581::EGDRShift[256] = {
 
 DigitalRenderer::DigitalRenderer(MOS6581 * sid) : the_sid(sid)
 {
+	// 24 KB that are looked at only when the filter settings change
+	lp_wa = (filter_t *) ESP32_AllocSlow(3 * 2048 * sizeof(filter_t));
+	bp_wa = lp_wa + 2048;
+	hp_wa = bp_wa + 2048;
+
 	// Link voices together
 	voice[0].mod_by = &voice[2];
 	voice[1].mod_by = &voice[0];
@@ -664,6 +672,7 @@ DigitalRenderer::DigitalRenderer(MOS6581 * sid) : the_sid(sid)
 
 DigitalRenderer::~DigitalRenderer()
 {
+	free(lp_wa);
 	if (device_id) {
 #ifdef FRODO_ESP32
 #else
@@ -883,6 +892,7 @@ filter_t DigitalRenderer::prewarp_freq(filter_t freq) const
 
 void DigitalRenderer::calc_wa_tables(int sid_type)
 {
+	calc_fc = calc_res = -1;
 	for (unsigned fc = 0; fc < 2048; ++fc) {
 		filter_t freq;	// Cutoff frequency
 
@@ -926,9 +936,17 @@ void DigitalRenderer::calc_wa_tables(int sid_type)
 
 void DigitalRenderer::calc_filter()
 {
+	// All constants from here to the end of calc_buffer() are float: with a double among them the kit
+	// calls a software routine, which made 80 calls for every sample
+	if (f_fc == calc_fc && f_res == calc_res) {
+		return;
+	}
+	calc_fc = f_fc;
+	calc_res = f_res;
+
 	// Prototype pole for low-pass and high-pass,
 	// rotated closer to imaginary axis for resonance
-	cfilter_t proto_p = std::polar(filter_t(1.0), filter_t(std::numbers::pi * 3 / 4 * (1 - filter_t(f_res) / 61)));
+	cfilter_t proto_p = std::polar(filter_t(1.0), filter_t(std::numbers::pi * 3 / 4) * (1 - filter_t(f_res) / 61));
 
 	// Low-pass
 	{
@@ -947,7 +965,7 @@ void DigitalRenderer::calc_filter()
 		// Pole angle phi = acos(-g1 / 2*r)
 		filter_t r = std::abs(p);
 		lp_g2 = r * r;
-		lp_g1 = -2.0 * r * std::cos(std::arg(p));
+		lp_g1 = -2.0f * r * std::cos(std::arg(p));
 
 		// Calculate non-recursive IIR coefficients
 		//
@@ -956,7 +974,7 @@ void DigitalRenderer::calc_filter()
 		//
 		// For low-pass, both zeros are at z = -1
 		// H(1) is normalized to -1 (SID inverts LP output)
-		lp_d0 = -0.25 * (1 + lp_g1 + lp_g2);
+		lp_d0 = -0.25f * (1 + lp_g1 + lp_g2);
 
 		// Constant coefficients (see calc_buffer()):
 		// lp_d1 = 2.0
@@ -969,7 +987,7 @@ void DigitalRenderer::calc_filter()
 		filter_t wa = bp_wa[f_fc];
 
 		// Bandwidth determined by resonance
-		filter_t bw = wa * (1.4 - filter_t(f_res) / 15);
+		filter_t bw = wa * (1.4f - filter_t(f_res) / 15);
 
 		// Prototype pole
 		cfilter_t p = -bw / 2;
@@ -978,7 +996,7 @@ void DigitalRenderer::calc_filter()
 		// Gain scales with resonance
 		filter_t re = std::real(filter_t(4.0) - p);
 		filter_t im = std::imag(p);
-		filter_t gain = 4.0 * wa / (re * re + im * im);
+		filter_t gain = 4.0f * wa / (re * re + im * im);
 
 		// Tustin-transform pole to band-pass
 		p = (filter_t(4.0) + p) / (filter_t(4.0) - p);
@@ -986,7 +1004,7 @@ void DigitalRenderer::calc_filter()
 		// Calculate recursive IIR coefficients
 		filter_t r = std::abs(p);
 		bp_g2 = r * r;
-		bp_g1 = -2.0 * r * std::cos(std::arg(p));
+		bp_g1 = -2.0f * r * std::cos(std::arg(p));
 
 		// Calculate non-recursive IIR coefficients
 		// For band-pass, zeros are at z = ±1
@@ -1008,12 +1026,12 @@ void DigitalRenderer::calc_filter()
 		// Calculate recursive IIR coefficients
 		filter_t r = std::abs(p);
 		hp_g2 = r * r;
-		hp_g1 = -2.0 * r * std::cos(std::arg(p));
+		hp_g1 = -2.0f * r * std::cos(std::arg(p));
 
 		// Calculate non-recursive IIR coefficients
 		// For high-pass, both zeros are at z = 1
 		// H(-1) is normalized to -1 (SID inverts HP output)
-		hp_d0 = -0.25 * (1 - hp_g1 + hp_g2);
+		hp_d0 = -0.25f * (1 - hp_g1 + hp_g2);
 
 		// Constant coefficients (see calc_buffer()):
 		// hp_d1 = -2.0
@@ -1191,12 +1209,12 @@ void DigitalRenderer::calc_buffer(int16_t *buf, long count)
 		}
 
 		// SID-internal low-pass filter
-		lp_d0_eff = lp_d0_eff * 0.8 + lp_d0 * 0.2;	// Smooth out filter parameter transitions
-		lp_g1_eff = lp_g1_eff * 0.8 + lp_g1 * 0.2;
-		lp_g2_eff = lp_g2_eff * 0.8 + lp_g2 * 0.2;
+		lp_d0_eff = lp_d0_eff * 0.8f + lp_d0 * 0.2f;	// Smooth out filter parameter transitions
+		lp_g1_eff = lp_g1_eff * 0.8f + lp_g1 * 0.2f;
+		lp_g2_eff = lp_g2_eff * 0.8f + lp_g2 * 0.2f;
 
 		filter_t lp_xn = filter_t(sum_input_filter) * lp_d0_eff;
-		filter_t lp_yn = lp_xn + 2.0 * lp_xn1 + lp_xn2 - lp_g1_eff * lp_yn1 - lp_g2_eff * lp_yn2;
+		filter_t lp_yn = lp_xn + 2.0f * lp_xn1 + lp_xn2 - lp_g1_eff * lp_yn1 - lp_g2_eff * lp_yn2;
 		lp_yn2 = lp_yn1; lp_yn1 = lp_yn; lp_xn2 = lp_xn1; lp_xn1 = lp_xn;
 
 		if (mode_vol & 0x10) {
@@ -1204,9 +1222,9 @@ void DigitalRenderer::calc_buffer(int16_t *buf, long count)
 		}
 
 		// SID-internal band-pass filter
-		bp_d0_eff = bp_d0_eff * 0.8 + bp_d0 * 0.2;
-		bp_g1_eff = bp_g1_eff * 0.8 + bp_g1 * 0.2;
-		bp_g2_eff = bp_g2_eff * 0.8 + bp_g2 * 0.2;
+		bp_d0_eff = bp_d0_eff * 0.8f + bp_d0 * 0.2f;
+		bp_g1_eff = bp_g1_eff * 0.8f + bp_g1 * 0.2f;
+		bp_g2_eff = bp_g2_eff * 0.8f + bp_g2 * 0.2f;
 
 		filter_t bp_xn = filter_t(sum_input_filter) * bp_d0_eff;
 		filter_t bp_yn = bp_xn - bp_xn2 - bp_g1_eff * bp_yn1 - bp_g2_eff * bp_yn2;
@@ -1217,12 +1235,12 @@ void DigitalRenderer::calc_buffer(int16_t *buf, long count)
 		}
 
 		// SID-internal high-pass filter
-		hp_d0_eff = hp_d0_eff * 0.8 + hp_d0 * 0.2;
-		hp_g1_eff = hp_g1_eff * 0.8 + hp_g1 * 0.2;
-		hp_g2_eff = hp_g2_eff * 0.8 + hp_g2 * 0.2;
+		hp_d0_eff = hp_d0_eff * 0.8f + hp_d0 * 0.2f;
+		hp_g1_eff = hp_g1_eff * 0.8f + hp_g1 * 0.2f;
+		hp_g2_eff = hp_g2_eff * 0.8f + hp_g2 * 0.2f;
 
 		filter_t hp_xn = filter_t(sum_input_filter) * hp_d0_eff;
-		filter_t hp_yn = hp_xn - 2.0 * hp_xn1 + hp_xn2 - hp_g1_eff * hp_yn1 - hp_g2_eff * hp_yn2;
+		filter_t hp_yn = hp_xn - 2.0f * hp_xn1 + hp_xn2 - hp_g1_eff * hp_yn1 - hp_g2_eff * hp_yn2;
 		hp_yn2 = hp_yn1; hp_yn1 = hp_yn; hp_xn2 = hp_xn1; hp_xn1 = hp_xn;
 
 		if (mode_vol & 0x40) {
@@ -1231,7 +1249,7 @@ void DigitalRenderer::calc_buffer(int16_t *buf, long count)
 
 		// External filters on AUDIO OUT
 		int32_t ext_output = (sum_output + sum_output_filter + dc_offset) * master_volume;
-		filter_t audio_out = 0.75 * filter_t(ext_output) / (1 << 14);
+		filter_t audio_out = 0.75f * filter_t(ext_output) / (1 << 14);
 		audio_out_lp = out_lp_g * audio_out_lp + (1 - out_lp_g) * audio_out;
 		audio_out_hp = out_hp_g * audio_out_hp + out_hp_d * (audio_out_lp - audio_out_lp1);
 		audio_out_lp1 = audio_out_lp;

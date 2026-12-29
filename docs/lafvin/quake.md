@@ -3,9 +3,13 @@
 A new app, `quake`, runs id Software's Quake natively on the kit: it is the game's own engine rebuilt for this
 chip, not an emulator. You bring the game data.
 
-**State, 2026-12-29:** built for the kit and run in Espressif's QEMU emulator with the shareware episode. It has
-**not run on a kit yet**, so speed, sound quality and control feel are unknown. The app is not in the release image
-either: it needs its own 1.5 MB slot in the partition table, and until a kit has one the Quake tab stays hidden.
+**State:** built for the kit and run in Espressif's QEMU emulator with the shareware episode. It has **not run on a
+kit yet**, so speed, sound quality and control feel are unknown.
+
+The app has its own slot, `quake`, 1.5 MB at 0xC90000, straight after `gbsp`; every other app keeps its place. A kit
+whose flash was laid out before this slot existed needs **one flash over USB**: the updater refuses an image with a
+different partition table (`rg_update.c`). After that, updates from the card work as before, but images from before
+the slot can then only go back on over USB.
 
 ## Your game file
 

@@ -138,6 +138,7 @@ public:
 
 	static constexpr int SOUND_SLICES = 8;		// Sound is calculated this often per frame
 	void EmulateFrame(int16_t * sound, int samples);
+	struct { uint32_t vic, cpu, sid; } clocks = {};	// Processor clocks spent, the caller sets them back to 0
 	bool TapeLoading() const { return tape_loading > 0; }	// The program is reading the tape
 	void SkipPicture(bool skip);	// Leave the picture out where nothing depends on it
 	bool TakeFrame() { bool r = frame_ready; frame_ready = false; return r; }	// A picture was finished

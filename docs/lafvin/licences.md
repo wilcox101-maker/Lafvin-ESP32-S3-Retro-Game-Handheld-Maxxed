@@ -41,8 +41,8 @@ Bluetooth controller, which comes as a compiled library without source.
 | quake | Quake: WinQuake, reworked as MG24Quake, with recrof's ESP32-S3 port | GPL-2.0-or-later | `engine/host.c`, [Quake guide](quake.md#where-it-comes-from) |
 | | its printf, by Marco Paland | MIT | `port/printf.c` |
 
-The quake app is built but not in the image yet: it still needs a place in flash. It holds some of the game's own
-message texts, which came with the port; whether the source release covers them is unclear.
+The quake app holds some of the game's own message texts, which came with the port; whether the source release covers
+them is unclear.
 
 ## Open points before a release
 
@@ -56,7 +56,7 @@ message texts, which came with the port; whether the source release covers them 
    A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
    and the same setting for `make_notices.py`. Mega Drive's processors are still
    in it ([what could replace them](processors.md)). The kit's own builds keep both systems.
-3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
+3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in seven apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,
    Pinball and Tyrian are drawn by `tools/lafvin/make_icons.py` and use no maker's artwork.

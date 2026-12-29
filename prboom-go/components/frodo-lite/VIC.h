@@ -21,6 +21,8 @@
 #ifndef VIC_H
 #define VIC_H
 
+#include "Display.h"
+
 
 // Define this if you have a processor that can do unaligned accesses quickly
 #if defined(__i386) || defined(__x86_64) || defined(mc68000) || defined(__MC68K__)
@@ -104,6 +106,7 @@ private:
 	uint8_t matrix_line[40];		// Buffer for video line, read in Bad Lines
 	uint8_t color_line[40];			// Buffer for color line, read in Bad Lines
 
+	alignas(4) uint8_t line_buf[DISPLAY_X];	// The line being drawn: internal RAM, the picture itself is in PSRAM
 	uint8_t *chunky_line_start;		// Pointer to start of current line in bitmap buffer
 	int xmod;						// Number of bytes per row
 
