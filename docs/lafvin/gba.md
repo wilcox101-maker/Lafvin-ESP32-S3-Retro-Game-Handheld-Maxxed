@@ -106,6 +106,11 @@ choose between the game menu and the options. Options > Emulator options > L / R
 gives MENU and OPTION their usual jobs back and leaves the game without L and R. Host test:
 `tools/tests/test_gba_shoulders.c`.
 
+A Bluetooth LE pad can bring real shoulder buttons: the button set-up (Options > Bluetooth pad) now also asks
+for **L** and **R**, and the GBA app uses them as the GBA's own. A set-up saved before this keeps working, with
+L and R unset until it is run again. The kit's OPTION and MENU go on standing in for L and R unless that is
+switched off. (The firmware's "USB gamepad" makes the kit a gamepad for a PC; it does not read a USB pad.)
+
 ## Games and files
 
 - Games go in `roms/gba` on the card as plain `.gba` files. `tools/lafvin/build_romset.py` unpacks zipped ones.

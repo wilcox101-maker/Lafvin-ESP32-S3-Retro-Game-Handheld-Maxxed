@@ -2129,7 +2129,8 @@ static void btpad_learn_buttons(void)
 {
     for (int key = 0; key < RG_BTPAD_NUM_KEYS; key++)
     {
-        rg_gui_draw_message("On the pad, press the button for\n%s\n(B on the handheld skips it)", rg_btpad_key_names[key]);
+        rg_gui_draw_message("On the pad, press the button for\n%s\n(B on the handheld skips it)%s", rg_btpad_key_names[key],
+                            key >= 6 ? "\nThe shoulder buttons in GBA games" : "");
         while (rg_btpad_read_buttons() || (rg_input_read_gamepad() & RG_KEY_B))
         {
             rg_task_delay(20); // wait until everything is let go
