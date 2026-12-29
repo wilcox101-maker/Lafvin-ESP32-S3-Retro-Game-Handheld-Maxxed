@@ -39,9 +39,9 @@ static int scan_folder_cb(const rg_scandir_t *entry, void *arg)
         if (rg_extension_match(entry->basename, app->extensions))
             type = RETRO_TYPE_FILE;
         // Pinball: the game's folder holds other .dat files (FONT.DAT); only a table can be picked
-        // (PINBALL.DAT from Windows, CADET.DAT from Full Tilt! Pinball)
+        // (PINBALL.DAT from Windows; CADET.DAT and DRAGON.DAT from Full Tilt! Pinball)
         if (strcmp(app->short_name, "pin") == 0 && strcasecmp(entry->basename, "PINBALL.DAT") != 0
-                && strcasecmp(entry->basename, "CADET.DAT") != 0)
+                && strcasecmp(entry->basename, "CADET.DAT") != 0 && strcasecmp(entry->basename, "DRAGON.DAT") != 0)
             type = RETRO_TYPE_INVALID;
     }
     else if (entry->is_dir)
