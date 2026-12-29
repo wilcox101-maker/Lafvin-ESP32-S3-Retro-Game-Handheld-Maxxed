@@ -840,6 +840,35 @@ def exedexes(rom, rng, flip):
     rom[1][:len(code)] = code
 
 
+@board("ckong")
+def ckong(rom, rng, flip):
+    # Regions: 0 program, 3 characters and sprites, 4 big sprite characters, 5 colour PROMs, 6 voice ROM
+    for i in range(0x2000):                   # Voice ROM: a square wave, 16 half bytes up and 16 down, no end mark
+        rom[6][i] = 0xFF if i & 8 else 0x00
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x6C00), a.jp("start")
+    a.at(0x66)
+    handler(a, 0x6000, [(0xA000, 0x9100), (0xA800, 0x9140), (0xB000, 0x9180), (0xB800, 0x91C0)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x6000, 0x10)
+    a.copy(0x1000, 0x9000, 0x400)             # Characters
+    a.copy(0x1400, 0x9C00, 0x400)             # Their colours, flips and character banks
+    a.copy(0x1800, 0x9800, 0x100)             # Column scroll, sprites, big sprite control
+    a.copy(0x1900, 0x8800, 0x100)             # The big sprite's characters
+    a.poke(0x98DC, rng.randrange(2)), a.poke(0x98DD, rng.randrange(64))
+    a.poke(0x98DE, rng.randrange(256)), a.poke(0x98DF, rng.randrange(256))
+    a.poke(0xA001, flip), a.poke(0xA002, flip ^ rng.randrange(2))
+    for reg, v in ((7, 0x3E), (0, 96), (1, 0), (8, 15), (14, 0), (15, 0)):   # A tone; voice from the ROM's start
+        a.ld_a(reg), a.db(0xD3, 0x08), a.ld_a(v), a.db(0xD3, 0x09)
+    a.poke(0xA800, 0xF0), a.poke(0xB000, 0x14)                               # Voice: 48,000 half bytes a second
+    a.poke(0xA004, 0), a.poke(0xA004, 1)
+    a.poke(0xA000, 1)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+
+
 def mcs48(lines):
     """A page-0 MCS-48 program from (label or None, bytes or (opcode, label)) pairs."""
     labels, pc = {}, 0
