@@ -28,7 +28,9 @@ static struct
         rg_color_t item_message;
         rg_color_t scrollbar;
         rg_color_t shadow;
+        rg_color_t item_highlight; // C_NONE: the chosen row is drawn in swapped colours
     } style;
+    int look;
     char theme_name[32];
     cJSON *theme_obj;
     const rg_font_t *font;
@@ -41,6 +43,7 @@ static struct
 #define SETTING_FONTTYPE    "FontType"
 #define SETTING_CLOCK       "Clock"
 #define SETTING_THEME       "Theme"
+#define SETTING_LOOK        "Look"
 #define SETTING_WIFI_ENABLE "Enable"
 #define SETTING_WIFI_SLOT   "Slot"
 #define SETTING_LANGUAGE    "Language"
@@ -119,6 +122,7 @@ void rg_gui_init(void)
         rg_gui_set_language_id(0);
     if (!rg_gui_set_font(rg_settings_get_number(NS_GLOBAL, SETTING_FONTTYPE, RG_FONT_DEFAULT)))
         rg_gui_set_font(0);
+    gui.look = (int)rg_settings_get_number(NS_GLOBAL, SETTING_LOOK, RG_LOOK_WHEEL) % RG_LOOK_COUNT;
     rg_gui_set_theme(rg_settings_get_string(NS_GLOBAL, SETTING_THEME, NULL));
     gui.initialized = true;
 }
@@ -139,6 +143,49 @@ bool rg_gui_set_language_id(int index)
     }
     RG_LOGE("Invalid language id %d!", index);
     return false;
+}
+
+#define LOOK_RGB(r, g, b) ((rg_color_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+
+// The launcher's two extra layouts carry their colours and font into every menu of every app
+static void apply_look(void)
+{
+    if (gui.look == RG_LOOK_WHEEL)
+    {
+        gui.style.box_background = LOOK_RGB(28, 28, 28);
+        gui.style.box_header = LOOK_RGB(255, 204, 51);
+        gui.style.box_border = LOOK_RGB(255, 204, 51);
+        gui.style.item_standard = LOOK_RGB(244, 241, 234);
+        gui.style.item_disabled = LOOK_RGB(110, 110, 110);
+        gui.style.item_message = LOOK_RGB(160, 160, 160);
+        gui.style.scrollbar = LOOK_RGB(255, 204, 51);
+        gui.style.item_highlight = LOOK_RGB(255, 204, 51);
+    }
+    else if (gui.look == RG_LOOK_TERMINAL)
+    {
+        gui.style.box_background = C_BLACK;
+        gui.style.box_header = LOOK_RGB(255, 85, 255);
+        gui.style.box_border = LOOK_RGB(85, 255, 255);
+        gui.style.item_standard = C_WHITE;
+        gui.style.item_disabled = LOOK_RGB(120, 120, 120);
+        gui.style.item_message = LOOK_RGB(85, 255, 255);
+        gui.style.scrollbar = LOOK_RGB(255, 85, 255);
+        gui.style.item_highlight = LOOK_RGB(255, 85, 255);
+        rg_gui_use_font(1); // the fixed 8 pixel font, 12 pixels tall
+    }
+}
+
+int rg_gui_get_look(void)
+{
+    return gui.look;
+}
+
+void rg_gui_set_look(int look)
+{
+    gui.look = (look >= 0 && look < RG_LOOK_COUNT) ? look : RG_LOOK_WHEEL;
+    rg_settings_set_number(NS_GLOBAL, SETTING_LOOK, gui.look);
+    rg_gui_use_font(rg_settings_get_number(NS_GLOBAL, SETTING_FONTTYPE, RG_FONT_DEFAULT));
+    rg_gui_set_theme(rg_settings_get_string(NS_GLOBAL, SETTING_THEME, NULL));
 }
 
 bool rg_gui_set_theme(const char *theme_name)
@@ -191,6 +238,8 @@ bool rg_gui_set_theme(const char *theme_name)
     gui.style.item_message = rg_gui_get_theme_color("dialog", "item_message", C_SILVER);
     gui.style.scrollbar = rg_gui_get_theme_color("dialog", "scrollbar", C_WHITE);
     gui.style.shadow = rg_gui_get_theme_color("dialog", "shadow", C_NONE);
+    gui.style.item_highlight = C_NONE;
+    apply_look();
 
     return true;
 }
@@ -227,6 +276,19 @@ rg_image_t *rg_gui_get_theme_image(const char *name)
 const char *rg_gui_get_theme_name(void)
 {
     return gui.theme_name[0] ? gui.theme_name : NULL;
+}
+
+int rg_gui_use_font(int index)
+{
+    // Switches the drawing font without saving it as the user's choice. Returns the font that was in use.
+    int previous = gui.font_index;
+    if (index >= 0 && index < RG_FONT_MAX)
+    {
+        gui.font = fonts[index];
+        gui.font_index = index;
+        gui.font_height = (index < 3) ? (8 + index * 4) : gui.font->height;
+    }
+    return previous;
 }
 
 bool rg_gui_set_font(int index)
@@ -781,7 +843,7 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
 
         bool highlight = (options[i].flags & RG_DIALOG_FLAG_MODE_MASK) != RG_DIALOG_FLAG_SKIP && i == sel;
         fg = highlight ? gui.style.box_background : color;
-        bg = highlight ? color : gui.style.box_background;
+        bg = highlight ? (gui.style.item_highlight != C_NONE ? gui.style.item_highlight : color) : gui.style.box_background;
 
         if (y + row_height[i] >= box_y + box_height)
             break;

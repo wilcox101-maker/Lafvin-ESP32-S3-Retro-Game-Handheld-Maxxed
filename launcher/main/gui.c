@@ -41,12 +41,15 @@ void gui_init(bool cold_boot)
         .start_screen = rg_settings_get_number(NS_APP, SETTING_START_SCREEN, START_SCREEN_AUTO),
         .show_preview = rg_settings_get_number(NS_APP, SETTING_SHOW_PREVIEW, PREVIEW_MODE_SAVE_COVER),
         .scroll_mode  = rg_settings_get_number(NS_APP, SETTING_SCROLL_MODE, SCROLL_MODE_CENTER),
-        .layout       = (int)rg_settings_get_number(NS_APP, SETTING_LAYOUT, LAYOUT_WHEEL) % LAYOUT_COUNT,
+        .layout       = rg_gui_get_look(), // kept by rg_gui so every app's menus match
         .width        = rg_display_get_width(),
         .height       = rg_display_get_height(),
     };
     // Auto: Show carousel on cold boot, browser on warm boot (after cleanly exiting an emulator)
     gui.browse = gui.start_screen == START_SCREEN_BROWSER || (gui.start_screen == START_SCREEN_AUTO && !cold_boot);
+    // The side wheel and the terminal have no separate system picker: SELECT and START change system
+    if (gui.layout != LAYOUT_CLASSIC)
+        gui.browse = true;
     gui.theme = &gui.themes[gui.color_theme % RG_COUNT(gui.themes)];
     gui.http_lock = false;
     gui.low_memory_mode = rg_system_get_app()->lowMemoryMode;
@@ -246,7 +249,6 @@ void gui_save_config(void)
     rg_settings_set_number(NS_APP, SETTING_START_SCREEN, gui.start_screen);
     rg_settings_set_number(NS_APP, SETTING_SHOW_PREVIEW, gui.show_preview);
     rg_settings_set_number(NS_APP, SETTING_SCROLL_MODE, gui.scroll_mode);
-    rg_settings_set_number(NS_APP, SETTING_LAYOUT, gui.layout);
     rg_settings_set_number(NS_APP, SETTING_COLOR_THEME, gui.color_theme);
     rg_settings_set_number(NS_APP, SETTING_STARTUP_MODE, gui.startup_mode);
     for (int i = 0; i < gui.tabs_count; i++)
@@ -437,9 +439,9 @@ static void draw_wheel(tab_t *tab)
         rg_gui_draw_text(box_x + 4, box_y + box_h / 2 - line, box_w - 8, list->length ? item_text(list, list->cursor) : tab->desc,
                          C_WHITE, greys[2], RG_TEXT_MULTILINE | RG_TEXT_ALIGN_CENTER);
     }
-    const char *status = tab->status[tab->status[1].left[0] ? 1 : 0].left;
+    const char *status = tab->status[1].left; // the count is on the left already
     rg_gui_draw_text(split + 2, gui.height - line * 2 - 12, gui.width - split - 4, status, greys[3], paper, RG_TEXT_ALIGN_CENTER);
-    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  < > system  MENU", greys[2], paper, RG_TEXT_ALIGN_CENTER);
+    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  SEL/START system", greys[2], paper, RG_TEXT_ALIGN_CENTER);
     rg_gui_draw_icons();
 }
 
@@ -454,25 +456,26 @@ static void draw_terminal(tab_t *tab)
 {
     const rg_color_t black = C_BLACK, grey = RGB565(120, 120, 120), white = C_WHITE, magenta = RGB565(255, 85, 255);
     const rg_color_t cyan = RGB565(85, 255, 255), yellow = RGB565(255, 255, 85), green = RGB565(85, 255, 85);
-    static const char *const banner[4] = {
-        " ___  ___ _____ ___  ___      ___  ___ ",
-        "| _ \\| __|_   _| _ \\/ _ \\ ___/ __|/ _ \\",
-        "|   /| _|  | | |   / (_) |___| (_ | (_) |",
-        "|_|_\\|___| |_| |_|_\\\\___/     \\___|\\___/",
+    static const char *const banner[3] = { // 39 columns, every letter 4 wide with a 1 column gap
+        " __   __  ___   __   __        __   __ ",
+        "|__) |_    |   |__) /  \\  --  / _  /  \\",
+        "|  \\ |__   |   |  \\ \\__/      \\__| \\__/",
     };
     const listbox_t *list = &tab->listbox;
+    // The fixed 8 pixel wide font gives 40 columns on a 320 pixel screen whatever font the user picked
+    const int user_font = rg_gui_use_font(1);
     const rg_rect_t cell = rg_gui_draw_text(0, 0, 0, "M", 0, 0, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING | RG_TEXT_DUMMY_DRAW);
-    const int cw = RG_MAX(cell.width, 1), ch = cell.height + 2;
+    const int cw = RG_MAX(cell.width, 1), ch = cell.height + 1;
     const int cols = RG_MIN(gui.width / cw, 90);
     char buffer[128], rule[96];
     int y = 2, x;
 
     rg_gui_draw_rect(0, 0, gui.width, gui.height, 0, 0, black);
 
-    if (cols >= 44 && gui.height >= ch * 16) // the banner needs 41 columns and leaves 10 rows for games
+    if (cols >= 39 && gui.height >= ch * 15) // the banner needs 39 columns and leaves 10 rows for games
     {
-        for (int i = 0; i < 4; i++, y += ch)
-            term_text(0, y, banner[i], i < 2 ? magenta : cyan, black);
+        for (int i = 0; i < 3; i++, y += ch)
+            term_text(0, y, banner[i], i < 1 ? magenta : cyan, black);
     }
     else
     {
@@ -494,10 +497,8 @@ static void draw_terminal(tab_t *tab)
         snprintf(buffer, sizeof(buffer), i == gui.selected_tab ? "[%s]" : "%s", gui.tabs[i]->name);
         x = term_text(x, y, buffer, i == gui.selected_tab ? yellow : grey, black) + cw;
     }
-    y += ch;
+    y += ch + 4;
     memset(rule, '-', cols);
-    term_text(0, y, rule, grey, black);
-    y += ch;
 
     int rows = (gui.height - y - ch * 2 - 2) / ch;
     rows = RG_MAX(rows, 1);
@@ -536,15 +537,16 @@ static void draw_terminal(tab_t *tab)
     x = term_text(x, y, ":play ", grey, black);
     x = term_text(x, y, "B", cyan, black);
     x = term_text(x, y, ":back ", grey, black);
-    x = term_text(x, y, "<>", cyan, black);
-    x = term_text(x, y, ":system ", grey, black);
+    x = term_text(x, y, "SEL", cyan, black);
+    x = term_text(x, y, ":sys ", grey, black);
     x = term_text(x, y, "MENU", cyan, black);
-    term_text(x, y, ":options", grey, black);
+    term_text(x, y, ":opts", grey, black);
     snprintf(buffer, sizeof(buffer), "%02d/%d", list->length ? list->cursor + 1 : 0, list->length);
     term_text(gui.width - ((int)strlen(buffer) + 1) * cw, y, buffer, yellow, black);
     // Free memory indicator for the eight-colour count: green dot when a save picture or cover is loaded
     if (tab->preview)
         term_text(gui.width - cw * 2, 2, "*", green, black);
+    rg_gui_use_font(user_font);
 }
 
 void gui_redraw(void)
@@ -581,6 +583,28 @@ void gui_redraw(void)
     }
 
     rg_gui_set_surface(NULL);
+#ifdef RG_GUI_DUMP_FRAMES // development aid for the SDL2 build: every page also goes to a .ppm file
+    static int frame_number = 0;
+    char dump_name[64];
+    snprintf(dump_name, sizeof(dump_name), "frame-%03d.ppm", frame_number++);
+    FILE *dump = fopen(dump_name, "wb");
+    if (dump)
+    {
+        fprintf(dump, "P6 %d %d 255\n", gui.surface->width, gui.surface->height);
+        for (int y = 0; y < gui.surface->height; y++)
+        {
+            const uint16_t *line = (const uint16_t *)((const uint8_t *)gui.surface->data + y * gui.surface->stride);
+            for (int x = 0; x < gui.surface->width; x++)
+            {
+                uint16_t c = line[x];
+                fputc((c >> 11) << 3, dump);
+                fputc(((c >> 5) & 0x3F) << 2, dump);
+                fputc((c & 0x1F) << 3, dump);
+            }
+        }
+        fclose(dump);
+    }
+#endif
     rg_display_submit(gui.surface, 0);
 }
 
