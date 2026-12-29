@@ -1,12 +1,13 @@
-// Namco Pac-Man board: Pac-Man, Ms. Pac-Man and the games other makers ran on it or on copies of it.
+// Namco Pac-Man board: Pac-Man, Ms. Pac-Man and the games other makers ran on it or on copies of it,
+// and Sega's Pengo board, which is the same video and sound with more ROM and two sets of graphics.
 // Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
-// Board facts: MAME src/mame/pacman/pacman.cpp, pacman_v.cpp and pacplus.cpp (BSD-3-Clause, Nicola Salmoria and others).
+// Board facts: MAME src/mame/pacman/pacman.cpp, pacman_v.cpp, pacplus.cpp and pengo.cpp (BSD-3-Clause, Nicola Salmoria and others).
 #include <stdlib.h>
 #include <string.h>
 #include "arcade.h"
 
 enum { R_CPU, R_GFX = 3, R_PROM, R_SOUND };
-enum { V_PACMAN, V_MSPACMAN, V_MSPACMAB, V_CRUSH, V_EYES, V_LIZWIZ, V_PACPLUS, V_PONPOKO, V_DREMSHPR, V_VANVAN };
+enum { V_PACMAN, V_MSPACMAN, V_MSPACMAB, V_CRUSH, V_EYES, V_LIZWIZ, V_PACPLUS, V_PONPOKO, V_PENGO, V_DREMSHPR, V_VANVAN };
 #define SANRITSU(v) ((v) >= V_DREMSHPR) // Sanritsu's boards: more RAM, NMI, AY-3-8910 or two SN76496 for the Namco sound
 
 typedef struct
@@ -15,6 +16,7 @@ typedef struct
     uint8_t pos[0x10];
     uint8_t irq_mask, flip;
     uint8_t prot_off, prot_offset, prot_count; // Crush Roller's protection chip
+    uint8_t bank;                              // Pengo: 1 second half of the palette, 2 of the colour table, 4 of the graphics
     wsg_t wsg;
     ay_t ay;
     sn_t sn[2];
@@ -24,8 +26,9 @@ typedef struct
 #define CPU (&arc.cpu[0])
 
 static arc_gfx_t tiles, sprites;
-static uint8_t lut[256];
+static uint8_t lut[512]; // Pengo: the second 256 are the same pens in the second half of the palette
 static uint32_t pressed;
+static int coin_frames;  // Pengo's coin switch: a short pulse, however long the button is held
 static int xoff; // Van-Van Car's monitor shows the middle 256 columns only
 
 // Crush Roller: a chip on latch outputs 4-7 answers on the upper bits of both switch ports. The program
@@ -116,6 +119,60 @@ static void wr(uint16_t a, uint8_t d)
     }
     else if (a < 0x70)
         S->pos[a - 0x60] = d;
+}
+
+// Pengo: switches and inputs at 9000-90ff, sound, sprite positions and the latch behind the same addresses
+static uint8_t pengo_rd(uint16_t a)
+{
+    uint8_t v = 0xFF;
+    if ((a & 0xFF00) != 0x9000)
+        return 0xFF;
+    switch (a & 0xC0)
+    {
+    case 0x00: return arc.dip[1];
+    case 0x40: return arc.dip[0];
+    case 0x80:
+        if (pressed & ARC_START) v &= ~0x20;
+        if (pressed & ARC_START2) v &= ~0x40;
+        return v;
+    default:
+        if (pressed & ARC_UP) v &= ~0x01;
+        if (pressed & ARC_DOWN) v &= ~0x02;
+        if (pressed & ARC_LEFT) v &= ~0x04;
+        if (pressed & ARC_RIGHT) v &= ~0x08;
+        if (coin_frames) v &= ~0x10;
+        if (pressed & ARC_FIRE) v &= ~0x80;
+        return v;
+    }
+}
+
+static void pengo_wr(uint16_t a, uint8_t d)
+{
+    if ((a & 0xFF00) != 0x9000)
+        return;
+    a &= 0xFF;
+    if (a < 0x20)
+        wsg_write(&S->wsg, a, d);
+    else if (a < 0x30)
+        S->pos[a - 0x20] = d;
+    else if (a >= 0x40 && a < 0x48)
+    {
+        static const uint8_t bank_bit[8] = {0, 0, 1, 0, 0, 0, 2, 4};
+        d &= 1;
+        switch (a & 7)
+        {
+        case 0:
+            S->irq_mask = d;
+            if (!d)
+                z80_irq(CPU, false);
+            break;
+        case 1: S->wsg.enable = d; break;
+        case 3: S->flip = d; break;
+        case 2: case 6: case 7:
+            S->bank = d ? S->bank | bank_bit[a & 7] : S->bank & ~bank_bit[a & 7];
+            break;
+        }
+    }
 }
 
 static void out(uint16_t port, uint8_t d)
@@ -241,6 +298,15 @@ static void map(void)
     uint8_t *rom = arc.rom[R_CPU];
     int variant = arc.game->variant;
     bool high = arc.game->region_size[R_CPU] > 0x4000; // Own ROM at 8000; otherwise A15 is not decoded
+    if (variant == V_PENGO)
+    {
+        CPU->read = pengo_rd, CPU->write = pengo_wr;
+        z80_map(CPU, 0x0000, 0x7FFF, rom, NULL);
+        z80_map(CPU, 0x8000, 0x83FF, S->vram, S->vram);
+        z80_map(CPU, 0x8400, 0x87FF, S->cram, S->cram);
+        z80_map(CPU, 0x8800, 0x8FFF, S->ram, S->ram);
+        return;
+    }
     CPU->read = rd, CPU->write = wr, CPU->out = out;
     z80_map(CPU, 0x0000, 0x3FFF, rom, NULL);
     z80_map(CPU, 0x8000, 0xBFFF, high ? rom + 0x8000 : rom, NULL);
@@ -258,9 +324,9 @@ static void map(void)
 
 static bool init(void)
 {
-    static const arc_gfx_layout_t tile_layout = {
+    static arc_gfx_layout_t tile_layout = {
         8, 8, 2, 256, {0, 4}, {64, 65, 66, 67, 0, 1, 2, 3}, {0, 8, 16, 24, 32, 40, 48, 56}, 128};
-    static const arc_gfx_layout_t sprite_layout = {
+    static arc_gfx_layout_t sprite_layout = {
         16, 16, 2, 64, {0, 4},
         {64, 65, 66, 67, 128, 129, 130, 131, 192, 193, 194, 195, 0, 1, 2, 3},
         {0, 8, 16, 24, 32, 40, 48, 56, 256, 264, 272, 280, 288, 296, 304, 312}, 512};
@@ -272,15 +338,23 @@ static bool init(void)
     else if (variant == V_PONPOKO)
         ponpoko_decode();
     xoff = variant == V_VANVAN ? 16 : 0;
+    int sets = variant == V_PENGO ? 2 : 1;
+    if (sets == 2) // Each ROM holds one set's characters, then its sprites: put the two sets of characters first
+    {
+        uint8_t *gfx = arc.rom[R_GFX], t[64];
+        for (int i = 0x1000; i < 0x2000; i += sizeof(t))
+            memcpy(t, gfx + i, sizeof(t)), memcpy(gfx + i, gfx + i + 0x1000, sizeof(t)), memcpy(gfx + i + 0x1000, t, sizeof(t));
+    }
+    tile_layout.count = 256 * sets, sprite_layout.count = 64 * sets;
     if (!arc_decode_gfx(&tiles, arc.rom[R_GFX], &tile_layout) ||
-        !arc_decode_gfx(&sprites, arc.rom[R_GFX] + 0x1000, &sprite_layout))
+        !arc_decode_gfx(&sprites, arc.rom[R_GFX] + 0x1000 * sets, &sprite_layout))
         return false;
     if (variant == V_MSPACMAN && !mspacman_decode())
         return false;
     for (int i = 0; i < 32; i++)
         arc.palette[i] = arc_rgb332(arc.rom[R_PROM][i]);
     for (int i = 0; i < 256; i++)
-        lut[i] = arc.rom[R_PROM][0x20 + i] & 0x0F;
+        lut[i] = arc.rom[R_PROM][0x20 + i] & 0x0F, lut[256 + i] = lut[i] | 0x10;
     map();
     return true;
 }
@@ -294,7 +368,12 @@ static void reset(void)
 // 18.432 MHz / 6 = 3.072 MHz, 264 lines of 192 cycles. The interrupt comes as the beam leaves the picture.
 static void ARC_HOT frame(uint32_t buttons)
 {
-    pressed = buttons;
+    static uint32_t before;
+    if (buttons & ~before & ARC_COIN)
+        coin_frames = 3; // Pengo's start-up test wants 2 to 9 pictures; MAME gives 2
+    else if (coin_frames)
+        coin_frames--;
+    before = pressed = buttons;
     if (S->irq_mask)
     {
         if (SANRITSU(arc.game->variant))
@@ -309,6 +388,9 @@ static void render(uint8_t *fb, int pitch)
 {
     const state_t *s = S;
     const arc_clip_t full = {0, 0, 287 - 2 * xoff, 223}, middle = {16 - xoff, 0, 271 - xoff, 223};
+    bool pengo = arc.game->variant == V_PENGO;
+    const uint8_t *colours = lut + (s->bank & 1) * 256 + (s->bank & 2) * 64; // Always the first table on a Pac-Man board
+    int set = s->bank >> 2;
     for (int row = 0; row < 28; row++)
         for (int col = 0; col < 36; col++)
         {
@@ -317,15 +399,15 @@ static void render(uint8_t *fb, int pitch)
             int x = col * 8, y = row * 8;
             if (s->flip)
                 x = 280 - x, y = 216 - y;
-            arc_draw(fb, pitch, &full, &tiles, s->vram[i], lut + (s->cram[i] & 0x1F) * 4, s->flip, s->flip, x - xoff, y);
+            arc_draw(fb, pitch, &full, &tiles, s->vram[i] | set << 8, colours + (s->cram[i] & 0x1F) * 4, s->flip, s->flip, x - xoff, y);
         }
     const uint8_t *code = s->ram + 0x7F0;
     for (int o = 14; o >= 0; o -= 2)
     {
-        int x = 272 - xoff - s->pos[o + 1], y = s->pos[o] - 31 + (o <= 4); // The first three sit one line lower
-        const uint8_t *pens = lut + (code[o + 1] & 0x1F) * 4;
+        int x = 272 - xoff - s->pos[o + 1], y = s->pos[o] - 31 + (o <= 4 && !pengo); // Pac-Man boards: the first three sit one line lower
+        const uint8_t *pens = colours + (code[o + 1] & 0x1F) * 4;
         for (int wrap = 0; wrap <= 256; wrap += 256)
-            arc_draw_mask(fb, pitch, &middle, &sprites, code[o] >> 2, pens, 0, code[o] & 1, code[o] & 2, x - wrap, y);
+            arc_draw_mask(fb, pitch, &middle, &sprites, code[o] >> 2 | set << 6, pens, (s->bank & 1) << 4, code[o] & 1, code[o] & 2, x - wrap, y);
     }
 }
 
@@ -389,6 +471,13 @@ BOARD(vanvan, 256, 270, 0xFE, 0x00,
       COINS(6, 3, 0, 2, 1),
       {"Lives", "3|4|5|6", 0, 0x30, {0x30, 0x20, 0x10, 0x00}},
       {"Bonus life", "20000, 100000|40000, 140000|70000, 200000|None", 0, 0x0C, {0x08, 0x04, 0x00, 0x0C}});
+
+BOARD(pengo, 288, 90, 0xB0, 0xCC,
+      {"Lives", "2|3|4|5", 0, 0x18, {0x18, 0x10, 0x08, 0x00}},
+      {"Bonus life", "30000|50000", 0, 0x01, {0x00, 0x01}},
+      {"Difficulty", "Easy|Medium|Hard|Hardest", 0, 0xC0, {0xC0, 0x80, 0x40, 0x00}},
+      {"Demo sounds", "On|Off", 0, 0x02, {0x00, 0x02}},
+      {"Coins per game", "1|2|Two games a coin", 1, 0x0F, {0x0C, 0x04, 0x02}});
 
 #define PROMS(n1, n2, n3)                                                                                      \
     {n1, 0x2fc650bd, R_PROM, 0x00, 0x20}, {n2, 0x3eb3a8e4, R_PROM, 0x20, 0x100},                               \
@@ -473,3 +562,21 @@ SET(vanvan, NULL, "Van-Van Car", V_VANVAN, 0xC000,
     P("van-1.50", 0xcf1b2df0, 0x0000), P("van-2.51", 0xdf58e1cb, 0x1000), P("van-3.52", 0x15571e24, 0x2000),
     P("van-4.53", 0xb724cbe0, 0x3000), P("van-5.39", 0xdb67414c, 0x8000),
     G("van-20.18", 0x60efbe66, "van-21.19", 0x5dd53723), C("6331-1.6", 0xce1d9503, "6301-1.37", 0x4b803d9f));
+
+// Sega's Pengo: the two sets that run on a plain Z80. The others need Sega's encrypted CPU modules.
+#define PENGO(id, parent, title, ...)                                                                           \
+    static const arc_rom_t id##_roms[] = {                                                                      \
+        __VA_ARGS__,                                                                                            \
+        {"epr-1640.ic92", 0xd7eec6cd, R_GFX, 0x0000, 0x2000}, {"epr-1695.ic105", 0x5bfd26e9, R_GFX, 0x2000, 0x2000}, \
+        {"pr1633.ic78", 0x3a5844ec, R_PROM, 0x00, 0x20}, {"pr1634.ic88", 0x766b139b, R_PROM, 0x20, 0x400},     \
+        {"pr1635.ic51", 0xc29dea27, R_SOUND, 0x00, 0x100}, {0}};                                                \
+    const arc_game_t arc_##id = {#id, parent, title, &pengo_board, V_PENGO, id##_roms,                          \
+                                 {[R_CPU] = 0x8000, [R_GFX] = 0x4000, [R_PROM] = 0x420, [R_SOUND] = 0x100}}
+PENGO(pengo, NULL, "Pengo",
+      P("epr-5128.ic8", 0x3dfeb20e, 0x0000), P("epr-5129.ic7", 0x1db341bd, 0x1000), P("epr-5130.ic15", 0x7c2842d5, 0x2000),
+      P("epr-5131a.ic14", 0x6e3c1f2f, 0x3000), P("epr-5132.ic21", 0x95f354ff, 0x4000), P("epr-5133.ic20", 0x0fdb04b8, 0x5000),
+      P("epr-5134.ic32", 0xe5920728, 0x6000), P("epr-5135a.ic31", 0x13de47ed, 0x7000));
+PENGO(pengoj, "pengo", "Pengo (Japan)",
+      P("epr-5120.ic8", 0xf01afb60, 0x0000), P("epr-5121.ic7", 0x2eb38353, 0x1000), P("epr-5122.ic15", 0xc33400d7, 0x2000),
+      P("epr-5123.ic14", 0x6a85c6a2, 0x3000), P("epr-5124.ic21", 0x95f354ff, 0x4000), P("epr-5125.ic20", 0x1a42310f, 0x5000),
+      P("epr-5126.ic32", 0xe5920728, 0x6000), P("epr-5127.ic31", 0xa7d3d1d6, 0x7000));

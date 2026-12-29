@@ -8,7 +8,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `arcade.c`, `arcade.h` | Game list, loading, graphics decoding and drawing, save states, turning the picture upright |
 | `zip.c` | Finds a set's files in its zip by checksum or name (PKWARE APPNOTE 4.3; inflate from miniz) |
 | `sound.c` | Namco 3-voice wavetable sound; AY-3-8910; SN76496 |
-| `m_pacman.c` | Namco Pac-Man board, with the games other makers ran on it (Crush Roller, Eyes, Ponpoko and others) |
+| `m_pacman.c` | Namco Pac-Man board, with the games other makers ran on it (Crush Roller, Eyes, Ponpoko and others); Sega's Pengo board |
 | `m_galaga.c` | Namco Galaga board, also Dig Dug and Xevious (with the 50xx score chip) |
 | `m_frogger.c` | Konami Frogger board |
 | `m_scramble.c` | Konami Scramble board in its three layouts (Scramble, Super Cobra, Turtles) and the games on them; Namco Galaxian, Moon Cresta and Jump Bug, with the Galaxian sound circuit |
@@ -32,7 +32,7 @@ program in `tools/tests/arcade/boards.py`. The board draws the monitor's own ras
 The code here is licensed GPL-2.0 (see `COPYING` in the repository root). No MAME code is included, but the facts
 about each board were read from MAME 0.283's sources, which are BSD-3-Clause, and the tests use MAME as the reference:
 
-- `src/mame/pacman/pacman.cpp`, `pacman_v.cpp`, `pacplus.cpp`: Nicola Salmoria and others;
+- `src/mame/pacman/pacman.cpp`, `pacman_v.cpp`, `pacplus.cpp`, `pengo.cpp`: Nicola Salmoria and others;
   `src/devices/sound/sn76496.cpp`: Nicola Salmoria (Van-Van Car's sound chips)
 - `src/mame/namco/galaga.cpp`, `galaga_v.cpp`, `digdug.cpp`: Nicola Salmoria
 - `src/mame/namco/namco06.cpp`, `namco51.cpp`, `namco53.cpp`, `namco54.cpp`: Mike Harris, Aaron Giles
