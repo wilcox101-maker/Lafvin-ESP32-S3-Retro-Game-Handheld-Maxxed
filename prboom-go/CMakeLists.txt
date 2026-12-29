@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.5)
 set(COMPONENTS "main retro-go prboom")
 set(RG_ENABLE_NETWORKING 0)
+# Tyrian shares this app, and its place in flash, on the LAFVIN kit. The other devices' slots have no room for it.
+if("${RG_BUILD_TARGET}" MATCHES "LAFVIN")
+    set(COMPONENTS "${COMPONENTS} opentyrian")
+    set(RG_ENABLE_TYRIAN 1)
+endif()
 include(../base.cmake)
 project(prboom-go)
