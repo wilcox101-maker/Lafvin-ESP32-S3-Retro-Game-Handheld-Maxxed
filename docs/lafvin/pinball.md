@@ -141,8 +141,8 @@ State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit:
   diverter, the blocker with several shapes, and the light sweep. Also: three or more flippers, throw directions
   given as two points, ramps without an entrance line, lights that look lit or dark for a show without losing their
   state, holes that wait for the rules, and several balls at once (`TPinballTable::AddBall`, after k4zmu2a's).
-- Not there yet for Dragon's Keep: the small pictures the original draws in the message box, its music, and a
-  measurement of memory on the kit.
+- Not there yet for Dragon's Keep: the small pictures the original draws in the message box, and a measurement
+  of memory on the kit.
 
 ### Skulduggery on the card
 
@@ -179,5 +179,14 @@ State on 2026-12-29, **PC test only**, never on a kit:
   ball that has left the table altogether is served again; one run lost a ball through a thin wall on the upper
   level before this was there, and the cause in the collision code has not been found.
 - The ball saver on both tables now gives exactly one ball back.
-- Not there yet: the pictures in the message box, the music (`TABB*.MID`), memory measured on the kit.
+- Not there yet: the pictures in the message box, memory measured on the kit.
+
+### Music on the two tables
+
+Both tables play the tunes in their `SOUND` folder through the same small synthesiser as Space Cadet: `TABC1.MID`
+to `TABC7.MID` for Dragon's Keep, `TABB1.MID` to `TABB6.MID` for Skulduggery. The rules pick a tune for the mode
+(the table's own, one a quest, one for game over), and each change starts the tune from its beginning, as the
+original does; a tune the folder lacks is replaced by the first. The tunes use a bass, guitars or a marimba, and
+drums, which the synthesiser has. PC test only: the tunes are found and mixed in over a 20,000-frame game on each
+table; nobody has listened to them yet.
 - Still to build: Skulduggery's magnets, self-firing launcher and fourth flipper, and its rule set.
