@@ -50,7 +50,11 @@ int main(int argc, char **argv)
         for (int i = 0; i < count; i++)
             loud += samples[i] > 1000 || samples[i] < -1000;
 
-        if (n % 60 == 59 || n == frames - 1)
+        if (pin_high_scores_changed())
+            printf("frame %d: a score went into the high score list; best is now %d\n", n, pin_high_score(0));
+
+        // PIN_NO_PICTURES=1 leaves the pictures out, for long runs
+        if (!getenv("PIN_NO_PICTURES") && (n % 60 == 59 || n == frames - 1))
         {
             int w, h;
             const uint8_t *picture = pin_picture(&w, &h);
@@ -77,6 +81,10 @@ int main(int argc, char **argv)
         }
     }
     fclose(pcm);
+    printf("high scores:");
+    for (int i = 0; i < 5; i++)
+        printf(" %d", pin_high_score(i));
+    printf("\n");
     printf("%d frames, music %s, sound files %s, %ld samples louder than 1000 of %ld\n", frames, pin_has_music() ? "found" : "missing", pin_has_sound() ? "found" : "missing",
            loud, (long)rate * frames / 60);
     return 0;
