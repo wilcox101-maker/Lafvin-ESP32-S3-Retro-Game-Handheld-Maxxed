@@ -52,6 +52,7 @@ looks in its parent's zip for files it lacks.
 | `pbaction.zip` | Pinball Action (Tehkan, set 1) | | `m_pbaction.c` |
 | `dkong.zip` | Donkey Kong (US set 1) | | `m_dkong.c` |
 | `dkongo.zip`, `dkongj.zip` | Donkey Kong (US set 2, Japan set 1) | `dkong.zip` for the files they share | |
+| `dkongjr.zip` | Donkey Kong Junior (US set F-2) | | |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -106,6 +107,8 @@ turns with the picture. Menus stay the normal way up.
 - **Dig Dug high scores** are kept in a save state only, not across power-off.
 - The coin and control chips of the Galaga board (Namco 51xx and 53xx) are written from what MAME's notes say they
   answer, not from the chips' own programs. MAME could not be used to check them with test files.
+- **Donkey Kong Junior's sounds follow MAME's circuit part by part** (walk, jump, climb and fall each come from
+  74LS624 oscillators): on a PC each one has MAME's pitch and level over its whole length. Not heard on a kit yet.
 - **Donkey Kong's walk, jump and stomp sounds are approximate.** The board makes them with transistor circuits, not
   a sound chip. Here each is a small model built from the board's part values (the same oscillators, pitch sweep and
   fade), not a full circuit simulation, and nothing has compared them with a real board or with MAME. The tunes come

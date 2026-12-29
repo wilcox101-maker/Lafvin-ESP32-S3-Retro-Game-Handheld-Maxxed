@@ -61,6 +61,7 @@ ARCADE = {
     "galagao": "Galaga", "galagamw": "Galaga", "digdug": "Dig Dug", "digdug1": "Dig Dug", "digdugat": "Dig Dug",
     "1942": "1942", "1942a": "1942", "1942b": "1942", "frogger": "Frogger", "froggers1": "Frogger",
     "froggers2": "Frogger", "dkong": "Donkey Kong", "dkongo": "Donkey Kong", "dkongj": "Donkey Kong",
+    "dkongjr": "Donkey Kong Junior",
     "pbaction": "Pinball Action", "scramble": "Scramble", "theend": "The End", "scobra": "Super Cobra",
     "tazmania": "Tazz-Mania", "losttomb": "Lost Tomb", "anteater": "Anteater", "turtles": "Turtles", "amidar": "Amidar",
 }
