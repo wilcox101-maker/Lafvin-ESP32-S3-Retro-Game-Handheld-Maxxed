@@ -219,6 +219,18 @@ and Commando (Sega) 224 x 256.
 - Speed on the kit is not measured. Galaga and Dig Dug run three Z80s; on a PC the three take about three times
   Pac-Man's time per frame.
 
+## Fast memory
+
+All of retro-core's emulators are linked into one app, so each one's static data takes internal RAM although only one
+runs at a time. When an arcade game starts, it lends the other emulators' data (78 KB when this was written, in one piece) to the heap
+(`retro-core/main/borrow.c`). The drawing buffer goes there first; on a flat monitor (Rally-X, Higemaru, Ponpoko),
+which needs no turning, one of the two screen buffers does. What does not fit goes to the PSRAM, as before. The log
+says where each buffer, program and board state landed. Leaving a game restarts the kit, and start-up code clears
+that data for the next emulator. The link stops with a message if the data is ever split or gets too small.
+
+Checked in Espressif's QEMU with made-up sets (Time Pilot, Xevious, Rally-X). The speed gain has not been measured on
+a kit: bench row 111.
+
 ## How it was checked
 
 `tools/tests/arcade` (needs gcc, Python 3 and MAME; tried with MAME 0.264):
