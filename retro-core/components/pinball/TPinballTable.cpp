@@ -474,6 +474,7 @@ int TPinballTable::Message(int code, float value)
 			auto time = loader::play_sound(SoundIndex1);
 			LightShowTimer = timer::set(time, this, LightShow_timeout);
 		}
+		midi::play_track(1, true);
 		break;
 	case 1018:
 		if (ReplayTimer)

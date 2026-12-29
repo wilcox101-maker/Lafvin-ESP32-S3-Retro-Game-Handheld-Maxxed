@@ -2355,6 +2355,7 @@ void control::BallDrainControl(int code, TPinballComponent* caller)
 			{
 				control_lite200_tag.Component->Message(20, 0.0);
 				control_lite199_tag.Component->Message(20, 0.0);
+				midi::play_track(1, false);
 			}
 			if (light_on(&control_lite200_tag))
 			{
@@ -2892,6 +2893,7 @@ void control::GameoverController(int code, TPinballComponent* caller)
 		control_flip1_tag.Component->Message(1022, 0.0);
 		control_flip2_tag.Component->Message(1022, 0.0);
 		control_mission_text_box_tag.Component->MessageField = 0;
+		midi::play_track(1, false);
 		return;
 	}
 	if (code != 67)
@@ -3798,6 +3800,7 @@ void control::SelectMissionController(int code, TPinballComponent* caller)
 					int addedScore = SpecialAddScore(mission_select_scores[scoreId]);
 					snprintf(Buffer, sizeof Buffer, pinball::get_rc_string(77, 0), addedScore);
 					control_mission_text_box_tag.Component->Display(Buffer, 4.0);
+					midi::play_track(2, true);
 				}
 				return;
 			}
@@ -3911,6 +3914,7 @@ void control::SelectMissionController(int code, TPinballComponent* caller)
 			return;
 		}
 	case 66:
+		midi::play_track(1, false);
 		control_lite198_tag.Component->Message(20, 0.0);
 		control_outer_circle_tag.Component->Message(34, 0.0);
 		control_ramp_tgt_lights_tag.Component->Message(20, 0.0);
@@ -4197,6 +4201,7 @@ void control::WaitingDeploymentController(int code, TPinballComponent* caller)
 	case 66:
 		control_mission_text_box_tag.Component->Clear();
 		waiting_deployment_flag = 0;
+		midi::play_track(1, false);
 		break;
 	case 67:
 		control_mission_text_box_tag.Component->Display(pinball::get_rc_string(50, 0), -1.0);
