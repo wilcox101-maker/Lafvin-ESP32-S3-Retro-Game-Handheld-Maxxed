@@ -25,12 +25,12 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 |---|---|---|---|
 | NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | SNES tried: full speed in Super Mario World |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
-| Arcade tab, 49 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Time Pilot and Xevious play at full speed. Most others have no result yet |
+| Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Time Pilot and Xevious play at full speed. Most others have no result yet |
 | Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | Not tried; plays on a PC and in the chip emulator |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
 | Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
-| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.13 it loaded in 8 minutes and played at about 19% speed. A faster version is built, not tried yet |
+| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.15 it loads in 43 seconds and plays at about 72% speed. The next build is meant to be faster; not tried yet |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
 | Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Not tried; plays on a PC and in an emulator of the chip |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Not tried; plays on a PC |
@@ -46,8 +46,8 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Volume steps | 5% | 1% | No result yet |
 | USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | No result yet |
 | USB gamepad for a PC | No | Yes, MENU in the launcher | No result yet |
-| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | No result yet |
-| Bluetooth LE game controllers | No | Yes, off until switched on | No result yet |
+| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | It sleeps and comes back. Each way of starting it still to check |
+| Bluetooth LE game controllers | No | Yes, off until switched on | Switched on, games still run. No pad paired yet |
 | Battery gauge (two resistors) | No | Build option | No result yet |
 
 ### Game Boy Advance
