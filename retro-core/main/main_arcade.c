@@ -1,15 +1,24 @@
 // Classic arcade boards (retro-core/components/arcade): Pac-Man, Galaga, Dig Dug and their relatives.
 // Sets are MAME-named zips in the card's roms/arc folder. Copyright (C) 2026 wilcox101-maker. Licence: GPL-2.0.
 #include "shared.h"
+#include "borrow.h"
 
 #include <arcade.h>
 #include <stdlib.h>
+#ifdef ESP_PLATFORM
+#include <esp_idf_version.h>
+#if ESP_IDF_VERSION_MAJOR < 5
+#include <soc/soc_memory_layout.h> // esp_ptr_internal, before it moved
+#else
+#include <esp_memory_utils.h>
+#endif
+#endif
 
 static rg_app_t *app;
 static rg_surface_t *updates[2];
 static rg_surface_t *currentUpdate;
 static const arc_board_t *board;
-static uint8_t *raster;
+static uint8_t *raster; // Not there on a board whose monitor lies flat: it draws straight into the update
 static int sideways; // 1: raster shown as it is, for a kit held on its side
 
 static const char *SETTING_SIDEWAYS = "sideways";
@@ -157,6 +166,15 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
+static const char *place(const void *p)
+{
+#ifdef ESP_PLATFORM
+    return esp_ptr_internal(p) ? "internal RAM" : "PSRAM";
+#else
+    return "memory";
+#endif
+}
+
 static void stop(const char *message)
 {
     rg_gui_alert(_("Arcade"), message);
@@ -185,12 +203,21 @@ void arcade_main(void)
     if (!game)
         stop(_("This set is not one of the supported games.\nSee docs/lafvin/arcade.md for the list."));
 
+    board = game->board;
+
+    // The buffer that the drawing code works in gains most from internal RAM. It comes before the game's own data,
+    // which would break up the one block that is large enough. MEM_FAST falls back to the PSRAM.
+    borrow_emulator_memory();
+    if (board->rotate)
+        raster = rg_alloc(board->width * board->height, MEM_FAST);
+    else
+        updates[0] = rg_surface_create(board->width, board->height, RG_PIXEL_PAL565_BE, MEM_FAST);
+
     arc_zip_dir(rg_dirname(app->romPath));
     const char *error = arc_load(game, AUDIO_SAMPLE_RATE, arc_zip_load);
     arc_zip_close();
     if (error)
         stop(error);
-    board = game->board;
     for (int i = 0; i < 3; i++)
     {
         char key[8] = "dip0";
@@ -198,11 +225,17 @@ void arcade_main(void)
         arc.dip[i] = rg_settings_get_number(NS_FILE, key, arc.dip[i]);
     }
 
-    int side = RG_MAX(board->width, board->height);
-    updates[0] = rg_surface_create(side, side, RG_PIXEL_PAL565_BE, MEM_FAST);
-    updates[1] = rg_surface_create(side, side, RG_PIXEL_PAL565_BE, MEM_FAST);
+    // As many pixels upright as sideways: set_layout() turns them
+    for (int i = 0; i < 2; i++)
+        if (!updates[i])
+            updates[i] = rg_surface_create(board->width, board->height, RG_PIXEL_PAL565_BE, MEM_FAST);
     currentUpdate = updates[0];
-    raster = rg_alloc(board->width * board->height, MEM_FAST);
+    RG_LOGI("Picture buffers: drawing %s, screen %s and %s", raster ? place(raster) : "not used",
+            place(updates[0]->data), place(updates[1]->data));
+    for (int i = 0; i < ARC_MAX_CPUS; i++)
+        if (arc.rom[i])
+            RG_LOGI("ROM region %d: %d bytes in %s", i, (int)game->region_size[i], place(arc.rom[i]));
+    RG_LOGI("Board state: %d bytes in %s", (int)board->state_size, place(arc.state));
     sideways = rg_settings_get_number(NS_APP, SETTING_SIDEWAYS, 0);
     set_layout();
 

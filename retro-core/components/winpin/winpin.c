@@ -58,6 +58,7 @@ static struct
     uint8_t keys[256];
     winpin_screen_t screen;
     uint32_t palette[256];
+    uint32_t wide[256];            // the same colours with room to add four: red at bit 20, green at 10, blue at 0
     uint32_t vt_dd, vt_surf, vt_pal, vt_clip, vt_di, vt_dev, primary, cmdline, envs;
 } W;
 
@@ -73,6 +74,9 @@ static void werror(const char *f, ...)
     W.ended = true;
     x86m.stop = true;
 }
+
+static bool keep_picture = true;
+static uint8_t scratch[4096 + 1024] __attribute__((aligned(4)));
 
 #define CPU (&W.thread[W.cur].cpu)
 static uint32_t A(int i) { return x86_r32(CPU->r[ESP] + 4 + i * 4); }
@@ -543,9 +547,16 @@ static uint32_t dd_clipper(void) { x86_w32(A(2), object(W.vt_clip, 1)); return 0
 static void load_palette(uint32_t first, uint32_t n, uint32_t src)
 {
     uint8_t all[1024], *p = all;
+    bool changed = false;
     if (first + n > 256 || !x86_copy_out(all, src, n * 4)) return;
-    for (uint32_t i = 0; i < n; i++, p += 4) W.palette[first + i] = p[0] << 16 | p[1] << 8 | p[2];
-    W.screen.palette_changes++;
+    for (uint32_t i = 0; i < n; i++, p += 4)
+    {
+        uint32_t colour = p[0] << 16 | p[1] << 8 | p[2];
+        changed |= colour != W.palette[first + i];
+        W.palette[first + i] = colour;
+        W.wide[first + i] = p[0] << 20 | p[1] << 10 | p[2];
+    }
+    W.screen.palette_changes += changed;                 // tables also set the same colours again
 }
 static uint32_t dd_palette(void) { load_palette(0, 256, A(2)); x86_w32(A(3), object(W.vt_pal, 1)); return 0; }
 static uint32_t dd_surface(void)
@@ -601,6 +612,152 @@ static uint32_t s_flip(void)
     vblank();
     return 0;
 }
+// ---- the picture at half size, straight from where the table has it
+//
+// Every picture a table copies the visible part of its hidden page to the screen, 640 x 408 dots, and then draws the
+// score panel below it. With a target set, that copy is not made: the rows go from the hidden page to the target at
+// half size at that moment, and `window` notes where the screen's rows really are. The copy is made up for (settle) as
+// soon as something needs the screen itself: a refresh without a new copy, or a drawing on top of it.
+
+#define HALF 320
+#define SPAN (640 * 480 / PAGE + 2)      // pages under a whole screen, wherever it starts
+typedef struct
+{
+    uint16_t *to;
+    int palette, shown;                  // palette_changes when the rows of the screen and of the window were drawn
+    uint32_t bits;                       // where the screen was then
+    uint32_t from;                       // the window it shows, 0: none
+    int dy, h;
+    uint8_t old_window[SPAN], old_screen[SPAN];   // pages written since its last picture
+} target_t;
+static target_t target[2], *drawing;
+static struct { bool on, fresh; uint32_t from; int pitch, dy, h; } window;
+static int plain;                        // pictures still to be made by copying, after a drawing on top of the window
+
+void winpin_target(uint16_t *picture)
+{
+    drawing = 0;
+    if (!picture) return;
+    target_t *t = target[0].to == picture ? &target[0] : target[1].to == picture ? &target[1] : !target[0].to ? &target[0] : &target[1];
+    if (t->to != picture)
+    {
+        memset(t, 0, sizeof *t);
+        t->to = picture;
+        t->palette = t->shown = -1;
+    }
+    drawing = t;
+}
+
+static const uint8_t *row_at(uint32_t a, uint8_t *copy)
+{
+    const uint8_t *p = x86_see(a, 640);
+    if (p) return p;
+    return x86_copy_out(copy, a, 640) ? copy : 0;
+}
+
+// Rows y to end of the target from rows at `from`; `old` says which pages from `from` on have changed, 0: all
+static void half_rows(uint16_t *to, int y, int end, uint32_t from, int pitch, const uint8_t *old)
+{
+    const uint32_t *wide = W.wide, first = from / PAGE;
+    for (; y < end; y++, from += pitch * 2)
+    {
+        if (old)
+        {
+            uint32_t p = from / PAGE - first, last = (from + pitch + 639) / PAGE - first;
+            while (p < last && !old[p]) p++;
+            if (!old[p]) continue;
+        }
+        const uint8_t *a = row_at(from, scratch), *b = row_at(from + pitch, scratch + 640);
+        a = row_at(from, scratch);                       // fetching the second row may have pushed the first one out
+        if (!a || !b) return;
+        uint32_t *out = (uint32_t *)(to + y * HALF);
+        #define DOT(i) ({ uint32_t s = wide[a[i]] + wide[a[i + 1]] + wide[b[i]] + wide[b[i + 1]]; \
+                          (s >> 25) * 8 + (s >> 17 & 7) + (((s >> 14 & 7) * 32 + (s >> 5 & 31)) << 8); })
+        for (int x = 0; x < HALF / 2; x++, a += 4, b += 4) *out++ = DOT(0) | DOT(2) << 16;
+        #undef DOT
+    }
+}
+
+static void note_changes(uint32_t from, uint32_t bytes, bool screen)
+{
+    for (uint32_t a = from & ~(PAGE - 1), i = 0; a < from + bytes; a += PAGE, i++)
+        if (x86_changed(a))
+            for (int t = 0; t < 2; t++) (screen ? target[t].old_screen : target[t].old_window)[i] = 1;
+}
+
+static bool half_size(void) { return !keep_picture && (target[0].to || target[1].to) && W.screen.width == 640 && W.screen.height == 480; }
+
+// The table copies rows of its hidden page to the screen: true when that is taken care of here
+static bool show_window(uint32_t from, int pitch, int dy, int h)
+{
+    if (!half_size() || plain || (dy | h) & 1 || (window.on && (window.dy != dy || window.h != h))) return false;
+    uint32_t bits = x86_r32(W.primary + 16);
+    int row = x86_r32(W.primary + 12);
+    if (!window.on)                                      // from here on a written page means a drawing on top
+        for (uint32_t a = (bits + dy * row + PAGE - 1) & ~(PAGE - 1); a + PAGE <= bits + (dy + h) * row; a += PAGE)
+            if (x86_changed(a)) target[0].old_screen[(a - (bits & ~(PAGE - 1))) / PAGE] = target[1].old_screen[(a - (bits & ~(PAGE - 1))) / PAGE] = 1;
+    window.on = window.fresh = true;
+    window.from = from; window.pitch = pitch; window.dy = dy; window.h = h;
+    if (!drawing) return true;
+    // A target that shows another part of the page is drawn anew, and what changed in this part is not kept for it
+    for (int t = 0; t < 2; t++) if (target[t].from != from) target[t].from = 0;
+    note_changes(from, h * pitch, false);
+    bool all = drawing->from != from || drawing->dy != dy || drawing->h != h || drawing->shown != W.screen.palette_changes;
+    half_rows(drawing->to, dy / 2, (dy + h) / 2, from, pitch, all ? 0 : drawing->old_window);
+    memset(drawing->old_window, 0, SPAN);
+    drawing->from = from; drawing->dy = dy; drawing->h = h; drawing->shown = W.screen.palette_changes;
+    return true;
+}
+
+static void settle(void)
+{
+    if (!window.on) return;
+    window.on = false;
+    uint32_t to = x86_r32(W.primary + 16), row = x86_r32(W.primary + 12);
+    for (int y = 0; y < window.h; y++)
+    {
+        x86_copy_out(scratch, window.from + y * window.pitch, 640);
+        x86_copy_in(to + (window.dy + y) * row, scratch, 640);
+    }
+}
+
+// At the refresh: what the window did not bring
+static void finish_picture(void)
+{
+    if (!half_size()) return;
+    const int row = W.screen.pitch;
+    if (plain) plain--;
+    if (window.on && !window.fresh) settle();
+    if (window.on)
+        for (uint32_t a = (W.bits + window.dy * row + PAGE - 1) & ~(PAGE - 1); a + PAGE <= W.bits + (window.dy + window.h) * row; a += PAGE)
+            if (x86_changed(a)) { settle(); plain = 600; break; }
+    window.fresh = false;
+    if (!drawing) return;
+    target_t *t = drawing;
+    note_changes(W.bits, row * 480, true);
+    const uint8_t *old = t->palette != W.screen.palette_changes || t->bits != W.bits ? 0 : t->old_screen;
+    if (window.on)
+    {
+        if (t->shown != W.screen.palette_changes)        // new colours after the copy
+        {
+            half_rows(t->to, window.dy / 2, (window.dy + window.h) / 2, window.from, window.pitch, 0);
+            t->shown = W.screen.palette_changes;
+        }
+        half_rows(t->to, 0, window.dy / 2, W.bits, row, old);
+        // `old` counts from the first page of the screen
+        uint32_t below = W.bits + (window.dy + window.h) * row;
+        half_rows(t->to, (window.dy + window.h) / 2, 240, below, row, old ? old + (below / PAGE - W.bits / PAGE) : 0);
+    }
+    else
+    {
+        half_rows(t->to, 0, 240, W.bits, row, t->from ? 0 : old);
+        t->from = 0;
+    }
+    memset(t->old_screen, 0, SPAN);
+    t->palette = W.screen.palette_changes;
+    t->bits = W.bits;
+}
+
 static uint32_t blit(uint32_t to, int dx, int dy, uint32_t from, int sx, int sy, int w, int h)
 {
     int dw = x86_r32(to + 4), dh = x86_r32(to + 8), dp = x86_r32(to + 12), sw = x86_r32(from + 4), sh = x86_r32(from + 8), sp = x86_r32(from + 12);
@@ -608,6 +765,8 @@ static uint32_t blit(uint32_t to, int dx, int dy, uint32_t from, int sx, int sy,
     uint32_t d = x86_r32(to + 16), s = x86_r32(from + 16);
     static uint8_t row[2048];
     if (w > (int)sizeof row || !x86_valid(d, dp * dh) || !x86_valid(s, sp * sh)) return 0x80004005u;
+    if (to == W.primary && from != to && w == 640 && !dx && show_window(s + sy * sp + sx, sp, dy, h)) return 0;
+    if (to == W.primary || from == W.primary) settle();
     for (int y = 0; y < h; y++)
     {
         int j = to == from && dy > sy ? h - 1 - y : y;     // a surface copied onto itself, downwards
@@ -790,7 +949,6 @@ static uint32_t rd(const uint8_t *p, int n) { uint32_t v = 0; memcpy(&v, p, n); 
 // which must leave memory exactly as the original does. `harness -n` runs without them to compare.
 
 // Room the native routines share, because the chip's fast memory is short: each uses it only until it returns
-static uint8_t scratch[4096 + 1024] __attribute__((aligned(4)));
 
 // _PINGFX.TSM _drawsprite(screen, x, y, sprite, pitch): the sprite is 16-bit counts: a skip (below zero: to the
 // next line as well), then a run length (below zero: the end) followed by that many dots
@@ -821,6 +979,9 @@ static uint32_t n_drawsprite(void)
     }
 }
 
+enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7 };
+static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
+
 // _dotpanl.TSM _DrawPanel800(dots, screen, pitch): the score panel, 200 dots a row, each dot four bytes wide on two
 // screen rows (the second through a shading table), every third row left alone
 static uint32_t n_drawpanel(void)
@@ -840,6 +1001,33 @@ static uint32_t n_drawpanel(void)
         }
         // On a 640-wide screen the 800 bytes run on into the next row, where the original's upper row lands last
         if (!x86_copy_in(to + pitch, low, 800) || !x86_copy_in(to, top, 800)) return 0;
+        from += 200;
+        to += pitch * 3;
+    } while (--rows);
+    return 0;
+}
+
+// _DrawPanel600, the widest panel a 640-wide screen has room for: three bytes a dot, on two rows of three. The last dot
+// also clears the byte after it, and the second row keeps what is there between the first dots of every four.
+static uint32_t n_drawpanel600(void)
+{
+    uint32_t from = A(0), to = A(1), pitch = A(2);
+    uint8_t *shade = scratch, *dots = shade + 256, *top = dots + 200, *low = top + 601;
+    const uint32_t *word = native_word[N_PANEL600];
+    uint8_t rows = (uint8_t)x86_r32(word[0]);
+    if (!x86_copy_out(shade, word[1], 256)) return 0;
+    do
+    {
+        if (!x86_copy_out(dots, from, 200) || !x86_copy_out(low, to + pitch, 601)) return 0;
+        for (int i = 0; i < 200; i++)
+        {
+            uint8_t d = dots[i];
+            top[i * 3] = top[i * 3 + 1] = d; top[i * 3 + 2] = 0;
+            low[i * 3] = low[i * 3 + 1] = shade[d];
+            if (i & 2) low[i * 3 + 2] = 0;
+        }
+        top[600] = low[600] = 0;
+        if (!x86_copy_in(to, top, 601) || !x86_copy_in(to + pitch, low, 601)) return 0;
         from += 200;
         to += pitch * 3;
     } while (--rows);
@@ -1027,8 +1215,6 @@ static uint32_t n_findcolour(void)
 // motion.CPP, dq.CPP). Some do the common case and hand the rest to the original. All sums are in single precision:
 // for one + - or * rounded at once that gives the same bits as the original's registers, and the chip has the hardware.
 
-enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES };
-static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
 
 static inline float fl(uint32_t v) { float f; memcpy(&f, &v, 4); return f; }
 static inline uint32_t bits(float f) { uint32_t v; memcpy(&v, &f, 4); return v; }
@@ -1459,6 +1645,7 @@ static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; 
     {"chp", n_chp, 29, 0xd0016e9d, {0x50, 0x9B, 0xD9, 0x3C, 0x24, 0x9B, 0xFF, 0x34}, {0}, 0, 0},
     {"stosd", n_stosd, 108, 0x8be90ee0, {0x09, 0xC9, 0x74, 0x67, 0xA8, 0x1F, 0x74, 0x08}, {0}, 0, 0},
     {"find", n_find, 62, 0x81222813, {0x53, 0x51, 0x56, 0x57, 0x89, 0xC1, 0x89, 0xD6}, {0}, 0, 0},
+    [N_PANEL600] = {"DrawPanel600", n_drawpanel600, 149, 0xfc7cd6fe, CDECL_0, {0x21, 0x33, 0x48, 0x60, 0x75}, 0, 0},
 };
 #define NATIVES (sizeof natives / sizeof natives[0])
 static import_t native_call[NATIVES];
@@ -1577,6 +1764,10 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     char rate[8];
     snprintf(rate, sizeof rate, "%d", WINPIN_FPS);
     winpin_setting("Refresh rate", rate);
+    memset(target, 0, sizeof target);
+    memset(&window, 0, sizeof window);
+    drawing = 0;
+    plain = 0;
     object(0, 0);
     snprintf(W.folder, sizeof W.folder, "%s", folder);
     bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
@@ -1635,8 +1826,6 @@ const char *winpin_error(void)
     return W.error[0] ? W.error : 0;
 }
 
-static bool keep_picture = true;
-
 int winpin_step(uint64_t budget)
 {
     if (W.ended || x86m.error) return -1;
@@ -1672,6 +1861,7 @@ int winpin_step(uint64_t budget)
         W.bits = x86_r32(W.primary + 16);
         uint32_t n = W.screen.pitch * W.screen.height;
         if (keep_picture && n != W.shot_size) { free(W.shot); W.shot = malloc(n); W.shot_size = n; }
+        finish_picture();
         if (keep_picture && W.shot && x86_copy_out(W.shot, W.bits, n)) W.screen.pixels = W.shot;
     }
     if (CPU->eip == X86_RETURN) W.ended = true;
