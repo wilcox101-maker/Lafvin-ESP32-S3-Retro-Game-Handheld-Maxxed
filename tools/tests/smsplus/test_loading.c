@@ -38,5 +38,25 @@ int main(void)
     // The 512 bytes some copiers put in front are left out
     start("header.sms", 0x8000 + 512, 0);
     CHECK("copier header", peek(0) == rom[512] && peek(0x7FFF) == rom[512 + 0x7FFF]);
+
+    // Port 3E on a Master System: FF switches the cartridge off. A game that writes it by mistake goes on
+    memset(rom, 0, sizeof(rom));
+    static const uint8 mistake[] = {0xF3, 0x31, 0xF0, 0xDF, 0x3E, 0xFF, 0xD3, 0x06, 0x3E, 0x5A, 0x32, 0x00, 0xC1, 0x18, 0xFE};
+    memcpy(rom, mistake, sizeof(mistake)), rom[0x7FFF] = 0x40, memcpy(rom + 0x7FF0, "TMR SEGA", 8);
+    start("mistake.sms", 0x8000, 0);
+    system_frame(0);
+    CHECK("cartridge switched off by the game itself: goes on", sms.wram[0x100] == 0x5A);
+    // A BIOS does it from RAM, switches itself back on with E3, and finds no cartridge after AB
+    memset(rom, 0, 0x100);
+    static const uint8 bios_start[] = {0xF3, 0x31, 0xF0, 0xDF, 0x21, 0x20, 0x00, 0x11, 0x00, 0xC2, 0x01, 0x20, 0x00,
+        0xED, 0xB0, 0xC3, 0x00, 0xC2};
+    static const uint8 in_ram[] = {0x3E, 0xEB, 0xD3, 0x3E, 0x3A, 0x00, 0x00, 0x32, 0x01, 0xC1, // off: read address 0
+        0x3E, 0xAB, 0xD3, 0x3E, 0x3A, 0x00, 0x00, 0x32, 0x02, 0xC1,                            // the cartridge
+        0x3E, 0xE3, 0xD3, 0x3E, 0x3A, 0x00, 0x00, 0x32, 0x03, 0xC1, 0x18, 0xFE};               // the BIOS
+    memcpy(rom, bios_start, sizeof(bios_start)), memcpy(rom + 0x20, in_ram, sizeof(in_ram));
+    start("bios.sms", 0x8000, 0);
+    system_frame(0);
+    CHECK("BIOS played as a game: off, no cartridge, itself again",
+        sms.wram[0x101] != 0xF3 && sms.wram[0x102] != 0xF3 && sms.wram[0x103] == 0xF3);
     return bad != 0;
 }
