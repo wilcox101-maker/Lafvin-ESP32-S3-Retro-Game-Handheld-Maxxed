@@ -19,7 +19,7 @@ Plain C, no ESP-IDF calls, so `tools/tests/arcade` can run it on a PC. User guid
 | `m_mrdo.c` | Universal Mr. Do! board |
 | `m_ladybug.c` | Universal Lady Bug board |
 | `m_dkong.c` | Nintendo Donkey Kong board, with an 8257 and the three sound circuits; Donkey Kong Junior with its four |
-| `m_rallyx.c` | Namco Rally-X board (Rally-X, New Rally-X) |
+| `m_rallyx.c` | Namco Rally-X board (Rally-X, New Rally-X); Konami's games on the same video board with Time Pilot's sound board (Jungler, Loco-Motion, Tactician, Commando by Sega) |
 | `m_invaders.c` | Midway's 8080 board as built for Space Invaders, with its sound board (op-amps, 555s, SN76477) |
 | `mcs48.c`, `mcs48.h` | Intel 8035/8048 microcontroller (Donkey Kong's sound CPU); each instruction checked against MAME's |
 | `games.c` | The list of sets |

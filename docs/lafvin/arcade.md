@@ -67,6 +67,10 @@ looks in its parent's zip for files it lacks.
 | `dkongjr.zip` | Donkey Kong Junior (US set F-2) | | |
 | `rallyx.zip` | Rally-X | | `m_rallyx.c` |
 | `nrallyx.zip` | New Rally-X | | |
+| `jungler.zip` | Jungler (Konami) | | |
+| `locomotn.zip` | Loco-Motion (Konami, Centuri licence) | | |
+| `tactcian.zip` | Tactician (Konami, Sega licence, set 1) | | |
+| `commsega.zip` | Commando (Sega; not Capcom's game of that name) | | |
 | `invaders.zip` | Space Invaders (Midway) | | `m_invaders.c` |
 
 Game files are not included and never will be. Use dumps of boards you own.
@@ -111,6 +115,10 @@ Action sets have an encrypted program.
 **Pengo**: the stick walks, A pushes or breaks the ice block in front. Only `pengo` and `pengoj` run: the other Pengo
 sets (`pengoa`, `pengob`, `pengoc`, `pengoja`, `pengojb` and the copies of them) need Sega's encrypted CPU module.
 
+**Jungler**: the stick steers, A shoots. **Loco-Motion**: the stick slides the track piece next to the gap, A is
+its one button. **Tactician**: left and right, A fires, B is the second button. **Commando (Sega)**: the stick
+walks, A and B are its two buttons.
+
 **Space Invaders**: left, right and A to fire. Its black and white picture is shown through the coloured film the
 cabinet had on the glass (green for the bases and the bottom line, red for the saucer's row); the *Colour film*
 switch takes it off. The game's seven sounds come from circuits, not a sound chip, and are worked out part by
@@ -122,7 +130,8 @@ A game reads its switches when it starts: after changing one, use MENU > Reset.
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
-normal way round: their 288 x 224 picture is shown as it is.
+normal way round: their 288 x 224 picture is shown as it is. Jungler and Tactician are 224 x 288 upright, Loco-Motion
+and Commando (Sega) 224 x 256.
 
 ## Known gaps
 
@@ -139,6 +148,8 @@ normal way round: their 288 x 224 picture is shown as it is.
   anywhere public beyond its command list. Tunes and the shot sounds are there.
 - **Bomb Jack checks its memory at power-on**, as the machine does: a test page, then a grid, for some 20 seconds
   before the title. Its sound has no output filters (MAME leaves them out too).
+- **Jungler, Loco-Motion, Tactician and Commando (Sega) use Time Pilot's sound board**, so the next line holds for
+  them too. MAME marks Commando (Sega)'s sound as imperfect: its music stops the first time a soldier is hit.
 - **Time Pilot's and Pooyan's sound has no output filters** (the capacitors its sound program switches in and out), so some
   notes are brighter than on the machine. Tunes and their speed match MAME's.
 - **Xevious's score chip** (Namco 50xx, which also answers the game's check at start) is written from the table of
@@ -201,6 +212,9 @@ normal way round: their 288 x 224 picture is shown as it is.
   the extra-base tone. Each of the seven sounds (saucer, saucer hit, shot, invader hit, explosion, extra base, the
   fleet's four notes) was also set off alone by a small test program and compared with MAME's recording in steps
   of a twentieth of a second: same level and pitch throughout, by hand and not part of the automatic run.
+  For Konami's four games on the Rally-X video board: the memory map with the picture interrupt on NMI, the
+  switches and sticks spread over four ports, both character and sprite numbering schemes, the blips, the stars,
+  the narrower picture of two of them, flipped and not, and the sound board's tone and level.
   It does not cover what only a real game does.
 - A real set can be run on the PC with `run_board SET ZIPFOLDER OUT FRAMES` and `ARC_PRESS` for a coin and a start;
   the sixteen games on the Pac-Man and Scramble boards, and Galaxian, Moon Cresta and Jump Bug, were started that

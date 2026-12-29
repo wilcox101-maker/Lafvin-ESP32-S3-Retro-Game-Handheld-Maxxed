@@ -49,7 +49,7 @@ FLAT = {"ponpoko", "rallyx", "nrallyx"}
 # Rally-X's radar blips: MAME draws them a second time through its shadow table to recolour the ones that lie on a
 # sprite, and that table also dims every other blip to 60%. Its own notes (rallyx_v.cpp) say a blip takes its colour
 # from the second half of the palette PROM unchanged, which is what the board code here shows.
-DIM_DOTS = {"rallyx", "nrallyx"}  # Monitor not turned: MAME's snapshot is the raster itself
+DIM_DOTS = {"rallyx", "nrallyx", "jungler", "locomotn", "tactcian", "commsega"}  # Monitor not turned: MAME's snapshot is the raster itself
 SANRITSU = {"dremshpr", "vanvan"}
 
 
@@ -341,9 +341,9 @@ def timeplt(rom, rng, flip):
     timeplt_sound(rom)
 
 
-def timeplt_sound(rom):
+def timeplt_sound(rom, stack=0x3400):
     a = Asm()
-    a.db(0xF3), a.ld_sp(0x3400), a.jp("start")
+    a.db(0xF3), a.ld_sp(stack), a.jp("start")
     a.at(0x38)
     a.ld_a(14), a.ld_mem_a(0x5000), a.ld_a_mem(0x4000), a.db(0x47)   # b = port A of the first chip: the command
     a.db(0xAF), a.ld_mem_a(0x5000), a.db(0x78), a.ld_mem_a(0x4000), a.db(0xFB, 0xC9)   # register 0 = b; ei; ret
@@ -662,6 +662,35 @@ def rallyx(rom, rng, flip, name="rallyx"):
             for n, at in enumerate(halves):
                 start = 0x4000 + file * 0x1000 + n * 0x800
                 rom[0][start:start + 0x800] = rom[0][at * 0x100:at * 0x100 + 0x800]
+
+
+@board("jungler", "locomotn", "tactcian", "commsega")
+def jungler(rom, rng, flip, name="jungler"):
+    # Konami's games on the Rally-X video board. Regions: 0 program, 1 sound program (Time Pilot's sound board with
+    # its memory at 2000), 3 characters and sprites, 4 dot shapes, 5 colour PROMs
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xA000), a.jp("start")
+    a.at(0x66)                               # The picture interrupt is the NMI here
+    handler(a, 0x9800, [(0xA000, 0x8540), (0xA080, 0x8580), (0xA100, 0x85C0), (0xA180, 0x8600)], [(0xA181, 0)], [(0xA181, 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0x9800, 0x10)
+    a.copy(0x1000, 0x8000, 0x1000)           # Radar, playfield, their colours, sprites and dots
+    a.copy(0x2000, 0xA030, 0x10)             # Dot shapes and the ninth bit of where they are (any A0xx address)
+    a.poke(0xA130, rng.randrange(256)), a.poke(0xA140, rng.randrange(256))
+    a.poke(0xA100, 93)                       # Sound command: the sound program makes it the pitch
+    a.poke(0xA180, 0), a.poke(0xA180, 1)     # Interrupt the sound CPU
+    a.poke(0xA182, 0), a.poke(0xA183, flip), a.poke(0xA187, 1)  # not muted, flip, stars
+    a.poke(0xA181, 1)
+    a.label("loop"), a.ld_mem_a(0xA080), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    first = 0 if name == "commsega" else 0x14
+    for offs in range(first, 0x20, 2):       # As in the Rally-X test: sprites above, blips below
+        rom[0][0x1800 + offs] = rng.randrange(125, 234)
+    for offs in range(first, 0x20):
+        rom[0][0x1820 + offs] = rng.randrange(17, 108)
+    timeplt_sound(rom, 0x2400)
 
 
 def mcs48(lines):
