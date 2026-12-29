@@ -415,3 +415,51 @@ def dkong(rom, rng, flip):
     ])
     rom[1][:0x100] = program
     rom[1][0x800:0x1000] = rom[1][:0x800]
+
+
+NAMCO_GALAXIAN = {  # The board the Konami ones come from: stack, memory, picture, objects, switches, latches
+    "galaxian": dict(sp=0x4400, ram=0x4000, vram=0x5000, obj=0x5800, sw=(0x6000, 0x6800, 0x7000), irq=0x7001,
+                     flip=(0x7006, 0x7007), stars=0x7004, dog=0x7800, bank=(), snd=0x6800, lfo=0x6004, pitch=0x7800),
+    "mooncrst": dict(sp=0x8400, ram=0x8000, vram=0x9000, obj=0x9800, sw=(0xA000, 0xA800, 0xB000), irq=0xB000,
+                     flip=(0xB006, 0xB007), stars=0xB004, dog=0xB800, bank=(0xA000, 0xA001, 0xA002), snd=0xA800,
+                     lfo=0xA004, pitch=0xB800),
+    "jumpbug": dict(sp=0x4800, ram=0x4000, vram=0x4800, obj=0x5000, sw=(0x6000, 0x6800, 0x7000, 0xB114), irq=0x7001,
+                    flip=(0x7006, 0x7007), stars=0x7004, dog=0x6000, bank=(0x6002, 0x6003, 0x6004, 0x6006)),
+}
+
+
+@board(*NAMCO_GALAXIAN)
+def galaxian(rom, rng, flip, name="galaxian"):
+    # Regions: 0 program, 3 graphics, 4 colour PROM
+    k = NAMCO_GALAXIAN[name]
+    v = k["vram"]
+    a = Asm()
+    a.db(0xF3), a.ld_sp(k["sp"]), a.jp("start")
+    a.at(0x66)
+    handler(a, k["ram"], [(port, v + 0x100 + 0x40 * n) for n, port in enumerate(k["sw"])],
+            [(k["irq"], 0)], [(k["irq"], 1)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(k["ram"], 0x10)
+    a.copy(0x1000, v, 0x400)
+    a.copy(0x1400, k["obj"], 0x80)           # Scroll and colour of each column, eight sprites, eight shots
+    for address in k["bank"]:                # The banked quarter of the characters and sprites
+        a.poke(address, 1)
+    if name == "jumpbug":                    # One AY: a tone on channel A
+        for reg, value in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+            a.poke(0x5900, reg), a.poke(0x5800, value)
+    else:                                    # The note voice alone: 1.536 MHz / 100 / 16 through the counters
+        a.poke(k["pitch"], 156)
+        a.poke(k["snd"] + 6, 1)              # One of the two volume switches
+    a.poke(k["flip"][0], flip), a.poke(k["flip"][1], flip)
+    a.poke(k["stars"], 1)
+    a.poke(k["irq"], 1)
+    a.label("loop"), a.ld_a_mem(k["dog"]), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    if name == "mooncrst":                   # Its program ROMs are scrambled: undo what the board will do
+        for i in range(0x4000):
+            d = rom[0][i]
+            if not i & 1:
+                d = (d & 0xBB) | (d & 0x04) << 4 | (d & 0x40) >> 4
+            rom[0][i] = d ^ (0x40 if d & 0x02 else 0) ^ (0x04 if d & 0x20 else 0)
