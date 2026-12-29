@@ -122,14 +122,15 @@ def main():
     ap.add_argument("--no-idf", action="store_true", help="leave out ESP-IDF's and TinyUSB's texts (not enough for a release)")
     args = ap.parse_args()
 
-    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO]
+    public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES and no MSX in it
+    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith(("Snes9x", "fMSX")))]
     parts += [(t, os.path.join(ROOT, f), h) for t, f, h in LATER if os.path.exists(os.path.join(ROOT, f))]
     if not args.no_idf:
         idf = os.environ.get("IDF_PATH") or sys.exit("IDF_PATH is not set: load ESP-IDF's export.sh, or use --no-idf")
         parts += [(t, os.path.join(idf, "components", f), h) for t, f, h in IDF]
         parts += [(t, os.path.join(ROOT, f), h) for t, f, h in USB]
 
-    out = [INTRO]
+    out = [INTRO.replace("Snes9x, fMSX, and\nthe processor", "the\nprocessor") if public else INTRO]
     for title, path, how in parts:
         if not os.path.exists(path):
             sys.exit(f"missing: {path}\n(for: {title})")

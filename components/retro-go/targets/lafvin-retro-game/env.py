@@ -23,3 +23,8 @@ PROJECT_APPS['updater'][2]    = 1 * 1048576
 # Apps added later go after the updater, so that the ones above keep their place in flash.
 PROJECT_APPS['gbsp'][2]       = 3 * 524288
 DEFAULT_APPS = "launcher retro-core prboom-go gwenesis fmsx updater gbsp"
+
+# RG_PUBLIC_BUILD=1 makes the image for a public download: no SNES and no MSX (docs/lafvin/licences.md).
+# MSX's place in flash stays, empty, so that kits can be updated from one kind of build to the other.
+if os.getenv("RG_PUBLIC_BUILD") == "1":
+    BLANK_APPS = ["fmsx"]
