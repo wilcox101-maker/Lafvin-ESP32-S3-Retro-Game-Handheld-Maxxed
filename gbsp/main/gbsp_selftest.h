@@ -3,6 +3,7 @@
 // QEMU (target lafvin-qemu) or on a board with nobody at the buttons. See docs/lafvin/gba.md.
 //   GBATEST frame N video H audio A ms M   every 300 frames; H and A are running hashes
 //   GBAPIC N y <hex>                        the panel picture, one line per row, at chosen frames
+//   GBATEST pictures N hash P              every 100 drawn pictures, whenever they were finished
 #ifdef GBSP_SELFTEST
 extern const uint16_t *rg_display_capture(void) __attribute__((weak));
 static uint32_t st_frame, st_video, st_audio = 2166136261u;

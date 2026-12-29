@@ -15,6 +15,7 @@ bool gbsp_render_configure(bool core1);
 int gbsp_render_stack_free(void);
 void gbsp_render_sync(void);
 void gbsp_render_wait(void);
+bool gbsp_render_idle(void);
 void gbsp_render_invalidate(void);
 void gbsp_vram_mark_all(void);
 void gbsp_video_set_framebuffer(uint16_t *pixels);
