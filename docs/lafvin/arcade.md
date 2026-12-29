@@ -44,6 +44,8 @@ looks in its parent's zip for files it lacks.
 | `scramble.zip` | Scramble (Konami) | | `m_scramble.c` |
 | `theend.zip` | The End (Konami) | | |
 | `scobra.zip` | Super Cobra (Konami) | | |
+| `armorcar.zip` | Armored Car (set 1) | | |
+| `moonwar.zip` | Moon War | | |
 | `tazmania.zip` | Tazz-Mania (set 1) | | |
 | `losttomb.zip` | Lost Tomb (easy) | | |
 | `anteater.zip` | Anteater | | |
@@ -88,7 +90,7 @@ Pac-Man board: Crush Roller, Eyes, Mr. TNT, Lizard Wizard; Pac-Man Plus, Ponpoko
 
 ![Eight games on the Pac-Man board](images/arcade-pacman-board.png)
 
-Scramble board: Scramble, The End, Super Cobra, Tazz-Mania; Lost Tomb, Anteater, Turtles, Amidar.
+Scramble board: Scramble, The End, Super Cobra, Armored Car, Moon War, Tazz-Mania; Lost Tomb, Anteater, Turtles, Amidar.
 
 ![Eight games on the Scramble board](images/arcade-scramble-board.png)
 
@@ -108,7 +110,9 @@ Galaxian, Moon Cresta, Jump Bug.
 | MENU | Save, load, reset, quit |
 | OPTION | Screen, and the board's switches (lives, difficulty) |
 
-**Scramble** and **Super Cobra**: A fires, B drops bombs. **Lost Tomb** had two sticks: the D-pad walks, and while
+**Scramble** and **Super Cobra**: A fires, B drops bombs. **Armored Car**: the D-pad drives, A fires. **Moon War**
+had a knob and four buttons: left and right turn the ship, A fires, B is thrust, up is the shield, down is hyperflip.
+**Lost Tomb** had two sticks: the D-pad walks, and while
 B is held the D-pad shoots in that direction instead; A is the whip. On these Konami boards, do not hold START while
 the game starts up: the board's self-test takes that as a fault and stops at the grid picture.
 **Galaxian** and **Moon Cresta**: left, right and A to fire. **Jump Bug**: left and right set the speed, A jumps,
@@ -246,6 +250,8 @@ and Commando (Sega) 224 x 256.
   For Jr. Pac-Man: the program un-garbled as MAME does it, the long maze at any scroll position with its column
   colours, both sets of characters and sprites, the maze over and under the sprites, flipped and not; and the
   owner's set shows MAME's title picture, colours included.
+  For Armored Car and Moon War: the same checks as Super Cobra with their own switches and buttons. Moon War's knob
+  is left alone in that run (MAME cannot be made to turn it the same way); it was tried by hand with the owner's set.
   For Crazy Kong: characters with their flips, banks and scrolled columns, the eight sprites, the big sprite at
   any place, flipped either way, over and under the sprites, the picture turned over on each axis, the sound chip's
   tone and the voice ROM played at MAME's pitch and level; and the owner's set shows MAME's own picture at 12 s.

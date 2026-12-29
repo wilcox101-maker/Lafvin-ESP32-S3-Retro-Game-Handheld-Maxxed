@@ -15,7 +15,7 @@
 enum { R_CPU, R_SOUND, R_GFX = 3, R_PROM };
 enum {
     V_SCRAMBLE, V_THEEND, V_SCOBRA, V_TAZMANIA, V_LOSTTOMB, V_ANTEATER, V_TURTLES, V_AMIDAR,
-    V_GALAXIAN, V_MOONCRST, V_JUMPBUG
+    V_GALAXIAN, V_MOONCRST, V_JUMPBUG, V_ARMORCAR, V_MOONWAR
 };
 enum { MAP_THEEND, MAP_SCOBRA, MAP_TURTLES, MAP_GALAXIAN, MAP_MOONCRST, MAP_JUMPBUG };
 enum { PEN_BLUE = 32, PEN_BLACK, PEN_YELLOW, PEN_WHITE, PEN_MAGENTA, PEN_BG = 40, PEN_STAR = 64 };
@@ -52,6 +52,7 @@ typedef struct
     uint8_t latch, control;
     uint16_t prot_state;
     uint8_t prot_result;
+    uint8_t dial; // Moon War: the knob's counter (low four bits) and its last direction (bit 4)
     uint32_t sound_frac, sound_total; // Cycles handed to the sound CPU: fraction of the current line, and all
     ay_t ay[2];
     uint8_t bank[5];
@@ -105,6 +106,26 @@ static uint8_t namco_in(int port)
 static uint8_t port_in(int port)
 {
     uint8_t v = 0xFF;
+    if (variant == V_MOONWAR) // A knob, and four buttons: fire A, thrust B, shield up, hyperflip down
+    {
+        if (port == 0)
+        {
+            v = 0xE0 | S->dial;
+            KEY(ARC_COIN, 0x80);
+            return v;
+        }
+        if (port == 1)
+        {
+            KEY(ARC_START, 0x04);
+            KEY(ARC_START2, 0x08);
+            KEY(ARC_DOWN, 0x10);
+            KEY(ARC_UP, 0x20);
+            KEY(ARC_FIRE2, 0x40);
+            KEY(ARC_FIRE, 0x80);
+            return (v & 0xFC) | (arc.dip[0] & 0x03);
+        }
+        return 0xF1 | (arc.dip[1] & 0x0E);
+    }
     if (variant == V_TAZMANIA || variant == V_ANTEATER || variant == V_LOSTTOMB)
     {
         // Lost Tomb has two sticks: the pad is the left one (walk), and the right one (shoot) while B is held
@@ -152,7 +173,7 @@ static uint8_t port_in(int port)
         }
         return (v & 0xF1) | (arc.dip[1] & 0x0E);
     }
-    bool stick = variant != V_THEEND, two = variant <= V_SCOBRA; // The End moves left and right only
+    bool stick = variant != V_THEEND, two = variant <= V_SCOBRA || variant == V_ARMORCAR; // The End moves left and right only
     switch (port)
     {
     case 0:
@@ -782,7 +803,8 @@ static bool init(void)
     static const int ohms[3] = {1000, 470, 220};
     static const uint8_t star_level[4] = {0, 194, 214, 255}; // 150 and 100 ohms a gun, squeezed in above the picture's
     static const uint8_t kinds[] = {MAP_THEEND, MAP_THEEND,  MAP_SCOBRA,   MAP_SCOBRA,   MAP_SCOBRA,  MAP_SCOBRA,
-                                    MAP_TURTLES, MAP_TURTLES, MAP_GALAXIAN, MAP_MOONCRST, MAP_JUMPBUG};
+                                    MAP_TURTLES, MAP_TURTLES, MAP_GALAXIAN, MAP_MOONCRST, MAP_JUMPBUG,
+                                    MAP_SCOBRA,  MAP_SCOBRA};
     variant = arc.game->variant;
     map_kind = kinds[variant];
     if ((variant == V_ANTEATER || variant == V_LOSTTOMB) && !decode_gfx())
@@ -850,6 +872,13 @@ static void reset(void)
 static void frame(uint32_t buttons)
 {
     pressed = buttons;
+    if (variant == V_MOONWAR) // One bar of the knob's wheel a frame while the pad is held, as MAME's keys turn it
+    {
+        if (buttons & ARC_RIGHT)
+            S->dial = 0x10 | ((S->dial + 1) & 0x0F);
+        else if (buttons & ARC_LEFT)
+            S->dial = (S->dial + 1) & 0x0F;
+    }
     // The stars blink on a 555 timer: 100k, 10k and 10 uF give 0.8316 s, 50.4 frames
     S->blink_time += 65536;
     if (S->blink_time >= (uint32_t)(0.693 * 120000 * 0.00001 * 60.606 * 65536))
@@ -1021,6 +1050,8 @@ static void audio(int16_t *out, int count)
 
 BOARD(scramble, 0x00, 0x00, 0, {"Lives", "3|4|5", 0, 0x03, {0x00, 0x01, 0x02}}, COINS);
 BOARD(scobra, 0x01, 0x02, 0, {"Lives", "3|4", 0, 0x02, {0x00, 0x02}}, {"Continue", "Yes|No", 0, 0x01, {0x01, 0x00}});
+BOARD(armorcar, 0x01, 0x0A, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}});
+BOARD(moonwar, 0x00, 0x02, 0, {"Lives", "3|4|5", 0, 0x03, {0x00, 0x01, 0x02}});
 BOARD(tazmania, 0x01, 0x0A, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}});
 BOARD(losttomb, 0x01, 0x02, 0, {"Lives", "3|5", 0, 0x03, {0x01, 0x02}});
 BOARD(anteater, 0x01, 0x0A, 0, {"Lives", "3|5", 0, 0x01, {0x01, 0x00}});
@@ -1062,6 +1093,16 @@ SET(scobra, "Super Cobra", V_SCOBRA,
     P("2h", 0x7244f21c, 0x3000), P("epr1269.2j", 0xe1f8a801, 0x4000), P("2l", 0xd52affde, 0x5000),
     A8("5c", 0xd4346959, 0x0000), A8("5d", 0xcc025d95, 0x0800), A8("5e", 0x1628c53f, 0x1000),
     G("epr1274.5h", 0x64d113b4, "epr1273.5f", 0xa96316d3), C("82s123.6e", 0x9b87f90d));
+SET(armorcar, "Armored Car", V_ARMORCAR,
+    P("cpu.2c", 0x0d7bfdfb, 0x0000), P("cpu.2e", 0x76463213, 0x1000), P("cpu.2f", 0x2cc6d5f0, 0x2000),
+    P("cpu.2h", 0x61278dbb, 0x3000), P("cpu.2j", 0xfb158d8c, 0x4000), A8("sound.5c", 0x54ee7753, 0x0000),
+    A8("sound.5d", 0x5218fec0, 0x0800), G("cpu.5f", 0x8a3da4d1, "cpu.5h", 0x85bdb113), C("82s123.6e", 0x9b87f90d));
+SET(moonwar, "Moon War", V_MOONWAR,
+    P("mw2.2c", 0x7c11b4d9, 0x0000), P("mw2.2e", 0x1b6362be, 0x1000), P("mw2.2f", 0x4fd8ba4b, 0x2000),
+    P("mw2.2h", 0x56879f0d, 0x3000), A8("moon_war_ii_ra20_5c.5c", 0xc26231eb, 0x0000),
+    A8("moon_war_ii_ra20_5d.5d", 0xbb48a646, 0x0800),
+    G("moon_war_ii_ra20_5f.5f", 0xc5fa1aa0, "moon_war_ii_ra20_5h.5h", 0xa6ccc652),
+    C("moonwar_ii_color_6ea1.6e", 0x99614c6c));
 SET(tazmania, "Tazz-Mania", V_TAZMANIA,
     P("2c.cpu", 0x932c5a06, 0x0000), P("2e.cpu", 0xef17ce65, 0x1000), P("2f.cpu", 0x43c7c39d, 0x2000),
     P("2h.cpu", 0xbe829694, 0x3000), P("2j.cpu", 0x6e197271, 0x4000), P("2k.cpu", 0xa1eb453b, 0x5000),
