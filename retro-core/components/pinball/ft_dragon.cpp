@@ -3175,6 +3175,33 @@ void ft_dragon::handler(int code, TPinballComponent* part)
 	if (!T)
 		return;
 #ifdef FT_TRACE
+	// Test aid: a file named by FT_SCRIPT holds lines "milliseconds mode N" (start mode N) and
+	// "milliseconds hit NAME" (a ball hit on that part), played in order as the game's clock passes them
+	{
+		static FILE* script = getenv("FT_SCRIPT") ? fopen(getenv("FT_SCRIPT"), "r") : nullptr;
+		static int at = -1;
+		static char what[16], name[32];
+		static bool busy = false;
+		while (script && !busy)
+		{
+			if (at < 0 && fscanf(script, "%d %15s %31s", &at, what, name) != 3)
+			{
+				fclose(script);
+				script = nullptr;
+				break;
+			}
+			if (at > pb::time_ticks)
+				break;
+			at = -1;
+			busy = true;
+			fprintf(stderr, "  script: %s %s\n", what, name);
+			if (!strcmp(what, "mode"))
+				start_mode(atoi(name));
+			else if (find(name))
+				ft_dragon::handler(Hit, find(name));
+			busy = false;
+		}
+	}
 	fprintf(stderr, "[%d] %s %d mode %d balls %d score %d\n", pb::time_ticks, part && part->GroupName ? part->GroupName : "-",
 	        code, Mode, T->MultiballCount, T->CurScore);
 #endif
