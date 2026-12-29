@@ -730,6 +730,7 @@ void applications_init(void)
     // application("Atari 2600", "a26", "a26 zip", "stella-go", 0);
     // application("Neo Geo Pocket Color", "ngp", "ngp ngc zip", "ngpocket-go", 0);
     application("DOOM", "doom", "wad zip", "prboom-go", 0);
+    application("Quake", "quake", "pak", "quake", 0);
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     application("Commodore 64", "c64", "d64 prg t64 tap crt g64 x64", "prboom-go", 0); // shares Doom's app
 #endif

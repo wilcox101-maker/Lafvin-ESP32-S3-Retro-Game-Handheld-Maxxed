@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the launcher's own system icons and banners (GBA, Arcade, Pinball, Tyrian, MSX banner).
+"""Draws the launcher's own system icons and banners (GBA, Arcade, Pinball, Quake, Tyrian, MSX banner).
 
 Everything here is drawn by this script: no maker's logo or artwork is used. Run from the repository root,
 then run tools/gen_images.py to rebuild launcher/main/images.c:
@@ -22,11 +22,13 @@ FONT57 = {  # 5 wide, 7 high
     "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
     "G": ["01111", "10000", "10000", "10011", "10001", "10001", "01111"],
     "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
     "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
     "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
     "N": ["10001", "11001", "10101", "10101", "10011", "10001", "10001"],
     "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
     "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
     "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
     "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
     "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
@@ -41,6 +43,7 @@ FONT57 = {  # 5 wide, 7 high
 FONT35 = {  # 3 wide, 5 high
     "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
     "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"], "5": ["111", "100", "111", "001", "111"],
+    "6": ["111", "100", "111", "101", "111"],
     "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
     "A": ["111", "101", "111", "101", "101"], "B": ["110", "101", "110", "101", "110"],
     "C": ["111", "100", "100", "100", "111"], "E": ["111", "100", "110", "100", "111"],
@@ -140,6 +143,25 @@ def logo_pin():
     return im
 
 
+def logo_quake():
+    im, d = card("QUAKE", (130, 70, 30), "PC", "1996")
+    stone, joint, dark = (120, 96, 70), (84, 64, 46), (30, 22, 18)
+    d.rectangle([4, 13, 41, 39], fill=stone)                             # a castle wall with a gate
+    for row, y in enumerate(range(13, 40, 5)):
+        d.line([(4, y), (41, y)], fill=joint)
+        for x in range(8 + (row % 2) * 5, 42, 10):
+            d.line([(x, y), (x, min(y + 5, 39))], fill=joint)
+    d.pieslice([14, 15, 31, 33], 180, 360, fill=dark)
+    d.rectangle([14, 24, 31, 39], fill=dark)
+    d.polygon([(19, 39), (26, 39), (24, 30), (21, 30)], fill=(70, 52, 40))  # the way in
+    d.ellipse([20, 21, 25, 26], fill=(110, 60, 160))
+    for x in (8, 37):                                                    # torches
+        d.line([(x, 27), (x, 32)], fill=(60, 40, 20), width=2)
+        d.ellipse([x - 2, 21, x + 2, 27], fill=(250, 130, 30))
+        d.rectangle([x, 23, x, 25], fill=(255, 230, 120))
+    return im
+
+
 def logo_c64():
     im, d = card("C64", (60, 60, 170), "8 BIT", "1982")
     case, edge, keys = (178, 160, 130), (120, 104, 80), (84, 62, 46)
@@ -208,6 +230,7 @@ def banner(name):
 def background(kind):
     """320x240 in two tones like the other tabs' backgrounds: a large tilted outline of the machine."""
     base, shade = {"arc": ((142, 68, 173), (120, 52, 150)), "pin": ((22, 160, 133), (17, 135, 112)),
+                   "quake": ((121, 85, 61), (98, 67, 47)),
                    "music": ((176, 58, 106), (150, 44, 88)),
                    "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
@@ -221,6 +244,12 @@ def background(kind):
         d.ellipse([260, 256, 278, 274], fill=base)
         d.ellipse([296, 256, 314, 274], fill=base)
         d.rectangle([205, 320, 275, 390], fill=base)
+    elif kind == "quake":
+        d.pieslice([110, 50, 370, 310], 180, 360, fill=shade)
+        d.rectangle([110, 180, 370, 430], fill=shade)
+        d.pieslice([170, 110, 310, 250], 180, 360, fill=base)
+        d.rectangle([170, 180, 310, 430], fill=base)
+        d.polygon([(200, 430), (280, 430), (255, 300), (225, 300)], fill=shade)
     elif kind == "music":
         d.rectangle([190, 110, 214, 350], fill=shade)
         d.rectangle([336, 80, 360, 320], fill=shade)
@@ -256,6 +285,9 @@ if __name__ == "__main__":
     save(logo_gba(), "logo_gba.png")
     save(logo_arc(), "logo_arc.png")
     save(logo_pin(), "logo_pin.png")
+    save(logo_quake(), "logo_quake.png")
+    save(banner("QUAKE"), "banner_quake.png")
+    save(background("quake"), "background_quake.png")
     save(logo_tyrian(), "logo_tyrian.png")
     save(banner("GAME BOY ADVANCE"), "banner_gba.png")
     save(banner("ARCADE"), "banner_arc.png")

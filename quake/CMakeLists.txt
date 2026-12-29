@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.5)
+set(COMPONENTS "main retro-go mg24quake app_trace bootloader esptool_py")
+set(RG_ENABLE_NETWORKING 0)
+# The target's settings, then the ones only this app needs (internal RAM is tight)
+set(SDKCONFIG_DEFAULTS "$ENV{SDKCONFIG_DEFAULTS};${CMAKE_CURRENT_LIST_DIR}/sdkconfig.quake")
+include(../base.cmake)
+project(quake)

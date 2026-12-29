@@ -17,8 +17,11 @@ static bool driver_deinit(void)
 static bool driver_submit(const rg_audio_frame_t *frames, size_t count)
 {
     // Wait until the previous submission is done "playing"
-    if (busyUntil > rg_system_timer())
-        rg_usleep(busyUntil - rg_system_timer());
+    // (read the clock once: a second reading can be past busyUntil, and rg_usleep() would then
+    // take the negative difference for more than an hour)
+    int64_t wait = busyUntil - rg_system_timer();
+    if (wait > 0)
+        rg_usleep(wait);
     busyUntil = rg_system_timer() + (count * (1000000.f / rg_audio_get_sample_rate()));
     return true;
 }

@@ -33,6 +33,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.15 it loads in 43 seconds and plays at about 72% speed. The next build is meant to be faster; not tried yet |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
 | Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Not tried; plays on a PC and in an emulator of the chip |
+| Quake, run natively, from your own `pak0.pak` | No | Built, not in the image yet: it needs a new flash slot ([guide](docs/lafvin/quake.md)) | Not tried; the shareware episode plays in a chip emulator |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Not tried; plays on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
