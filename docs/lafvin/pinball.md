@@ -81,10 +81,24 @@ Full Tilt! Pinball (1995) holds the first version of Space Cadet. If you own it,
 folder from its `CADET` folder into a folder of their own on the card, for example `roms/pin/fulltilt`, and pick
 `CADET.DAT` in the Pinball tab. The table file holds its pictures in three sizes; the kit loads only the smallest,
 which is what lets it fit (about 4.3 MB on a PC against 9.4 MB for all three). The music is that game's own
-(`SOUND/TABA1.MID`), and its second tune (`TABA2.MID`) takes over while a mission is on, as on a PC. The third
-(`TABA3.MID`) is for multiball, which this port does not have yet, so it is never heard. Checked on a PC only: a ball is launched,
-scores and drains. The differences in rules between the two versions (current SpaceCadetPinball handles more of
-them than the code this port started from) have not been gone through, and it has not run on a kit.
+(`SOUND/TABA1.MID`), and its second tune (`TABA2.MID`) takes over while a mission is on, as on a PC.
+
+This version also plays by its own rules, taken from current SpaceCadetPinball (its `FullTiltMode` branches in
+`control.cpp`, `TPinballTable.cpp`, `TPlunger.cpp`, `TDrain.cpp` and `TSink.cpp`), on top of the several-ball
+engine written for Dragon's Keep:
+
+- **Multiball.** Locking three balls in the wormholes, or the hyperspace chute's last award, puts three more
+  balls on the table and starts the third tune (`TABA3.MID`). Balls that drain are not replaced; play goes on
+  until one is left, and the first tune comes back.
+- **Jackpot.** It starts at 500,000, grows as on the Windows version up to 10 million (5 million there), is
+  paid on top of every finished mission and then starts again at 500,000.
+- The plunger pulls back half as far, and choosing a mission scores a flat 100,000.
+
+Not taken over: the "credits" cheat and the credits that scroll by after a minute of waiting, and the centred
+message text. Checked on a PC only: a long unattended game with the compiler's memory checker, a forced
+multiball (three more balls served, three drains counted, the game carried on with the last ball), the Windows
+table and Dragon's Keep unchanged against the build before. Multiball has not been reached by real play, and
+none of this has run on a kit.
 
 ## Testing on a PC
 

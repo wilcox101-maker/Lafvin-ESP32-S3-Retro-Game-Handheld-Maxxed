@@ -118,7 +118,7 @@ gave the same rows as the full picture. The firmware builds for the kit (`retro-
 player adds 46 KB of code and 38 KB of fixed memory). **Unknown until a kit runs it:** speed (a table wants 7 to 14
 million x86 instructions a second; our guess for the ESP32-S3 is 5 to 10, so it may play slow until the shared
 drawing routines are replaced by native ones), load time (estimate from the card's bench speed: a minute or more),
-and the pauses when a page is fetched from the card. Bench rows 80 to 82.
+and the pauses when a page is fetched from the card. Bench rows 82 to 84.
 
 ## Screen
 

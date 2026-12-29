@@ -32,9 +32,9 @@ int TDrain::Message(int code, float value)
 void TDrain::Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef, TEdgeSegment* edge)
 {
 	ball->Message(1024, 0.0);
-	if (pb::FullTiltTable)
+	if (pb::FullTiltMode)
 	{
-		// several balls may be in play: only the last one ends the turn
+		// several balls may be in play: only the last one ends the turn (Full Tilt!, Space Cadet included)
 		if (--PinballTable->MultiballCount > 0)
 		{
 			control::handler(63, this);
