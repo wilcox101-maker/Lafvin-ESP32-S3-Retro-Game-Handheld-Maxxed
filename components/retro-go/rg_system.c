@@ -1008,33 +1008,48 @@ static void shutdown_cleanup(void)
     rg_display_deinit();                      // Do this very last to reduce flicker time
 }
 
-void rg_system_shutdown(void)
+// Deep sleep. With wake_button the MENU button wakes the console (Sleep); without it only the RESET
+// button or a new power-up does (Shut down), and the screen first says the card is safe.
+static void power_down(bool wake_button) __attribute__((noreturn));
+static void power_down(bool wake_button)
 {
-    RG_LOGW("Halting system!");
-    shutdown_cleanup();
-#ifdef ESP_PLATFORM
-    vTaskSuspendAll();
-    while (1)
-        ;
-#else
-    exit(0);
-#endif
-}
-
-void rg_system_sleep(void)
-{
-    RG_LOGW("Going to sleep!");
-    shutdown_cleanup();
-    rg_task_delay(1000);
+    RG_LOGW("%s", wake_button ? "Going to sleep!" : "Shutting down!");
+    if (wake_button)
+    {
+        shutdown_cleanup();
+        rg_task_delay(1000);
+    }
+    else
+    {
+        // Same order as shutdown_cleanup, but the screen stays on to report the card's state
+        exitCalled = true;
+        rg_display_clear(C_BLACK);
+        rg_gui_draw_hourglass();
+        rg_system_event(RG_EVENT_SHUTDOWN, NULL);
+        rg_audio_deinit();
+        rg_settings_commit();
+        rg_storage_deinit(); // every file is closed and the card unmounted before the message below
+        RG_LOGW("Storage unmounted, safe to switch off.");
+        rg_display_clear(C_BLACK);
+        rg_gui_draw_message("Shut down.\n\nEverything is saved and the\ncard is released.\n\nSafe to switch off or unplug.\nRESET or power starts it again.");
+        rg_input_wait_for_key(RG_KEY_ALL, 0, 3000);
+        rg_task_delay(6000);
+        rg_input_deinit();
+        rg_i2c_deinit();
+        rg_display_deinit();
+    }
 #ifdef ESP_PLATFORM
 #ifdef RG_SLEEP_WAKE_GPIO
-    // Wake when this button pulls its pin low. ext0 keeps the RTC IO domain powered, so the RTC
-    // pull-up holds the pin high while asleep (ESP-IDF API guide, Sleep Modes, "External Wakeup (ext0)").
-    rtc_gpio_init(RG_SLEEP_WAKE_GPIO);
-    rtc_gpio_set_direction(RG_SLEEP_WAKE_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
-    rtc_gpio_pulldown_dis(RG_SLEEP_WAKE_GPIO);
-    rtc_gpio_pullup_en(RG_SLEEP_WAKE_GPIO);
-    esp_sleep_enable_ext0_wakeup(RG_SLEEP_WAKE_GPIO, 0);
+    if (wake_button)
+    {
+        // Wake when this button pulls its pin low. ext0 keeps the RTC IO domain powered, so the RTC
+        // pull-up holds the pin high while asleep (ESP-IDF API guide, Sleep Modes, "External Wakeup (ext0)").
+        rtc_gpio_init(RG_SLEEP_WAKE_GPIO);
+        rtc_gpio_set_direction(RG_SLEEP_WAKE_GPIO, RTC_GPIO_MODE_INPUT_ONLY);
+        rtc_gpio_pulldown_dis(RG_SLEEP_WAKE_GPIO);
+        rtc_gpio_pullup_en(RG_SLEEP_WAKE_GPIO);
+        esp_sleep_enable_ext0_wakeup(RG_SLEEP_WAKE_GPIO, 0);
+    }
 #endif
 #if defined(RG_SLEEP_HOLD_BACKLIGHT_OFF) && defined(RG_GPIO_LCD_BCKL)
     // A floating backlight pin may light the screen; drive it off and latch it for the sleep
@@ -1048,6 +1063,16 @@ void rg_system_sleep(void)
 #else
     exit(0);
 #endif
+}
+
+void rg_system_sleep(void)
+{
+    power_down(true);
+}
+
+void rg_system_shutdown(void)
+{
+    power_down(false);
 }
 
 void rg_system_restart(void)
