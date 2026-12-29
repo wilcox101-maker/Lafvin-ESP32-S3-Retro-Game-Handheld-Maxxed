@@ -1,16 +1,21 @@
 // Nintendo Donkey Kong board (TKG-04): Z80, an 8257 that copies the sprite list, an 8035 for the tunes, and
-// transistor circuits for the walk, jump and stomp sounds.
+// transistor circuits for the walk, jump and stomp sounds. Donkey Kong Jr. (TKG-04 with other sound and video
+// boards) is here too: more program ROM, two banks of characters, and four sounds made by 74LS624 oscillators.
 // Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
 // Board facts: MAME src/mame/nintendo/dkong.cpp, dkong_v.cpp and dkong_a.cpp (BSD-3-Clause, Couriersud),
 // src/devices/machine/i8257.cpp (BSD-3-Clause, Curt Coder, Carl), src/emu/resnet.cpp (BSD-3-Clause, Couriersud) for
 // the colour circuit, src/lib/util/palette.cpp (BSD-3-Clause, Aaron Giles) for the brightness scaling MAME applies.
 // The three sound circuits are a simpler model built from the part values and circuit descriptions in dkong_a.cpp.
+// Donkey Kong Jr.'s four follow dkong_a.cpp's circuit part by part, with the 74LS624 frequency formula from
+// src/devices/sound/disc_dev.hxx and the switched capacitor stage from disc_flt.hxx (BSD-3-Clause, K.Wilkins,
+// Derrick Renaud, Couriersud).
 #include <math.h>
 #include <string.h>
 #include "arcade.h"
 #include "mcs48.h"
 
 enum { R_CPU, R_SOUND, R_TILES = 3, R_SPRITES, R_PROM };
+enum { V_DKONG, V_JR };
 
 #define LINES       264
 #define LINE_CYCLES 192 // 61.44 MHz / 20 = 3.072 MHz, 384 pixels of 6.144 MHz per line
@@ -31,6 +36,21 @@ typedef struct
 
 typedef struct
 {
+    float vin, t;
+    uint8_t ff;
+} ls624_t; // Half of a 74LS624: the voltage on its frequency pin, time into the half wave, the output
+
+typedef struct
+{
+    ls624_t walk_tone, walk_clock, jump, fall;
+    float jump_mix, jump_cap, jump_hp, climb_cap, climb_hp, climb_lp, mix_lp, mix_dc, out_x, out_y, noise_t;
+    int32_t shot[3]; // Samples left of the walk, jump and climb one-shots
+    uint32_t counter, lfsr;
+    uint8_t noise;
+} jr_sound_t;
+
+typedef struct
+{
     uint8_t ram[0xC00], sprite_ram[0x400], vram[0x400];
     uint8_t nmi_mask, nmi_line, flip, sprite_bank, palette_bank;
     uint8_t latch_3d, latch_6h, p1, p2, struck, primed;
@@ -43,6 +63,8 @@ typedef struct
     int32_t pulse[3]; // Samples left of the pulse that starts each sound
     uint32_t lfsr;
     uint8_t was_on, noise_out, noise_count;
+    uint8_t gfx_bank, latch_4h, latch_5h, fell; // Donkey Kong Jr.
+    jr_sound_t jr;
 } state_t;
 
 #define S    ((state_t *)arc.state)
@@ -53,6 +75,7 @@ static uint32_t pressed;
 static mcs48_t mcu;
 static uint16_t *dac; // What the 8035 had on port 1 during each of its cycles this frame; bit 8: P2.7
 static int dac_filled, mcu_given;
+static bool jr; // Donkey Kong Jr.
 
 // ---- 8257 ----
 
@@ -157,7 +180,7 @@ static uint8_t rd(uint16_t a)
     case 0x7D00:
         if (pressed & ARC_START) v |= 0x04;
         if (pressed & ARC_START2) v |= 0x08;
-        if (!(S->p2 & 0x10)) v |= 0x40; // The 8035 says it has the command
+        if (jr || !(S->p2 & 0x10)) v |= 0x40; // The 8035 says it has the command (Jr.: line not connected)
         if (pressed & ARC_COIN) v |= 0x80;
         return v;
     case 0x7D80:
@@ -168,6 +191,8 @@ static uint8_t rd(uint16_t a)
 
 static void wr(uint16_t a, uint8_t d)
 {
+    if ((a & 0xFFF8) == 0x7D80) // On Jr. these are latches as well; bit 1 is the falling sound
+        S->latch_5h = (d & 1) ? S->latch_5h | 1 << (a & 7) : S->latch_5h & ~(1 << (a & 7));
     if ((a & 0xFFF0) == 0x7800)
         dma_write(a & 15, d);
     else if (a == 0x7C00)
@@ -175,9 +200,18 @@ static void wr(uint16_t a, uint8_t d)
     else if ((a & 0xFFF8) == 0x7D00) // Eight one-bit latches: 0 walk, 1 jump, 2 stomp, 3 to 5 for the 8035
     {
         int bit = 1 << (a & 7);
+        if (!(d & 1))
+            S->fell |= S->latch_6h & bit; // Jr.'s one-shots start when the line goes back
         S->latch_6h = (d & 1) ? S->latch_6h | bit : S->latch_6h & ~bit;
         if (d & 1)
             S->struck |= bit;
+    }
+    else if (jr && (a & 0xFFF8) == 0x7C80) // Eight more one-bit latches; the first also picks the characters
+    {
+        int bit = 1 << (a & 7);
+        S->latch_4h = (d & 1) ? S->latch_4h | bit : S->latch_4h & ~bit;
+        if (a == 0x7C80)
+            S->gfx_bank = d & 1;
     }
     else if (a == 0x7D80)
         mcs48_irq(&mcu, d != 0);
@@ -216,6 +250,8 @@ static uint8_t mcu_port_r(int port)
 {
     if (port == 1)
         return 0xFF;
+    if (jr)
+        return ((S->p2 & ~0x70) | (S->latch_4h & 0x02) << 5 | (S->latch_6h & 0x08) << 2 | (S->latch_6h & 0x40) >> 2) ^ 0x70;
     return ((S->p2 & ~0x20) | (S->latch_6h & 0x08) << 2) ^ 0x20;
 }
 
@@ -231,6 +267,8 @@ static void mcu_port_w(int port, uint8_t d)
 // Port 2 picks what the 8035 sees outside itself: the command from the main CPU, or a page of the tune ROM
 static uint8_t mcu_ext_r(uint8_t address)
 {
+    if (jr) // All 4 KB are program; the only thing outside is the command
+        return S->latch_3d & 0x1F;
     if (S->p2 & 0x40)
         return ~S->latch_3d & 0x0F;
     return arc.rom[R_SOUND][0x1000 + (S->p2 & 7) * 256 + address];
@@ -393,6 +431,22 @@ static float ARC_HOT circuits(uint8_t on)
     return sum + s->walk_y * 0.5f;
 }
 
+// The 8035's converter, the capacitor that lets a note die away, and the filter behind them
+static inline float dac_sample(state_t *s, int i, int count)
+{
+    int a = i * MCU_FRAME / count, b = (i + 1) * MCU_FRAME / count, level = 0;
+    for (int k = a; k < b; k++)
+        level += dac[k] & 0xFF;
+    // P2.7 low lets a capacitor run down, and the note dies away with it
+    s->dac_env = (dac[a] & 0x100) ? 1 : s->dac_env * K.dac_decay;
+    float x = level * (5.f / 256) / (b - a) * s->dac_env;
+    if (!s->primed) // No thump at power-on from the level everything rests at
+        s->lp_x1 = s->lp_x2 = s->lp_y1 = s->lp_y2 = x;
+    float y = K.b0 * x + K.b1 * s->lp_x1 + K.b2 * s->lp_x2 - K.a1 * s->lp_y1 - K.a2 * s->lp_y2;
+    s->lp_x2 = s->lp_x1, s->lp_x1 = x, s->lp_y2 = s->lp_y1, s->lp_y1 = y;
+    return y;
+}
+
 static void ARC_HOT audio(int16_t *out, int count)
 {
     state_t *s = S;
@@ -403,17 +457,7 @@ static void ARC_HOT audio(int16_t *out, int count)
     s->was_on = s->latch_6h & 7, s->struck = 0;
     for (int i = 0; i < count; i++)
     {
-        int a = i * MCU_FRAME / count, b = (i + 1) * MCU_FRAME / count, level = 0;
-        for (int k = a; k < b; k++)
-            level += dac[k] & 0xFF;
-        // P2.7 low lets a capacitor run down, and the note dies away with it
-        s->dac_env = (dac[a] & 0x100) ? 1 : s->dac_env * K.dac_decay;
-        float x = level * (5.f / 256) / (b - a) * s->dac_env;
-        if (!s->primed) // No thump at power-on from the level everything rests at
-            s->lp_x1 = s->lp_x2 = s->lp_y1 = s->lp_y2 = x;
-        float y = K.b0 * x + K.b1 * s->lp_x1 + K.b2 * s->lp_x2 - K.a1 * s->lp_y1 - K.a2 * s->lp_y2;
-        s->lp_x2 = s->lp_x1, s->lp_x1 = x, s->lp_y2 = s->lp_y1, s->lp_y1 = y;
-        float sum = y * 0.9f + circuits(on);
+        float sum = dac_sample(s, i, count) * 0.9f + circuits(on);
         if (!s->primed)
             s->primed = 1, s->dc_x = sum;
         s->dc_y = K.dc * (s->dc_y + sum - s->dc_x), s->dc_x = sum;
@@ -422,12 +466,150 @@ static void ARC_HOT audio(int16_t *out, int count)
     }
 }
 
+// ---- Donkey Kong Jr.'s sound circuits ----
+
+typedef struct
+{
+    float low[2], gain[2], high[4], vd[4];
+} rcdisc_t; // A capacitor that one transistor fills or empties and a second one shorts to chop the sound
+
+static struct
+{
+    float walk_tone_k, walk_clock_k, fall_k, jump_mix_k, jump_hp, climb_hp, climb_lp, mix_lp, mix_dc, out_hp;
+    float noise_step, mix_r;
+    int shot[3];
+    rcdisc_t jump, climb;
+} J;
+
+static void rcdisc_setup(rcdisc_t *k, float r1, float r2, float r3, float r4, float c)
+{
+    float rc[2] = {r1 + r2, r2}, rc2[2] = {r4, 1 / (1 / r3 + 1 / r4)};
+    for (int n = 0; n < 4; n++)
+    {
+        k->high[n] = 1 - expf(-K.dt / (c * (rc[n & 1] + rc2[n >> 1])));
+        k->vd[n] = rc2[n >> 1] / (rc[n & 1] + rc2[n >> 1]);
+    }
+    for (int n = 0; n < 2; n++)
+        k->low[n] = 1 - expf(-K.dt / (c * rc[n])), k->gain[n] = r4 / (rc[n] + r4);
+}
+
+static void jr_sound_setup(void)
+{
+    static const float shot_r[3] = {47e3f, 47e3f, 47e3f}, shot_c[3] = {4.7e-6f, 22e-6f, 22e-6f};
+    for (int n = 0; n < 3; n++) // 74LS123: 0.25 R C (1 + 700 / R)
+        J.shot[n] = 0.25f * shot_r[n] * shot_c[n] * (1 + 700 / shot_r[n]) * arc.sample_rate;
+    // The capacitor at each frequency pin sees its resistor beside the chip's own 90k
+    J.walk_tone_k = rate_of(9e3f * 3.3e-6f), J.walk_clock_k = rate_of(16.364e3f * 3.3e-6f);
+    J.fall_k = rate_of(22.5e3f * 47e-6f), J.jump_mix_k = rate_of(8245.6f * 47e-6f);
+    rcdisc_setup(&J.jump, 120, 10e3f, 1, 100e3f, 10e-6f);
+    rcdisc_setup(&J.climb, 120, 4.7e3f, 1, 100e3f, 10e-6f);
+    J.jump_hp = rate_of(47e3f * 0.47e-6f), J.climb_hp = rate_of(20e3f * 0.47e-6f), J.climb_lp = rate_of(120 * 1e-6f);
+    float r = 1 / (1 / 150e3f + 1 / 100e3f + 1 / 20e3f + 1 / 47e3f + 1 / 47e3f);
+    J.mix_r = r;
+    J.mix_lp = rate_of(r * 0.01e-6f), J.mix_dc = rate_of(100e3f * 1e-6f);
+    J.out_hp = expf(-K.dt / (1000 * 4.7e-6f));
+    J.noise_step = 710 * K.dt;
+}
+
+// How often the output turned from high to low in this sample. The formula is the one MAME's author fitted to
+// measurements of the chip, for 0.1 uF; other capacitors scale it.
+static inline int ARC_HOT ls624(ls624_t *o, float v, float in_k, float scale)
+{
+    static const float k[10] = {1990.4769f, 1207.0059f, 1326.6986f, -155.0098f, 2.8184536f,
+                                -235.03422f, -338.36787f, -135.69137f, 2.9914575f, 1.6855569f};
+    const float r = 5 * 90.f / 91; // The range pin: 5 V through 1k
+    if (in_k > 0)
+        o->vin += (v - o->vin) * in_k, v = o->vin;
+    float v2 = v * v, v3 = v2 * v, v4 = v3 * v;
+    float f = k[0] + k[1] * v + k[2] * v2 + k[3] * v3 + k[4] * v4 + r * (k[5] + k[6] * v + k[7] * v2 + k[8] * v3 + k[9] * v4);
+    float half = 0.5f / (f * scale);
+    int falls = 0;
+    o->t += K.dt;
+    while (o->t > half)
+        o->t -= half, o->ff ^= 1, falls += !o->ff;
+    return falls;
+}
+
+static inline float ARC_HOT rcdisc(const rcdisc_t *k, float *cap, bool idle, bool shorted)
+{
+    int n = idle | shorted << 1;
+    float u = idle ? 0 : 5, diff = u - *cap, out;
+    if (diff * k->vd[n] < -0.6f)
+    {
+        diff = u + 0.6f - *cap;
+        *cap += diff * k->low[idle];
+        out = -0.6f;
+    }
+    else
+    {
+        *cap += diff * k->high[n];
+        out = (u - *cap) * k->gain[idle];
+    }
+    return shorted ? 0 : out;
+}
+
+static void ARC_HOT audio_jr(int16_t *out, int count)
+{
+    state_t *s = S;
+    jr_sound_t *j = &s->jr;
+    for (int n = 0; n < 3; n++)
+        if (s->fell >> n & 1)
+            j->shot[n] = J.shot[n];
+    s->fell = 0;
+    bool other = s->latch_6h & 0x80, falling = s->latch_5h & 0x02; // 6H bit 7 picks the second walk sound
+    for (int i = 0; i < count; i++)
+    {
+        for (int n = 0; n < 3; n++)
+            j->shot[n] -= j->shot[n] > 0;
+        // Walk: one oscillator clocks a counter and is bent by one of the counter's slow bits; the sound is a
+        // faster bit, turned over by a second oscillator
+        ls624(&j->walk_tone, (j->shot[0] ? 0.151f : 4.14f) * 0.9f, J.walk_tone_k, 0.1f / 0.022f);
+        bool slow = j->counter >> (other ? 12 : 11) & 1;
+        j->counter += ls624(&j->walk_clock, (slow ? 0.135f : 4.15f) * (90.f / 110), J.walk_clock_k, 0.1f / 0.0047f);
+        j->counter &= 0x3FFF;
+        bool tone = (j->counter >> (other ? 6 : 3) & 1) ^ (other ? 0 : j->walk_tone.ff);
+        float walk = j->shot[0] && tone ? 0.2f : 4.9f;
+        // Jump: an oscillator whose pitch the one-shot lifts and the counter wobbles chops a dying voltage
+        float mix = ((j->shot[1] ? 4.14f : 0.151f) / 47e3f + ((j->counter >> 11 & 1) ? 0.151f : 4.14f) / 10e3f) * 8245.6f;
+        j->jump_mix += (mix - j->jump_mix) * J.jump_mix_k;
+        ls624(&j->jump, j->jump_mix * (90 / 98.2456f), 0, 0.1f / 0.22f);
+        float jump = rcdisc(&J.jump, &j->jump_cap, !j->shot[1], j->jump.ff);
+        j->jump_hp += (jump - 2.5f - j->jump_hp) * J.jump_hp;
+        jump -= j->jump_hp;
+        // Climb: the same with noise from a 16-bit shift register at 710 Hz
+        j->noise_t += J.noise_step;
+        while (j->noise_t >= 1)
+        {
+            j->noise_t -= 1;
+            j->lfsr = (j->lfsr << 1 | !(j->lfsr >> 16 & 1)) & 0xFFFF;
+            j->lfsr |= ((j->lfsr >> 2 ^ j->lfsr >> 15) & 1) << 16;
+            j->noise = !(j->lfsr >> 16 & 1);
+        }
+        float climb = rcdisc(&J.climb, &j->climb_cap, !j->shot[2], j->noise);
+        j->climb_hp += (climb - 2.5f - j->climb_hp) * J.climb_hp;
+        climb -= j->climb_hp;
+        j->climb_lp += (climb - j->climb_lp) * J.climb_lp;
+        // Fall: a tone that slides down for as long as the line is held
+        ls624(&j->fall, (falling ? 0.134f : 4.16f) * 0.75f, J.fall_k, 0.1f / 0.12f);
+        float fall = falling && j->fall.ff ? 0.2f : 4.9f;
+        float v = (fall / 150e3f + walk / 100e3f + j->climb_lp / 20e3f + jump / 47e3f + dac_sample(s, i, count) / 47e3f) *
+                  J.mix_r;
+        j->mix_lp += (v - j->mix_lp) * J.mix_lp, v = j->mix_lp;
+        if (!s->primed)
+            s->primed = 1, j->mix_dc = j->out_x = v;
+        j->mix_dc += (v - j->mix_dc) * J.mix_dc, v -= j->mix_dc;
+        j->out_y = J.out_hp * (j->out_y + v - j->out_x), j->out_x = v;
+        int o = j->out_y * (32767 / 1.18f * 0.5f); // MAME's level
+        out[i] = o < -32768 ? -32768 : o > 32767 ? 32767 : o;
+    }
+}
+
 // ---- Board ----
 
 static void map(void)
 {
     MAIN->read = rd, MAIN->write = wr;
-    z80_map(MAIN, 0x0000, 0x4FFF, arc.rom[R_CPU], NULL);
+    z80_map(MAIN, 0x0000, jr ? 0x5FFF : 0x4FFF, arc.rom[R_CPU], NULL);
     z80_map(MAIN, 0x6000, 0x6BFF, S->ram, S->ram);
     z80_map(MAIN, 0x7000, 0x73FF, S->sprite_ram, S->sprite_ram);
     z80_map(MAIN, 0x7400, 0x77FF, S->vram, S->vram);
@@ -444,13 +626,28 @@ static bool init(void)
         16, 16, 2, 128, {0x8000, 0},
         {0, 1, 2, 3, 4, 5, 6, 7, 0x4000, 0x4001, 0x4002, 0x4003, 0x4004, 0x4005, 0x4006, 0x4007},
         {0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120}, 128};
+    static const arc_gfx_layout_t jr_tile_layout = {
+        8, 8, 2, 512, {0x8000, 0}, {0, 1, 2, 3, 4, 5, 6, 7}, {0, 8, 16, 24, 32, 40, 48, 56}, 64};
+    jr = arc.game->variant == V_JR;
     dac = arc_alloc(MCU_FRAME * sizeof(*dac), false);
-    if (!dac || !arc_decode_gfx(&tiles, arc.rom[R_TILES], &tile_layout) ||
+    if (!dac || !arc_decode_gfx(&tiles, arc.rom[R_TILES], jr ? &jr_tile_layout : &tile_layout) ||
         !arc_decode_gfx(&sprites, arc.rom[R_SPRITES], &sprite_layout))
         return false;
-    memcpy(arc.rom[R_SOUND] + 0x800, arc.rom[R_SOUND], 0x800); // The 2 KB program answers in both halves
+    if (jr)
+    {
+        // Each of the three program ROMs holds four pieces that the board's address decoder puts in other places.
+        // The files are read in behind the program's own space and the pieces copied to where the Z80 finds them.
+        static const uint8_t place[3][4] = {{0x00, 0x08, 0x30, 0x38}, {0x20, 0x48, 0x10, 0x58}, {0x40, 0x28, 0x50, 0x18}};
+        for (int file = 0; file < 3; file++)
+            for (int piece = 0; piece < 4; piece++)
+                memcpy(arc.rom[R_CPU] + place[file][piece] * 0x100, arc.rom[R_CPU] + 0x6000 + file * 0x2000 + piece * 0x800,
+                       0x800);
+    }
+    else
+        memcpy(arc.rom[R_SOUND] + 0x800, arc.rom[R_SOUND], 0x800); // The 2 KB program answers in both halves
     make_palette();
     sound_setup();
+    jr_sound_setup();
     map();
     return true;
 }
@@ -461,6 +658,7 @@ static void reset(void)
     S->jump_env = S->stomp_env = 5; // Both capacitors full, so that neither sound plays at power-on
     S->jump_lp = S->stomp_lp = 4.6f;
     S->dac_env = 1;
+    S->jr.jump_hp = S->jr.climb_hp = -2.5f; // Both sounds rest at 0 V into filters that sit at 2.5 V
     dac_filled = mcu_given = 0;
     mcs48_reset(&mcu);
 }
@@ -499,7 +697,7 @@ static void ARC_HOT render(uint8_t *fb, int pitch)
             if (s->flip)
                 x = 248 - x, y = 248 - y;
             int colour = (codes[col + 32 * (row / 4)] & 0x0F) + 16 * s->palette_bank;
-            arc_draw(fb, pitch, &full, &tiles, s->vram[row * 32 + col], pens + colour * 4, s->flip, s->flip, x,
+            arc_draw(fb, pitch, &full, &tiles, s->vram[row * 32 + col] + 256 * s->gfx_bank, pens + colour * 4, s->flip, s->flip, x,
                      y - 16);
         }
     // The board picks, line by line, the first 16 sprites that touch the line. A sprite that runs off one side
@@ -541,6 +739,19 @@ static const arc_dip_t dips[] = {
     {0},
 };
 
+static const arc_dip_t jr_dips[] = {
+    {"Lives", "3|4|5|6", 0, 0x03, {0x00, 0x01, 0x02, 0x03}},
+    {"Bonus life at", "10000|15000|20000|25000", 0, 0x0C, {0x00, 0x04, 0x08, 0x0C}},
+    {"Coins per game", "1|2", 0, 0x70, {0x00, 0x10}},
+    {0},
+};
+
+static const arc_board_t jr_board = {
+    .width = 256, .height = 224, .rotate = 270, .fps = 60.606f, .state_size = sizeof(state_t),
+    .init = init, .reset = reset, .frame = frame, .render = render, .audio = audio_jr, .restored = map,
+    .dips = jr_dips, .dip_default = {0x80},
+};
+
 static const arc_board_t board = {
     .width = 256, .height = 224, .rotate = 270, .fps = 60.606f, .state_size = sizeof(state_t),
     .init = init, .reset = reset, .frame = frame, .render = render, .audio = audio, .restored = map,
@@ -576,3 +787,17 @@ static const arc_rom_t dkongj_roms[] = {
 const arc_game_t arc_dkong = {"dkong", NULL, "Donkey Kong (US set 1)", &board, 0, dkong_roms, SIZES};
 const arc_game_t arc_dkongo = {"dkongo", "dkong", "Donkey Kong (US set 2)", &board, 0, dkongo_roms, SIZES};
 const arc_game_t arc_dkongj = {"dkongj", "dkong", "Donkey Kong (Japan set 1)", &board, 0, dkongj_roms, SIZES};
+
+// Donkey Kong Junior (US set F-2). The program files go in behind the 24 KB the Z80 sees; init() sorts them.
+static const arc_rom_t dkongjr_roms[] = {
+    {"djr1-c_5b_f-2.5b", 0xdea28158, R_CPU, 0x6000, 0x2000}, {"djr1-c_5c_f-2.5c", 0x6fb5faf6, R_CPU, 0x8000, 0x2000},
+    {"djr1-c_5e_f-2.5e", 0xd042b6a8, R_CPU, 0xA000, 0x2000}, {"djr1-c_3h.3h", 0x715da5f8, R_SOUND, 0x0000, 0x1000},
+    {"djr1-v.3n", 0x8d51aca9, R_TILES, 0x0000, 0x1000},      {"djr1-v.3p", 0x4ef64ba5, R_TILES, 0x1000, 0x1000},
+    {"djr1-v_7c.7c", 0xdc7f4164, R_SPRITES, 0x0000, 0x800},  {"djr1-v_7d.7d", 0x0ce7dcf6, R_SPRITES, 0x0800, 0x800},
+    {"djr1-v_7e.7e", 0x24d1ff17, R_SPRITES, 0x1000, 0x800},  {"djr1-v_7f.7f", 0x0f8c083f, R_SPRITES, 0x1800, 0x800},
+    {"djr1-c-2e.2e", 0x463dc7ad, R_PROM, 0x000, 0x100},      {"djr1-c-2f.2f", 0x47ba0042, R_PROM, 0x100, 0x100},
+    {"djr1-v-2n.2n", 0xdbf185bf, R_PROM, 0x200, 0x100},      {0}};
+
+const arc_game_t arc_dkongjr = {
+    "dkongjr", NULL, "Donkey Kong Junior (US set F-2)", &jr_board, V_JR, dkongjr_roms,
+    {[R_CPU] = 0xC000, [R_SOUND] = 0x1000, [R_TILES] = 0x2000, [R_SPRITES] = 0x2000, [R_PROM] = 0x300}};
