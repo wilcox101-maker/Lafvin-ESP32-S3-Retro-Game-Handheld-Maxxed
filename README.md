@@ -26,7 +26,9 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | SNES tried: full speed in Super Mario World |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
 | Arcade tab, your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man plays. Most others have no result yet |
-| Pinball tab, your own Space Cadet files | No | Yes ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
+| Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
+| Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
+| Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | Neon grid works |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in Neon grid |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
@@ -53,9 +55,11 @@ These are PC and emulator pictures made with this firmware's own code, not photo
 
 ![Icons drawn for the added systems: Advance, Arcade and Pinball](docs/lafvin/images/console-icons-large.png)
 
-| Space Cadet pinball | Game Boy Advance homebrew |
+| Space Cadet pinball | The Full Tilt! version |
 |---|---|
-| ![Space Cadet table at the kit's 320x240](docs/lafvin/images/pinball-space-cadet.png) | ![Apotris, Butano Fighter and Varooom 3D](docs/lafvin/images/gba-homebrew.png) |
+| ![Space Cadet table at the kit's 320x240](docs/lafvin/images/pinball-space-cadet.png) | ![The Full Tilt! version of the table](docs/lafvin/images/pinball-full-tilt.png) |
+
+![Game Boy Advance homebrew: Apotris, Butano Fighter and Varooom 3D](docs/lafvin/images/gba-homebrew.png)
 
 ![Arcade games on the Scramble board](docs/lafvin/images/arcade-scramble-board.png)
 
