@@ -27,6 +27,9 @@ bool winpin_frame(void);
 // The same in pieces, for a machine that must stay awake while a table loads: runs at most `budget` instructions
 // of the main program. 1: reached the refresh, 0: not yet (call again), -1: ended or failed.
 int winpin_step(uint64_t budget);
+// Pictures a second from now on, WINPIN_FPS or an even part of it (30). The table's things move further between two
+// pictures, in as many small steps as before, so the game keeps its speed. After winpin_open; false: not possible.
+bool winpin_rate(int fps);
 const winpin_screen_t *winpin_screen(void);
 // With false, `pixels` stays empty and no copy of the picture is made each frame; read rows instead.
 void winpin_keep_picture(bool keep);

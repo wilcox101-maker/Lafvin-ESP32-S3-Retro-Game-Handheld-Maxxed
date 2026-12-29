@@ -100,9 +100,9 @@ same name, so the game's launcher and uninstaller stay out of the list.
 
 How it is put together (`retro-core/main/main_winpin.c`):
 
-- The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 16 MB address space waits in
+- The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 20 MB address space waits in
   `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to. That file is made once
-  at its full 16 MB, closed, and then used again by every table, so a RESET or power cut in the middle of a table
+  at its full 20 MB, closed, and then used again by every table, so a RESET or power cut in the middle of a table
   leaves nothing behind (up to image .14 each run lost about 9 MB on the card: the file grew and was never closed).
   Space lost before is given back by a disk check on a PC.
 - A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 25,000
@@ -145,6 +145,42 @@ the draw list. Not measured on a kit.
 One thing learned on the way: a table idles unless its sound is drawn off every frame, so `profile.c` now does that
 and runs the sound threads too. The profile figures further up were taken before the native routines.
 
+## Native game routines
+
+The same way, fifteen more routines or parts of them, shared by all 40 tables, are native: sound decoding
+(`adpcm_decode`), the wall lookup (`collisionmap`, `checkpoint`, `checklines`), `checkmovingparts`, the ball loops of
+`computeframe`, the list of changed rectangles (`dq`: insert, sort, draw), `_blitquadtoscreen`, the score panel's
+`_Unpack`, and three small library routines. The physics ones do the common case (no wall, no flipper near) and hand
+a real hit to the original code, so the bounces are still the game's own. Their sums are single precision, in the
+ESP32-S3's hardware: one addition or multiplication rounded at once gives the same bits as the original. The compiler
+must not join the two into one step, hence `-ffp-contract=off`.
+
+Checked on the PC, with 4 MB in memory: all 40 tables, two scripts of 3,800 and 5,000 frames, same pictures and same
+sound with and without the native routines (Eval and World War stop while loading, as before). Work in play, average over the
+38 tables that play: 23,000 x86 instructions a frame, against 156,000 with nothing native (116,000 at most in one frame). The routines share one
+buffer and the settings table moved to PSRAM, so the firmware needs less internal RAM than before. **Not run on a
+kit.**
+
+## The refresh rate
+
+A table measures the screen's refresh rate when it starts (`ProfileDisplay`) and moves everything by 56 / rate a
+picture, always in 6 steps. Up to image .14 the stand-in for the screen's clock let a refresh pass on every look at
+it, so the tables measured 26 Hz, moved 2.3 times too far a picture, and a fast ball could step over a trigger: Spider's
+ball left the table that way and the program stopped with a bad address. Now refreshes come every 1/60 s of the game's
+own time and the tables take 60 Hz. Speeds seen on a kit before this are not comparable with later ones.
+
+## Pictures a second
+
+The step a table takes is a number in its memory (`Frametime`), so the player can change it while the game runs
+(`winpin_rate`). When the pictures of two seconds in a row take longer than 1/60 s each, it goes to 30 a second, with
+twice the step cut into 12 parts instead of 6: the ball is checked at the same distances and the game keeps its speed. It
+goes back to 60 after five seconds in which the work would fit. On the PC the 38 tables need 27,000 x86 instructions a
+picture at 30 against 22,000 at 60, so about 40% less a second, and half the drawing.
+
+At 30 Moscow ran out of its 16 MB of address space, which it nearly fills at 60 too, so a table now gets 20 MB.
+38 tables then played ten minutes of game time each at 60 on the PC without a stop (with room to spare, to see what
+they need): 15.8 MB for Moscow, 14.4 MB or less for the others.
+
 ## Loading
 
 Of the 315 million instructions Space Ranger runs before it plays, 94% were in three shared routines: `lzssnextblock`
@@ -175,8 +211,7 @@ in step with Unicorn (QEMU) gave the same result as the old core; 100,000 random
 machine code (Espressif's QEMU) gave the same registers, flags and memory as the PC. There a typical mix of moves,
 additions, compares and pushes took 35 ESP32-S3 instructions for each x86 instruction, against 155 with the old core; all 40 tables, 3,800 frames with 4 MB in memory,
 gave the same pictures and the same number of instructions. **Not measured on a kit yet**: the estimate is a load of
-about a minute and play at about half speed. What is left for full speed is the shared engine's ball physics,
-collisions, sound decoding and draw list (54% of the work in play), as native routines.
+about a minute and play at about half speed, before the native game routines above.
 
 ## Screen
 

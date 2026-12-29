@@ -46,6 +46,9 @@ looks in its parent's zip for files it lacks.
 | `scobra.zip` | Super Cobra (Konami) | | |
 | `armorcar.zip` | Armored Car (set 1) | | |
 | `moonwar.zip` | Moon War | | |
+| `rescue.zip` | Rescue (Stern) | | |
+| `minefld.zip` | Minefield (Stern) | | |
+| `superbon.zip` | Agent Super Bond (encrypted set) | colours are a stand-in, see below | |
 | `tazmania.zip` | Tazz-Mania (set 1) | | |
 | `losttomb.zip` | Lost Tomb (easy) | | |
 | `anteater.zip` | Anteater | | |
@@ -90,7 +93,7 @@ Pac-Man board: Crush Roller, Eyes, Mr. TNT, Lizard Wizard; Pac-Man Plus, Ponpoko
 
 ![Eight games on the Pac-Man board](images/arcade-pacman-board.png)
 
-Scramble board: Scramble, The End, Super Cobra, Armored Car, Moon War, Tazz-Mania; Lost Tomb, Anteater, Turtles, Amidar.
+Scramble board: Scramble, The End, Super Cobra, Armored Car, Moon War, Rescue, Minefield, Agent Super Bond, Tazz-Mania; Lost Tomb, Anteater, Turtles, Amidar.
 
 ![Eight games on the Scramble board](images/arcade-scramble-board.png)
 
@@ -112,6 +115,8 @@ Galaxian, Moon Cresta, Jump Bug.
 
 **Scramble** and **Super Cobra**: A fires, B drops bombs. **Armored Car**: the D-pad drives, A fires. **Moon War**
 had a knob and four buttons: left and right turn the ship, A fires, B is thrust, up is the shield, down is hyperflip.
+**Rescue** and **Minefield** had two sticks, like Lost Tomb: the D-pad flies or drives, and while B is held the D-pad
+fires in that direction instead; A drops the bomb. **Agent Super Bond**: A fires, B is "hold".
 **Lost Tomb** had two sticks: the D-pad walks, and while
 B is held the D-pad shoots in that direction instead; A is the whip. On these Konami boards, do not hold START while
 the game starts up: the board's self-test takes that as a fault and stops at the grid picture.
@@ -161,8 +166,9 @@ and Commando (Sega) 224 x 256.
   sound chips and drawing routines stay there, and so do the first seven boards as they were measured on a kit.
   The boards added later (Scramble and Galaxian families, Rally-X and Jungler families, Bomb Jack, Time Pilot,
   Pooyan, Mr. Do!, Lady Bug, Space Invaders, Higemaru, Vulgus) now run their own frame and picture loops from
-  flash, which frees 11.4 KB and leaves 10.4 KB spare. None of those boards has had its speed measured on a kit,
-  before or after: the speed figure in MENU is the thing to note when each is first tried.
+  flash, which frees 11.4 KB and leaves 10.4 KB spare. Two later boards were measured on a kit, both with the build
+  just before this change: Time Pilot at full speed but 99% busy, Xevious at full speed and 72% busy. None has been
+  measured since, so the speed and busy figures in MENU are the things to note.
 - **Space Invaders runs its Intel 8080 program on the Z80 core.** The two processors differ in the parity flag after
   arithmetic, in decimal adjust after a subtraction, and in the opcodes the Z80 gave new meanings. A walk through
   every instruction the program can reach (1,627 of them) found none of those, and after a played game the
@@ -198,6 +204,8 @@ and Commando (Sega) 224 x 256.
   from the board's own sound processor and are exact.
 - **Scramble's protection chip** (also in The End) is MAME's working model of it, not the chip's known logic.
 - **The Scramble board's sound has no tone filters** either, and its level is set to match MAME's.
+- **Agent Super Bond's colours are not the cabinet's**: its colour PROM was never read out, and MAME borrows Super
+  Cobra's and marks the game's colours wrong. The same stand-in is used here.
 - **AY-3-8910 volume steps** follow MAME's tables (measured pin voltages, not the data sheet's even 3 dB steps),
   with one curve for a plain load, one for 1942's 10k load and one for the Scramble and Frogger sound board. On a
   PC the test tone at volumes 4, 8, 12 and 15 keeps the same ratio to MAME's on every board with this chip
@@ -224,6 +232,10 @@ and Commando (Sega) 224 x 256.
 
 - `test_z80.c`: the Z80 passes ZEXALL (every documented and undocumented flag), and agrees with another Z80 core,
   superzazu/z80, on registers, flags, memory and cycle counts over 2.7 million random instructions.
+- `test_ay.c`: the AY-3-8910 mixer skips from one change of the output to the next; it gives the same samples and
+  leaves the same counters as a plain one that steps the chip tick by tick, over 1.2 million blocks with random
+  registers. On the PC the skipping takes Time Pilot from 5.4 to 3.4 billion processor instructions for 2,400 frames,
+  and drawing whole characters eight pixels at a time takes it to 2.4 billion.
 - `compare.py`: for every set, writes a made-up set (random graphics and colours, plus a small test program written
   for the purpose), runs it in this code and in MAME, and compares the picture pixel for pixel, normal and flipped,
   on its side and upright, along with the tone the sound chip plays and the effect of a save state. All sets give the
@@ -255,6 +267,11 @@ and Commando (Sega) 224 x 256.
   For Jr. Pac-Man: the program un-garbled as MAME does it, the long maze at any scroll position with its column
   colours, both sets of characters and sprites, the maze over and under the sprites, flipped and not; and the
   owner's set shows MAME's title picture, colours included.
+  For Rescue and Minefield: MAME's older Scramble driver is the reference (its colour weights, stars on the upper
+  half only, square shots, shaded background that does not turn with the picture, plain sound chips); Rescue is the
+  same pixel for pixel, Minefield within 2 of 255 a colour because two columns share a shade here. The blue gun's
+  weights follow MAME 0.283, which differs from the 0.264 used for the run, so the made-up colours keep blue off.
+  For Agent Super Bond: the program un-garbled as MAME does it. The owner's three sets show MAME's own title pictures.
   For Armored Car and Moon War: the same checks as Super Cobra with their own switches and buttons. Moon War's knob
   is left alone in that run (MAME cannot be made to turn it the same way); it was tried by hand with the owner's set.
   For Crazy Kong: characters with their flips, banks and scrolled columns, the eight sprites, the big sprite at

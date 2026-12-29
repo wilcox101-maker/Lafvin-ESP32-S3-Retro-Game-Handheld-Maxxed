@@ -92,41 +92,130 @@ static void env_clock(ay_t *s)
     s->env_vol = s->env_step ^ s->env_attack;
 }
 
+// The chip steps at clock / 8, several steps to an output sample, and a sample is the mean of its steps. Stepping
+// one at a time was the largest single cost of the boards with two of these chips (Time Pilot: 4 in 10 processor
+// instructions on the PC). Between two events (a tone flipping, the noise shifting, the envelope stepping) the output
+// does not change, so the steps are taken a run at a time, and a counter that cannot be heard (a silent or switched
+// off voice, unused noise or envelope) is moved on once at the end. The samples are the same numbers as before.
+#define AY_LEVEL() \
+    do \
+    { \
+        level = 0; \
+        for (int c = 0; c < 3; c++) \
+            if ((s->tone_out[c] | (r[7] >> c)) & (s->noise_out | (r[7] >> (c + 3))) & 1) \
+                level += volume[(r[8 + c] & 16) ? s->env_vol : r[8 + c]]; \
+    } while (0)
+
 void ARC_HOT ay_mix_load(ay_t *s, int clock, int32_t *mix, int count, int rate, int load)
 {
     const uint8_t *r = s->regs;
     const uint16_t *volume = ay_volume[load];
-    int period[3], np = r[6] ? r[6] : 1;
+    uint32_t limit[5]; // Tone A, B, C, noise, envelope: the count at which each acts
     for (int c = 0; c < 3; c++)
-        period[c] = r[c * 2] | (r[c * 2 + 1] << 8), period[c] += !period[c];
-    uint32_t ep = r[11] | (r[12] << 8);
-    ep = ep ? ep * 2 : 1;
-    uint32_t step = ((uint64_t)clock << 16) / 8 / rate; // Chip ticks (clock / 8) per output sample, 16.16
+        limit[c] = r[c * 2] | (r[c * 2 + 1] << 8), limit[c] += !limit[c];
+    limit[3] = (r[6] ? r[6] : 1) * 2;
+    limit[4] = r[11] | (r[12] << 8);
+    limit[4] = limit[4] ? limit[4] * 2 : 1;
+    uint32_t cnt[5] = {s->tone_cnt[0], s->tone_cnt[1], s->tone_cnt[2], s->noise_cnt, s->env_cnt};
+    uint32_t first[5]; // Steps until each next acts; a count already at its limit acts on the next step
+    bool heard[5] = {0}, fired[5] = {0};
+    for (int k = 0; k < 5; k++)
+        first[k] = cnt[k] + 1 >= limit[k] ? 1 : limit[k] - cnt[k];
+    for (int c = 0; c < 3; c++)
+    {
+        if (!(r[8 + c] & 31))
+            continue; // Volume 0 without the envelope: silent whatever it does
+        heard[c] = !((r[7] >> c) & 1);
+        heard[3] |= !((r[7] >> (c + 3)) & 1);
+        heard[4] |= (r[8 + c] & 16) != 0;
+    }
+    int which[5], used = 0;
+    uint32_t left_to[5];
+    for (int k = 0; k < 5; k++)
+        if (heard[k])
+            which[used] = k, left_to[used++] = first[k];
+
+    uint32_t step = ((uint64_t)clock << 16) / 8 / rate; // Chip steps per output sample, 16.16
+    uint32_t frac = s->frac, total = 0;
+    int32_t level, held = s->held;
+    AY_LEVEL();
     for (int i = 0; i < count; i++)
     {
-        int32_t sum = 0, n = 0;
-        for (s->frac += step; s->frac >= 0x10000; s->frac -= 0x10000, n++)
-        {
-            if (++s->noise_cnt >= np * 2)
-            {
-                s->noise_cnt = 0;
-                s->lfsr = (s->lfsr >> 1) | (((s->lfsr ^ (s->lfsr >> 3)) & 1) << 16);
-                s->noise_out = s->lfsr & 1;
-            }
-            if (++s->env_cnt >= ep)
-                s->env_cnt = 0, env_clock(s);
-            for (int c = 0; c < 3; c++)
-            {
-                if (++s->tone_cnt[c] >= period[c])
-                    s->tone_cnt[c] = 0, s->tone_out[c] ^= 1;
-                if ((s->tone_out[c] | (r[7] >> c)) & (s->noise_out | (r[7] >> (c + 3))) & 1)
-                    sum += volume[(r[8 + c] & 16) ? s->env_vol : r[8 + c]];
-            }
-        }
+        frac += step;
+        uint32_t n = frac >> 16, left = n;
+        frac &= 0xFFFF;
         if (n)
-            s->held = sum / n;
-        mix[i] += s->held;
+        {
+            int32_t sum = 0;
+            for (;;)
+            {
+                uint32_t run = left + 1;
+                for (int a = 0; a < used; a++)
+                    if (left_to[a] < run)
+                        run = left_to[a];
+                if (run > left) // Nothing changes before the sample ends
+                {
+                    sum += level * (int32_t)left;
+                    for (int a = 0; a < used; a++)
+                        left_to[a] -= left;
+                    break;
+                }
+                sum += level * (int32_t)(run - 1);
+                for (int a = 0; a < used; a++)
+                {
+                    if ((left_to[a] -= run))
+                        continue;
+                    int k = which[a];
+                    left_to[a] = limit[k], fired[k] = true;
+                    if (k < 3)
+                        s->tone_out[k] ^= 1;
+                    else if (k == 3)
+                    {
+                        s->lfsr = (s->lfsr >> 1) | (((s->lfsr ^ (s->lfsr >> 3)) & 1) << 16);
+                        s->noise_out = s->lfsr & 1;
+                    }
+                    else
+                        env_clock(s);
+                }
+                AY_LEVEL();
+                sum += level; // The step on which they acted
+                if (!(left -= run))
+                    break;
+            }
+            held = sum / (int32_t)n;
+            total += n;
+        }
+        mix[i] += held;
     }
+
+    for (int a = 0; a < used; a++)
+        cnt[which[a]] = fired[which[a]] ? limit[which[a]] - left_to[a] : cnt[which[a]] + total;
+    for (int k = 0; k < 5; k++)
+    {
+        if (heard[k])
+            continue;
+        if (total < first[k])
+        {
+            cnt[k] += total;
+            continue;
+        }
+        uint32_t acts = 1 + (total - first[k]) / limit[k];
+        cnt[k] = (total - first[k]) % limit[k];
+        if (k < 3)
+            s->tone_out[k] ^= acts & 1;
+        else if (k == 3)
+        {
+            while (acts--)
+                s->lfsr = (s->lfsr >> 1) | (((s->lfsr ^ (s->lfsr >> 3)) & 1) << 16);
+            s->noise_out = s->lfsr & 1;
+        }
+        else
+            while (acts-- && !s->env_hold)
+                env_clock(s);
+    }
+    s->tone_cnt[0] = cnt[0], s->tone_cnt[1] = cnt[1], s->tone_cnt[2] = cnt[2];
+    s->noise_cnt = cnt[3], s->env_cnt = cnt[4];
+    s->frac = frac, s->held = held;
 }
 
 // ---- SN76496 ----

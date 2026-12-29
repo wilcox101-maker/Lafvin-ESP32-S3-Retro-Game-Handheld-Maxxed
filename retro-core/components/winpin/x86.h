@@ -62,6 +62,7 @@ bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path);
 void x86_mem_free(void);
 bool x86_valid(uint32_t addr, uint32_t len);
 void *x86_ptr(uint32_t addr, uint32_t len);
+bool x86_get16(uint32_t addr, int16_t *v);
 bool x86_copy_out(void *to, uint32_t addr, uint32_t len);
 bool x86_copy_in(uint32_t addr, const void *from, uint32_t len);   // from == 0 writes zeros
 bool x86_zero(uint32_t addr, uint32_t len);

@@ -1,7 +1,7 @@
 # Looks, screen saver and Shut down
 
 The pictures here come from the launcher running on a PC, with made-up game names. On the kit, the owner has seen
-Neon grid, its screen saver and Shut down work (2026-12-29).
+all four looks, their screen savers and Shut down work (2026-12-29).
 
 ## Looks
 

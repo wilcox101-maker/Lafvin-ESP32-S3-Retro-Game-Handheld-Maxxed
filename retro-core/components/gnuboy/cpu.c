@@ -207,7 +207,8 @@ static inline void serial_advance(int cycles)
 		GB.serial -= cycles << 1;
 		if (GB.serial <= 0)
 		{
-			R_SB = 0xFF;
+			int answer = GB.link ? GB.link->finish() : -1;
+			R_SB = answer < 0 ? 0xFF : answer; // an open cable reads all ones
 			R_SC &= 0x7f;
 			GB.serial = 0;
 			gb_hw_interrupt(IF_SERIAL, 1);
