@@ -12,9 +12,7 @@ extern unsigned int gbsp_vram_dirty[3];
 /* Configure before the ROM cache claims remaining PSRAM. False is a safe live
  * synchronous renderer, with no snapshot allocation or worker required. */
 bool gbsp_render_configure(bool core1);
-#if !RG_BUILD_RELEASE
 int gbsp_render_stack_free(void);
-#endif
 void gbsp_render_sync(void);
 void gbsp_render_wait(void);
 void gbsp_render_invalidate(void);

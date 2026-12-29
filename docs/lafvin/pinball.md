@@ -58,7 +58,9 @@ Too many bumps tilt the table, as on the real thing.
 - Sound effects are mixed in the firmware at 22050 Hz, up to 8 at once.
 - Music: the game's tune is a MIDI file, which is a list of notes and needs instruments to play it. The firmware has a
   small synthesizer of its own for the file's four parts (synth bass, muted guitar, vibraphone, drums), so no sound
-  bank has to be found or copied. It is the same tune played by simpler instruments than a PC's. OPTION > Music
+  bank has to be found or copied. It is the same tune played by simpler instruments than a PC's. The instruments were
+  softened after the first hearing on a kit ("a little plinky"): fade times and brightness now follow single notes
+  played by a General MIDI sound bank on a PC. OPTION > Music
   turns it off.
 
 ## Not there yet
