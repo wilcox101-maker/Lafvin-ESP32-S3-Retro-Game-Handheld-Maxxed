@@ -198,6 +198,11 @@ and Commando (Sega) 224 x 256.
   from the board's own sound processor and are exact.
 - **Scramble's protection chip** (also in The End) is MAME's working model of it, not the chip's known logic.
 - **The Scramble board's sound has no tone filters** either, and its level is set to match MAME's.
+- **AY-3-8910 volume steps** follow MAME's tables (measured pin voltages, not the data sheet's even 3 dB steps),
+  with one curve for a plain load, one for 1942's 10k load and one for the Scramble and Frogger sound board. On a
+  PC the test tone at volumes 4, 8, 12 and 15 keeps the same ratio to MAME's on every board with this chip
+  (`ARC_AY_VOLUME=8 compare.py`). The overall loudness of 1942 and Bomb Jack (1.7 times MAME's), Frogger (0.7) and
+  Pinball Action (0.9) is left as it was. Quiet notes are louder than before this change; not heard on a kit yet.
 - **Galaxian's and Moon Cresta's sound is a model of a circuit**, not of a chip: timers, a counter chain, noise and
   a filter. Each stage is worked out the way MAME does it from the board's part values. Held on, the note, the
   hum, the shot and the hit each come out as they do in MAME (pitch and level; the noise itself is this code's own

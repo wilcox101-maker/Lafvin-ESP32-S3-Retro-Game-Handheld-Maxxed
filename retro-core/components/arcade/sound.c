@@ -33,10 +33,18 @@ void ARC_HOT wsg_mix(wsg_t *s, const uint8_t *prom, int32_t *mix, int count, int
     }
 }
 
-// ---- AY-3-8910 (GI data sheet; volume steps of 3 dB per two levels) ----
-
-static const uint16_t ay_volume[16] = {0,    85,   121,  171,  241,  341,  483,  683,
-                                       965,  1365, 1931, 2730, 3861, 5461, 7723, 10922};
+// ---- AY-3-8910 ----
+// Volume steps. The data sheet's 3 dB a step is not what the chip's output stage gives into a real load, so these
+// follow MAME's ay8910.cpp, one row per way a board loads the pins (all scaled to the same top step):
+//  - plain: MAME's default table, from measured pin voltages into 1k (its ay8910_param and build_single_table)
+//  - 10k: its transistor model into 10k (ay8910_mosfet_param, build_mosfet_resistor_table), as 1942 is wired
+//  - Konami: the Scramble and Frogger sound board; MAME runs the pins into a model of the board's filter network,
+//    so this row is that model's output measured at each step (test tone, ARC_AY_VOLUME=1..15)
+static const uint16_t ay_volume[3][16] = {
+    {0, 148, 193, 252, 343, 476, 639, 1040, 1283, 2101, 2909, 3863, 5161, 6539, 8656, 10922},
+    {0, 441, 607, 862, 1206, 1686, 2302, 3332, 3799, 5267, 6415, 7254, 8276, 9230, 10100, 10922},
+    {0, 208, 295, 426, 612, 896, 1289, 2031, 2414, 3768, 5002, 6007, 7307, 8596, 9786, 10922},
+};
 
 void ay_reset(ay_t *s)
 {
@@ -84,9 +92,10 @@ static void env_clock(ay_t *s)
     s->env_vol = s->env_step ^ s->env_attack;
 }
 
-void ARC_HOT ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate)
+void ARC_HOT ay_mix_load(ay_t *s, int clock, int32_t *mix, int count, int rate, int load)
 {
     const uint8_t *r = s->regs;
+    const uint16_t *volume = ay_volume[load];
     int period[3], np = r[6] ? r[6] : 1;
     for (int c = 0; c < 3; c++)
         period[c] = r[c * 2] | (r[c * 2 + 1] << 8), period[c] += !period[c];
@@ -111,7 +120,7 @@ void ARC_HOT ay_mix(ay_t *s, int clock, int32_t *mix, int count, int rate)
                 if (++s->tone_cnt[c] >= period[c])
                     s->tone_cnt[c] = 0, s->tone_out[c] ^= 1;
                 if ((s->tone_out[c] | (r[7] >> c)) & (s->noise_out | (r[7] >> (c + 3))) & 1)
-                    sum += ay_volume[(r[8 + c] & 16) ? s->env_vol : r[8 + c]];
+                    sum += volume[(r[8 + c] & 16) ? s->env_vol : r[8 + c]];
             }
         }
         if (n)
