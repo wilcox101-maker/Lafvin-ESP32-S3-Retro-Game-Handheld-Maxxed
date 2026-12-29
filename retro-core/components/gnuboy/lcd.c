@@ -658,8 +658,8 @@ static inline void lcd_renderline()
 		return;
 
 	byte PRI[0x100];
-	int WND[64];
-	int BG[64];
+	int WND[64] = {0};
+	int BG[64] = {0};
 	gb_vs_t VS[10];
 
 	int SX = R_SCX;
