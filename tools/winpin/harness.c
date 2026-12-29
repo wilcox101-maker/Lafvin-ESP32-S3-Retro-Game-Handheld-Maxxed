@@ -20,6 +20,7 @@ int main(int argc, char **argv)
     for (int i = 4; i < argc; i++)
     {
         if (!strcmp(argv[i], "-t")) winpin_trace = true;
+        else if (!strcmp(argv[i], "-n")) winpin_native = false;
         else if (!strcmp(argv[i], "-2")) half = true;
         else if (i + 1 >= argc) break;
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
@@ -35,7 +36,8 @@ int main(int argc, char **argv)
     FILE *w = wav ? fopen(wav, "wb") : 0;
     if (w) { static const uint8_t h[44]; fwrite(h, 1, 44, w); }
     uint32_t bytes = 0;
-    uint64_t last = 0, most = 0;
+    uint64_t last = 0, most = 0, play_sum = 0, play_most = 0;
+    int play_frames = 0;
     int f;
     for (f = 0; f < frames; f++)
     {
@@ -101,6 +103,7 @@ int main(int argc, char **argv)
         else play_reads = st.page_reads, play_writes = st.page_writes;
         last_reads = st.page_reads;
         if (f > 600 && st.instructions - last > most) most = st.instructions - last;
+        if (f > 1100) { play_sum += st.instructions - last; play_frames++; if (st.instructions - last > play_most) play_most = st.instructions - last; }
         if (getenv("WINPIN_COUNTS")) fprintf(stderr, "%d %llu %u\n", f, (unsigned long long)(st.instructions - last), st.heap_used);
         last = st.instructions;
         if (!ok) break;
@@ -115,6 +118,7 @@ int main(int argc, char **argv)
         fseek(w, 0, SEEK_SET); fwrite(h, 1, 44, w); fclose(w);
     }
     winpin_stats_t st = winpin_stats();
+    if (play_frames) printf("in play (after frame 1100): %llu instructions a frame on average, %llu at most\n", (unsigned long long)(play_sum / play_frames), (unsigned long long)play_most);
     printf("frames %d, instructions %llu, most in one frame after 600: %llu, heap %u peak %u, read %u\n", f, (unsigned long long)st.instructions,
            (unsigned long long)most, st.heap_used, st.heap_peak, st.file_bytes);
     printf("pictures hash %016llx\n", (unsigned long long)hash);

@@ -48,3 +48,5 @@ typedef struct
 } winpin_stats_t;
 winpin_stats_t winpin_stats(void);
 extern bool winpin_trace;
+// False before winpin_open: the engine's own drawing routines run on the interpreter instead of ours
+extern bool winpin_native;
