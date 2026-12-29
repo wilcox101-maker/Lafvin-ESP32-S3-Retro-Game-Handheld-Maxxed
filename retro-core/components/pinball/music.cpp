@@ -47,6 +47,8 @@ namespace
 	};
 
 	std::vector<uint8_t> file;
+	std::vector<uint8_t> shelf[3];
+	int active;
 	track tracks[MAX_TRACKS];
 	int track_count;
 	uint32_t division = 480, tempo = 500000;
@@ -379,30 +381,68 @@ void pin_music_mix(int16_t* out, int count)
 	}
 }
 
-int midi::music_init()
+// Reads one MIDI file into "into"; leaves it empty if the file is missing or is not one this player can use
+static void load_tune(const char* name, std::vector<uint8_t>& into)
 {
-	for (int i = 0; i < 1 << SINE_BITS; i++)
-		sine[i] = sinf(i * PI2 / (1 << SINE_BITS));
-
-	// Full Tilt! keeps three tunes in its SOUND folder; the first is the table's main one
-	auto path = pinball::make_path_name(pb::FullTiltMode ? "SOUND/TABA1.MID" : "PINBALL.MID");
+	into.clear();
+	auto path = pinball::make_path_name(name);
 	auto handle = fopen(path.c_str(), "rb");
 	if (!handle)
-		return 0;
+		return;
 	fseek(handle, 0, SEEK_END);
 	long size = ftell(handle);
 	fseek(handle, 0, SEEK_SET);
 	if (size > 14 && size < 1024 * 1024)
 	{
-		file.resize(size);
-		if (fread(file.data(), 1, size, handle) != static_cast<size_t>(size) || memcmp(file.data(), "MThd", 4) != 0
-			|| (be(12, 2) & 0x8000) || be(12, 2) == 0)
-			file.clear();
+		into.resize(size);
+		if (fread(into.data(), 1, size, handle) != static_cast<size_t>(size) || memcmp(into.data(), "MThd", 4) != 0
+			|| (into[12] & 0x80) || (into[12] == 0 && into[13] == 0))
+			into.clear();
 	}
 	fclose(handle);
+}
+
+int midi::music_init()
+{
+	for (int i = 0; i < 1 << SINE_BITS; i++)
+		sine[i] = sinf(i * PI2 / (1 << SINE_BITS));
+
+	// Full Tilt! keeps three tunes in its SOUND folder: the table's own, one for a mission and one for multiball.
+	// "file" is the tune being played; the others wait in "shelf", whose slot for the playing tune is empty.
+	active = 0;
+	for (auto& tune : shelf)
+		tune.clear();
+	if (pb::FullTiltMode)
+	{
+		load_tune("SOUND/TABA1.MID", file);
+		load_tune("SOUND/TABA2.MID", shelf[1]);
+		load_tune("SOUND/TABA3.MID", shelf[2]);
+	}
+	else
+		load_tune("PINBALL.MID", file);
 	if (file.empty())
 		return 0;
 	division = be(12, 2);
+	rewind();
+	return 1;
+}
+
+// Changes to tune 1, 2 or 3 (SpaceCadetPinball's midi::play_track). Nothing happens if the game has no such
+// tune, as with the Windows table and its one, or if it is already playing and "replay" is false.
+int midi::play_track(int number, bool replay)
+{
+	int wanted = number - 1;
+	if (wanted < 0 || wanted > 2 || file.empty() || (wanted != active && shelf[wanted].empty()))
+		return 0;
+	if (wanted == active && !replay)
+		return 0;
+	if (wanted != active)
+	{
+		file.swap(shelf[active]);
+		file.swap(shelf[wanted]);
+		active = wanted;
+		division = be(12, 2);
+	}
 	rewind();
 	return 1;
 }
