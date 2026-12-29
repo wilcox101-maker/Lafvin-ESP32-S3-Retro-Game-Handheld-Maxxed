@@ -101,7 +101,10 @@ same name, so the game's launcher and uninstaller stay out of the list.
 How it is put together (`retro-core/main/main_winpin.c`):
 
 - The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 16 MB address space waits in
-  `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to.
+  `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to. That file is made once
+  at its full 16 MB, closed, and then used again by every table, so a RESET or power cut in the middle of a table
+  leaves nothing behind (up to image .14 each run lost about 9 MB on the card: the file grew and was never closed).
+  Space lost before is given back by a disk check on a PC.
 - A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 25,000
   (`winpin_step`), looks at the buttons after each, and shows the seconds, the instructions and the memory so far.
   **MENU leaves a table while it loads**, straight back to the list; a short tap is enough.

@@ -1138,6 +1138,7 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     snprintf(W.folder, sizeof W.folder, "%s", folder);
     bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
     W.page_map = calloc(1, mem_size / PAGE);
+    if (!got && x86m.no_swap) { werror("no room for the working file (%u MB) on the card", (unsigned)(mem_size >> 20)); return false; }
     if (!got || !W.page_map) { werror("not enough memory"); return false; }
     uint32_t entry, end;
     if (!load_exe(exe, &entry, &end)) return false;

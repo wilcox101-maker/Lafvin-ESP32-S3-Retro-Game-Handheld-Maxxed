@@ -37,6 +37,7 @@ typedef struct
     uint32_t code_page;            // the page the program runs in, which stays in memory
     uint32_t *frame_page;
     FILE *swap;
+    bool no_swap;                  // the swap file could not be made
     uint32_t page_reads, page_writes;
     bool stop;                     // set by the host to leave x86_run
     const char *error;

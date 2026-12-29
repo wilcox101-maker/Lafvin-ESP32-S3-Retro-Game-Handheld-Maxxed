@@ -85,6 +85,27 @@ static __attribute__((noinline)) uint8_t *touch(uint32_t page, bool write)
     return p;
 }
 
+// The swap file gets its full size and is closed before anything uses it, and keeps that size from then on. So its
+// entry on the card is right at any moment, and a reset or power cut in the middle of a table loses nothing. The
+// next table uses the same file again (pages are only read back after they were written, so old ones don't matter).
+static FILE *open_swap(const char *path, uint32_t size)
+{
+    for (int fresh = 0; fresh < 2; fresh++)
+    {
+        FILE *f = fopen(path, "r+b");
+        if (f)
+        {
+            if (!fseek(f, 0, SEEK_END) && ftell(f) == (long)size) return f;
+            fclose(f);
+        }
+        if (fresh || !(f = fopen(path, "wb"))) break;
+        bool ok = !fseek(f, size - 1, SEEK_SET) && fputc(0, f) != EOF;
+        if (fclose(f) || !ok) break;
+    }
+    remove(path);                       // no room for it
+    return 0;
+}
+
 bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path)
 {
     x86_mem_t *m = &x86m;
@@ -108,8 +129,8 @@ bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path)
     }
     else
     {
-        m->swap = swap_path ? fopen(swap_path, "w+b") : tmpfile();
-        if (!m->swap) return false;
+        m->swap = swap_path ? open_swap(swap_path, size) : tmpfile();
+        if (!m->swap) { m->no_swap = true; return false; }
     }
     m->size = size;
     return true;
