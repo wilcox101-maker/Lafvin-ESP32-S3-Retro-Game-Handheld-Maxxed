@@ -47,6 +47,9 @@ void gui_init(bool cold_boot)
     };
     // Auto: Show carousel on cold boot, browser on warm boot (after cleanly exiting an emulator)
     gui.browse = gui.start_screen == START_SCREEN_BROWSER || (gui.start_screen == START_SCREEN_AUTO && !cold_boot);
+    // The side wheel and the terminal have no separate system picker: SELECT and START change system
+    if (gui.layout != LAYOUT_CLASSIC)
+        gui.browse = true;
     gui.theme = &gui.themes[gui.color_theme % RG_COUNT(gui.themes)];
     gui.http_lock = false;
     gui.low_memory_mode = rg_system_get_app()->lowMemoryMode;
