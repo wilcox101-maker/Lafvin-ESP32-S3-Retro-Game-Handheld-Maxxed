@@ -100,9 +100,9 @@ same name, so the game's launcher and uninstaller stay out of the list.
 
 How it is put together (`retro-core/main/main_winpin.c`):
 
-- The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 16 MB address space waits in
+- The table gets up to 4 MB of the kit's memory (less if less is free); the rest of its 20 MB address space waits in
   `retro-go/cache/winpin.swp` on the card. The folder with the tables is never written to. That file is made once
-  at its full 16 MB, closed, and then used again by every table, so a RESET or power cut in the middle of a table
+  at its full 20 MB, closed, and then used again by every table, so a RESET or power cut in the middle of a table
   leaves nothing behind (up to image .14 each run lost about 9 MB on the card: the file grew and was never closed).
   Space lost before is given back by a disk check on a PC.
 - A table loads in one stretch of some hundred million instructions. The player runs it in pieces of 25,000
@@ -168,6 +168,18 @@ picture, always in 6 steps. Up to image .14 the stand-in for the screen's clock 
 it, so the tables measured 26 Hz, moved 2.3 times too far a picture, and a fast ball could step over a trigger: Spider's
 ball left the table that way and the program stopped with a bad address. Now refreshes come every 1/60 s of the game's
 own time and the tables take 60 Hz. Speeds seen on a kit before this are not comparable with later ones.
+
+## Pictures a second
+
+The step a table takes is a number in its memory (`Frametime`), so the player can change it while the game runs
+(`winpin_rate`). When the pictures of two seconds in a row take longer than 1/60 s each, it goes to 30 a second, with
+twice the step cut into 12 parts instead of 6: the ball is checked at the same distances and the game keeps its speed. It
+goes back to 60 after five seconds in which the work would fit. On the PC the 38 tables need 27,000 x86 instructions a
+picture at 30 against 22,000 at 60, so about 40% less a second, and half the drawing.
+
+At 30 Moscow ran out of its 16 MB of address space, which it nearly fills at 60 too, so a table now gets 20 MB.
+38 tables then played ten minutes of game time each at 60 on the PC without a stop (with room to spare, to see what
+they need): 15.8 MB for Moscow, 14.4 MB or less for the others.
 
 ## Loading
 

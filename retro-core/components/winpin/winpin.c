@@ -39,6 +39,7 @@ static struct
     uint32_t code, code_len;       // the program's first section
     uint32_t panel_height, panel_table;   // addresses inside DrawPanel800
     uint32_t natives;
+    int rate;                      // pictures a second the host asked for, 0: WINPIN_FPS
     uint32_t bits;                 // where the primary surface's pixels are
     uint8_t *shot;                 // the host's copy of the picture on screen
     uint32_t shot_size;
@@ -1026,7 +1027,7 @@ static uint32_t n_findcolour(void)
 // motion.CPP, dq.CPP). Some do the common case and hand the rest to the original. All sums are in single precision:
 // for one + - or * rounded at once that gives the same bits as the original's registers, and the chip has the hardware.
 
-enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2 };
+enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES };
 static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
 
 static inline float fl(uint32_t v) { float f; memcpy(&f, &v, 4); return f; }
@@ -1450,6 +1451,8 @@ static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; 
     [N_PARTS] = {"checkmovingparts", n_checkparts, 387, 0xb32eeb98, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x83, 0xEC}, {0x10, 0x69, 0x83, 0xFE, 0x11B, 0x133, 0x147}, 0, 5},
     [N_FRAME1] = {"computeframe 1", n_frame1, 55, 0xbbd1811e, {0x3B, 0x5D, 0x2A, 0x74, 0x12, 0x8B, 0x55, 0x2A}, {0x1E, 0x29, 0x33}, 0, 0x37},
     [N_FRAME2] = {"computeframe 2", n_frame2, 826, 0xe3289655, {0xB8, 0x01, 0x00, 0x00, 0x00, 0xE9, 0xF9, 0xFD}, {0x6, 0xb, 0x197, 0x1b1, 0x221}, 0x0A, 0x33A},
+    [N_STEP] = {"Frametime", 0, 20, 0x37c6404b, {0x8B, 0x7D, 0xD0, 0x4F, 0x89, 0x7D, 0xD0, 0x85}, {0x0D}, 0, 0},     // only looked up, see winpin_rate
+    [N_SLICES] = {"Timeslices", 0, 39, 0x5b148726, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x89, 0xE5}, {0x13, 0x1F}, 0, 0},
     {"collisionmap", n_pix, 254, 0x647b662c, {0x56, 0x57, 0x55, 0x83, 0xEC, 0x10, 0x89, 0xC5}, {0}, 0, 5},
     {"dq::dq", n_place, 46, 0x13893921, {0x89, 0xF2, 0x31, 0xC0, 0x31, 0xDB, 0xEB, 0x04}, {0}, 0, 0x2E},
     {"unpack", n_panelpicture, 245, 0x723a6d64, {0xC8, 0, 0, 0, 0x56, 0x57, 0x53, 0x55}, {0x21, 0x2D, 0x3D}, 0, 0},
@@ -1472,7 +1475,7 @@ static void natives_install(void)
         for (uint32_t i = 0; i < 4096 && i < have; i++)
             for (unsigned n = 0; n < NATIVES; n++)
             {
-                if (code[i] != natives[n].start[0] || native_call[n].fn || i + natives[n].len > have || memcmp(code + i, natives[n].start, 8)) continue;
+                if (code[i] != natives[n].start[0] || native_call[n].name || i + natives[n].len > have || memcmp(code + i, natives[n].start, 8)) continue;
                 uint32_t h = 2166136261u;
                 for (uint32_t k = 0, s = 0; k < natives[n].len; k++)
                 {
@@ -1488,6 +1491,12 @@ static void natives_install(void)
                     W.panel_table = rd(code + i + 51, 4);
                 }
                 for (int k = 0; k < 12 && natives[n].skip[k]; k++) native_word[n][k] = rd(code + i + natives[n].skip[k], 4);
+                if (!natives[n].fn)
+                {
+                    native_call[n].name = natives[n].name;
+                    continue;
+                }
+                if (!winpin_native) continue;
                 native_call[n] = (import_t){natives[n].name, natives[n].on ? HOOK : 0, natives[n].fn, fn + natives[n].on};
                 uint8_t jump[5] = {0xE9};                           // jmp to the stand-in's call number
                 uint32_t rel = hle_add(&native_call[n]) - (from + 5);
@@ -1545,7 +1554,7 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
             x86_w32(X86_BASE + at + k, hle_add(i));
         }
     }
-    if (winpin_native) natives_install();
+    natives_install();
     return !x86m.error;
 }
 
@@ -1633,6 +1642,11 @@ int winpin_step(uint64_t budget)
     if (W.ended || x86m.error) return -1;
     if (!W.midframe)
     {
+        if (W.rate)                                      // the table sets these itself while it loads
+        {
+            x86_w32(native_word[N_STEP][0], bits(56.0f / W.rate));
+            x86_w32(native_word[N_SLICES][0], 6 * WINPIN_FPS / W.rate);
+        }
         for (int t = 1; t < THREADS; t++)
             if (W.thread[t].used)
             {
@@ -1650,7 +1664,8 @@ int winpin_step(uint64_t budget)
     x86_run(CPU, budget);
     W.midframe = !W.vblank && !W.ended && !x86m.error && CPU->eip != X86_RETURN;
     if (W.midframe) return 0;
-    W.ms = (floor(W.ms * WINPIN_FPS / 1000.0) + 1) * 1000.0 / WINPIN_FPS;      // to the next refresh, whatever time the frame took itself
+    double rate = W.rate ? W.rate : WINPIN_FPS;
+    W.ms = (floor(W.ms * rate / 1000.0 + 1e-6) + 1) * 1000.0 / rate;      // to the next refresh, whatever time the frame took itself
     if (W.primary)
     {
         W.screen.pitch = x86_r32(W.primary + 12);
@@ -1668,6 +1683,13 @@ bool winpin_frame(void)
     int r = winpin_step(4000000000ull);         // loading a big table takes over a billion instructions
     W.midframe = false;                         // as before: a pass that long counts as a frame
     return r >= 0;
+}
+
+bool winpin_rate(int fps)
+{
+    if (!native_word[N_STEP][0] || !native_word[N_SLICES][0]) return false;
+    W.rate = fps;
+    return true;
 }
 
 void winpin_keep_picture(bool keep) { keep_picture = keep; }
