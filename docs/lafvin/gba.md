@@ -1,7 +1,22 @@
 # Game Boy Advance on the LAFVIN kit
 
-A new app, `gbsp`, plays GBA games. It has **not been run on the kit yet**: everything below is either read from a
-source, an estimate worked from one, or a run in an emulated ESP32-S3 on a PC. Each is marked.
+A new app, `gbsp`, plays GBA games. Sources, sums and emulator runs are marked as such below.
+
+## On the kit so far (the owner, 2026-12-29)
+
+Screen kept at 80 MHz, picture scaled to fit, card on SPI. Words in quotes are the owner's.
+
+| Game | Result |
+|---|---|
+| Apotris (4 MB) | "runs great" |
+| Butano Fighter (3.4 MB) | "played decent"; serial log: 48 to 60 frames a second emulated, 20 to 30 drawn |
+| Varooom 3D (8 MB) | runs, "maybe slow"; serial log: about 72% of full speed, about 15 drawn |
+
+One panic on a game menu pick in Butano Fighter on the first image; its text was not captured and it did not
+repeat. That image's log showed 2.4 KB of the GBA task's 20 KB stack left after the plain menus, so the stack is
+now 28 KB (10.7 KB left after save and both resets). Best-supported cause, not a proven one.
+
+Not tried yet: the owner's own games, Scaling Off for comparison, saves across a power cycle, long play.
 
 ## Where it comes from
 
