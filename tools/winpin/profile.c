@@ -49,7 +49,24 @@ int main(int argc, char **argv)
             if (p == 0 || p == 10) winpin_key(0x2A, p == 0);
             if (p == 22 || p == 32) winpin_key(0x36, p == 22);
         }
+        // The table waits for its sounds, so they have to be drawn off as a player would: without this the game idles
+        static int16_t sound[2 * (WINPIN_RATE / WINPIN_FPS + 1)];
+        winpin_audio(sound, WINPIN_RATE / WINPIN_FPS);
         if (fr < from) { winpin_frame(); continue; }
+        for (int t = 1; t < THREADS; t++)       // the sound threads, as winpin_step runs them
+            if (W.thread[t].used)
+            {
+                W.thread[t].sleeping = false;
+                switch_to(t);
+                x86m.stop = false;
+                for (int k = 0; k < 5000000 && !x86m.stop && !W.thread[t].sleeping; k++)
+                {
+                    if (CPU->eip == X86_RETURN) { W.thread[t].used = false; break; }
+                    if (CPU->eip < X86_HLE_BASE) { count[find(CPU->eip)]++; total++; }
+                    x86_run(CPU, 1);
+                }
+            }
+        switch_to(0);
         W.vblank = false;
         x86_t *c = CPU;
         while (!W.vblank && !x86m.error && !W.ended)

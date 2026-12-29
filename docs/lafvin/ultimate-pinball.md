@@ -120,6 +120,24 @@ million x86 instructions a second; our guess for the ESP32-S3 is 5 to 10, so it 
 drawing routines are replaced by native ones), load time (estimate from the card's bench speed: a minute or more),
 and the pauses when a page is fetched from the card. Bench rows 82 to 84.
 
+## Native drawing routines
+
+All 40 tables carry the same engine, so its drawing routines can be swapped for native code once and serve every
+table. `winpin.c` finds a routine by a hash of its code (the words the Windows loader adjusts are left out), puts a
+jump at its start and runs its own version instead. Six are replaced: `_drawsprite`, `_erasesprite`,
+`_erasespritedelta`, `_masksprite`, `_shadowsprite` (all `_PINGFX.TSM`) and `_DrawPanel800` (`_dotpanl.TSM`).
+`harness -n` runs without them.
+
+Checked on the PC: every table, 3,800 frames of the same scripted game, with and without the native routines:
+the hash over every picture is the same for all 40 (Eval and World War stop at the same place either way). Work
+per frame in play, average over the 38 tables that play: 161,000 x86 instructions without, 59,000 with (Space
+Ranger 131,000 and 53,000; at most 115,000 in one frame). At 60 frames a second that is 3.5 million instructions a
+second on average. What is left is the game itself: sound decoding (15%), ball physics and collisions (about 30%),
+the draw list. Not measured on a kit.
+
+One thing learned on the way: a table idles unless its sound is drawn off every frame, so `profile.c` now does that
+and runs the sound threads too. The profile figures further up were taken before the native routines.
+
 ## Screen
 
 The table picture is 640 pixels wide in the smallest mode and the game shows a 640x480 window of it that follows the

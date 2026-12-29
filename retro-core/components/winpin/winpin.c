@@ -12,6 +12,7 @@
 #include <string.h>
 
 bool winpin_trace;
+bool winpin_native = true;
 
 #define PAGE 4096
 #define STACK_SIZE (128 * 1024)
@@ -30,6 +31,9 @@ static struct
     thread_t thread[THREADS];
     int cur;
     bool ended, vblank, midframe;
+    uint32_t code, code_len;       // the program's first section
+    uint32_t panel_height, panel_table;   // addresses inside DrawPanel800
+    uint32_t natives;
     uint32_t bits;                 // where the primary surface's pixels are
     uint8_t *shot;                 // the host's copy of the picture on screen
     uint32_t shot_size;
@@ -736,6 +740,215 @@ void x86_hle(x86_t *c, uint32_t n)
 
 static uint32_t rd(const uint8_t *p, int n) { uint32_t v = 0; memcpy(&v, p, n); return v; }
 
+// ---- native stand-ins for the engine's drawing routines
+// All 40 tables carry the same engine, byte for byte, and two of its routines take two thirds of the time. They are
+// found by a hash of their code (the words the loader adjusts left out) and replaced with the functions below,
+// which must leave memory exactly as the original does. `harness -n` runs without them to compare.
+
+// _PINGFX.TSM _drawsprite(screen, x, y, sprite, pitch): the sprite is 16-bit counts: a skip (below zero: to the
+// next line as well), then a run length (below zero: the end) followed by that many dots
+static uint32_t n_drawsprite(void)
+{
+    uint32_t to = A(0) + A(1) + A(2) * A(4), from = A(3), pitch = A(4);
+    static uint8_t run[1024];
+    for (;;)
+    {
+        int16_t v;
+        do
+        {
+            if (!x86_copy_out(&v, from, 2)) return 0;
+            from += 2;
+            uint32_t before = to;
+            to += (uint32_t)(int32_t)v;
+            if (to < before) to += 1 + pitch;         // the original steps down a line on carry
+            if (!x86_copy_out(&v, from, 2)) return 0;
+            from += 2;
+        } while (v == 0);
+        if (v < 0) return 0;
+        for (uint32_t left = (uint16_t)v; left;)
+        {
+            uint32_t k = left < sizeof run ? left : sizeof run;
+            if (!x86_copy_out(run, from, k) || !x86_copy_in(to, run, k)) return 0;
+            from += k; to += k; left -= k;
+        }
+    }
+}
+
+// _dotpanl.TSM _DrawPanel800(dots, screen, pitch): the score panel, 200 dots a row, each dot four bytes wide on two
+// screen rows (the second through a shading table), every third row left alone
+static uint32_t n_drawpanel(void)
+{
+    uint32_t from = A(0), to = A(1), pitch = A(2);
+    static uint8_t shade[256], dots[200], top[800], low[800];
+    uint8_t rows = (uint8_t)x86_r32(W.panel_height);
+    if (!x86_copy_out(shade, W.panel_table, 256)) return 0;
+    do
+    {
+        if (!x86_copy_out(dots, from, 200)) return 0;
+        for (int i = 0; i < 200; i++)
+        {
+            uint8_t d = dots[i], t = shade[d];
+            top[i * 4] = top[i * 4 + 1] = d; top[i * 4 + 2] = top[i * 4 + 3] = 0;
+            low[i * 4] = low[i * 4 + 1] = t; low[i * 4 + 2] = low[i * 4 + 3] = 0;
+        }
+        // On a 640-wide screen the 800 bytes run on into the next row, where the original's upper row lands last
+        if (!x86_copy_in(to + pitch, low, 800) || !x86_copy_in(to, top, 800)) return 0;
+        from += 200;
+        to += pitch * 3;
+    } while (--rows);
+    return 0;
+}
+
+// A 16-bit count from a sprite, and the step it makes: below zero also goes to the next line
+static bool n_count(uint32_t *from, int16_t *v) { bool ok = x86_copy_out(v, *from, 2); *from += 2; return ok; }
+static bool n_skip(uint32_t *at, int16_t v) { uint32_t before = *at; *at += (uint32_t)(int32_t)v; return *at < before; }
+
+// _erasesprite(screen, x, y, saved, sprite, pitch) and _erasespritedelta (the same, for a sprite of counts only):
+// puts back what was under a sprite, run by run
+static uint32_t n_erase(bool with_dots)
+{
+    uint32_t at = A(2) * A(5) + A(1), to = at + A(0), from = at + A(3), sprite = A(4), line = A(5) + 1;
+    static uint8_t run[1024];
+    for (;;)
+    {
+        int16_t v;
+        do
+        {
+            if (!n_count(&sprite, &v)) return 0;
+            to += (uint32_t)(int32_t)v;
+            if (n_skip(&from, v)) { to += line; from += line; }
+            if (!n_count(&sprite, &v)) return 0;
+        } while (v == 0);
+        if (v < 0) return 0;
+        if (with_dots) sprite += (uint16_t)v;
+        for (uint32_t left = (uint16_t)v; left;)
+        {
+            uint32_t k = left < sizeof run ? left : sizeof run;
+            if (!x86_copy_out(run, from, k) || !x86_copy_in(to, run, k)) return 0;
+            from += k; to += k; left -= k;
+        }
+    }
+}
+static uint32_t n_erasesprite(void) { return n_erase(true); }
+static uint32_t n_erasespritedelta(void) { return n_erase(false); }
+
+static uint8_t rol8(uint8_t v, int n) { n &= 7; return (uint8_t)(v << n | v >> ((8 - n) & 7)); }
+
+// _masksprite(sprite, base, y, picture, heights, pitch, level): where the table's height map (two bits a dot, four
+// rows to a byte) is above the sprite's level, the sprite's dot is replaced by the picture's, so the ball passes
+// behind things
+static uint32_t n_masksprite(void)
+{
+    uint32_t sprite = A(0), pitch = A(5);
+    uint32_t pic = A(2) * pitch + A(1) + A(3), map = (A(2) >> 2) * pitch + A(1) + A(4);
+    uint8_t bits = rol8(3, (A(2) & 3) * 2), level = rol8((uint8_t)A(6), (A(2) & 3) * 2);
+    static uint8_t dots[512], under[512], high[512];
+    for (;;)
+    {
+        int16_t v;
+        do
+        {
+            if (!n_count(&sprite, &v)) return 0;
+            pic += (uint32_t)(int32_t)v;
+            if (n_skip(&map, v))
+            {
+                pic += 1 + pitch;
+                map += 1;
+                level = rol8(level, 2);
+                bits = rol8(bits, 2);
+                if (bits & 1) map += pitch;       // every fourth line the height map moves on a row
+            }
+            if (!n_count(&sprite, &v)) return 0;
+        } while (v == 0);
+        if (v < 0) return 0;
+        for (uint32_t left = (uint16_t)v; left;)
+        {
+            uint32_t k = left < sizeof dots ? left : sizeof dots;
+            if (!x86_copy_out(dots, sprite, k) || !x86_copy_out(under, pic, k) || !x86_copy_out(high, map, k)) return 0;
+            bool changed = false;
+            for (uint32_t i = 0; i < k; i++)
+                if ((uint8_t)(high[i] & bits) > level) { dots[i] = under[i]; changed = true; }
+            if (changed && !x86_copy_in(sprite, dots, k)) return 0;
+            sprite += k; pic += k; map += k; left -= k;
+        }
+    }
+}
+
+// _shadowsprite(sprite, base, y, picture, shades, pitch): fills the sprite with the picture's dots, darkened
+static uint32_t n_shadowsprite(void)
+{
+    uint32_t sprite = A(0), pitch = A(5), pic = A(2) * pitch + A(1) + A(3);
+    static uint8_t shade[256], dots[512];
+    if (!x86_copy_out(shade, A(4), 256)) return 0;
+    for (;;)
+    {
+        int16_t v;
+        do
+        {
+            if (!n_count(&sprite, &v)) return 0;
+            if (n_skip(&pic, v)) pic += 1 + pitch;
+            if (!n_count(&sprite, &v)) return 0;
+        } while (v == 0);
+        if (v < 0) return 0;
+        for (uint32_t left = (uint16_t)v; left;)
+        {
+            uint32_t k = left < sizeof dots ? left : sizeof dots;
+            if (!x86_copy_out(dots, pic, k)) return 0;
+            for (uint32_t i = 0; i < k; i++) dots[i] = shade[dots[i]];
+            if (!x86_copy_in(sprite, dots, k)) return 0;
+            sprite += k; pic += k; left -= k;
+        }
+    }
+}
+
+static const struct { import_t call; uint32_t len, hash; uint8_t skip[6]; } natives[] = {
+    {{"drawsprite", 0, n_drawsprite, 0}, 76, 0xa3bc738e, {0}},
+    {{"DrawPanel800", 0, n_drawpanel, 0}, 147, 0x8a25ff7d, {33, 51, 71, 94, 115}},
+    {{"erasesprite", 0, n_erasesprite, 0}, 92, 0x2c0dc1a6, {0}},
+    {{"erasespritedelta", 0, n_erasespritedelta, 0}, 92, 0x709634ec, {0}},
+    {{"masksprite", 0, n_masksprite, 0}, 140, 0x5ef0738c, {0}},
+    {{"shadowsprite", 0, n_shadowsprite, 0}, 80, 0x351d09d0, {0}},
+};
+
+static void natives_install(void)
+{
+    static uint8_t code[4096 + 256];
+    const uint8_t start[] = {0, 0, 0x56, 0x57, 0x53};     // after C8 nn: enter nn,0; push esi; push edi; push ebx
+    for (uint32_t at = 0; at < W.code_len; at += 4096)
+    {
+        uint32_t have = W.code_len - at < sizeof code ? W.code_len - at : sizeof code;
+        if (!x86_copy_out(code, W.code + at, have)) return;
+        for (uint32_t i = 0; i < 4096 && i + 2 + sizeof start <= have; i++)
+        {
+            if (code[i] != 0xC8 || memcmp(code + i + 2, start, sizeof start)) continue;
+            for (unsigned n = 0; n < sizeof natives / sizeof natives[0]; n++)
+            {
+                if (i + natives[n].len > have) continue;
+                uint32_t h = 2166136261u;
+                for (uint32_t k = 0, s = 0; k < natives[n].len; k++)
+                {
+                    while (natives[n].skip[s] && k >= natives[n].skip[s] + 4u) s++;
+                    bool skip = natives[n].skip[s] && k >= natives[n].skip[s];
+                    h = (h ^ (skip ? 0 : code[i + k])) * 16777619u;
+                }
+                if (h != natives[n].hash) continue;
+                uint32_t fn = W.code + at + i;
+                if (natives[n].call.fn == n_drawpanel)
+                {
+                    W.panel_height = rd(code + i + 33, 4);
+                    W.panel_table = rd(code + i + 51, 4);
+                }
+                uint8_t jump[5] = {0xE9};                           // jmp to the stand-in's call number
+                uint32_t rel = hle_add(&natives[n].call) - (fn + 5);
+                memcpy(jump + 1, &rel, 4);
+                x86_copy_in(fn, jump, 5);
+                W.natives++;
+                if (winpin_trace) printf("[native %s at %x]\n", natives[n].call.name, (unsigned)fn);
+            }
+        }
+    }
+}
+
 static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
 {
     uint8_t h[1024];
@@ -759,6 +972,7 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
         if (!rd(s + 20, 4) || !memcmp(s, ".reloc", 6) || !memcmp(s, ".rsrc", 5)) continue;
         uint32_t len = rd(s + 16, 4);
         uint32_t to = X86_BASE + rd(s + 12, 4), done = 0;
+        if (!W.code) { W.code = to; W.code_len = len; }
         static uint8_t piece[4096];
         bool ok = x86_valid(to, len) && !fseek(f, rd(s + 20, 4), SEEK_SET);
         for (; ok && done < len; done += sizeof piece)
@@ -781,6 +995,7 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
             x86_w32(X86_BASE + at + k, hle_add(i));
         }
     }
+    if (winpin_native) natives_install();
     return !x86m.error;
 }
 
