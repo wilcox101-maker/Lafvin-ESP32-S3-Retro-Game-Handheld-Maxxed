@@ -10,17 +10,13 @@ enum class BitmapTypes : uint8_t
 
 struct Rgba
 {
-#ifdef BIG_ENDIAN
-	uint8_t Red;
-	uint8_t Green;
-	uint8_t Blue;
-	uint8_t Alpha;
-#else
+// Lafvin: the DS port chose between two orders with "#ifdef BIG_ENDIAN". That name is defined on a PC with glibc
+	// (whatever the byte order) and not by the kit's compiler, so the PC test showed red and blue swapped while the
+	// kit was right. This is the order of the palette in PINBALL.DAT (blue first, as in a Windows bitmap).
 	uint8_t Blue;
 	uint8_t Green;
 	uint8_t Red;
 	uint8_t Alpha;
-#endif
 };
 
 union ColorRgba
