@@ -147,7 +147,7 @@ static void reset(void)
 
 static void restored(void) { pal_changed = true; }
 
-static void ARC_HOT frame(uint32_t buttons)
+static void frame(uint32_t buttons)
 {
     state_t *s = S;
     pressed = buttons;
@@ -170,7 +170,7 @@ static void ARC_HOT frame(uint32_t buttons)
     }
 }
 
-static void ARC_HOT render(uint8_t *fb, int pitch)
+static void render(uint8_t *fb, int pitch)
 {
     const state_t *s = S;
     static const arc_clip_t full = {0, 0, 255, 223};

@@ -720,6 +720,52 @@ def higemaru(rom, rng, flip):
     rom[6][:] = bytes(0x0D if line == 109 else 0x0E if line == 240 else rng.choice((1, 2, 5, 6)) for line in range(256))
 
 
+@board("vulgus")
+def vulgus(rom, rng, flip):
+    # Regions: 0 program, 1 sound program, 3 characters, 4 background, 5 sprites, 6 colour PROMs, 7 interrupt PROM.
+    # MAME 0.264 does not read the interrupt PROM: it interrupts the main CPU where the picture ends and the sound
+    # CPU eight times a picture, which is what this PROM says too.
+    rom[6][:] = bytes(v & 15 for v in rom[6])     # The PROMs are four bits wide
+    rom[7][:] = bytes(0x100)
+    for line, v in ((44, 0x04), (109, 0x0D), (175, 0x04), (240, 0x0E)):
+        rom[7][line] = v
+    for line in (12, 77, 142, 208):
+        rom[7][line] = 0x04
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0xF000), a.jp("start")
+    a.at(0x08), a.db(0xFB, 0xC9)              # Mid-picture interrupt (not in MAME 0.264)
+    a.at(0x10), a.jp("irq")
+    a.at(0x20)
+    a.label("irq")
+    handler(a, 0xE000, [(0xC000, 0xD100), (0xC001, 0xD140), (0xC002, 0xD180), (0xC003, 0xD1C0), (0xC004, 0xD200)])
+    a.at(0x200)
+    a.label("start")
+    a.clear(0xE000, 0x10)
+    a.copy(0x1000, 0xD000, 0x1000)            # Characters and background, each with its colours
+    a.copy(0x2000, 0xCC00, 0x80)              # Sprites
+    a.poke(0xC802, rng.randrange(256)), a.poke(0xC803, rng.randrange(256))
+    a.poke(0xC902, rng.randrange(2)), a.poke(0xC903, rng.randrange(2)), a.poke(0xC805, rng.randrange(4))
+    a.poke(0xC800, 93)                        # Sound command: the sound program below makes it the pitch
+    a.poke(0xC804, flip << 7)
+    a.db(0xED, 0x46, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[0][:len(code)] = code
+    a = Asm()
+    a.db(0xF3), a.ld_sp(0x4800), a.jp("start")
+    a.at(0x38)
+    a.ld_a_mem(0x6000), a.db(0x47), a.poke(0x8000, 0), a.db(0x78), a.ld_mem_a(0x8001), a.db(0xFB, 0xC9)
+    a.at(0x100)
+    a.label("start")
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        a.poke(0x8000, reg), a.poke(0x8001, v)
+    a.poke(0xC000, 7), a.poke(0xC001, 0x3F)
+    a.db(0xED, 0x56, 0xFB)
+    a.label("loop"), a.jr("loop")
+    code = a.done()
+    rom[1][:len(code)] = code
+
+
 def mcs48(lines):
     """A page-0 MCS-48 program from (label or None, bytes or (opcode, label)) pairs."""
     labels, pc = {}, 0

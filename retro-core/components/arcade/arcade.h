@@ -10,7 +10,10 @@
 #include <stdint.h>
 #include "z80.h"
 
-// The inner loops run from internal RAM where there is room for them: the ESP32-S3 has it, the first ESP32 does not
+// The inner loops run from internal RAM where there is room for them: the ESP32-S3 has it, the first ESP32 does not.
+// That room is shared with every other emulator in retro-core and it is nearly gone (the linker stops at "DRAM
+// segment data does not fit"). So ARC_HOT is for what every board runs through: the CPU cores, the sound chips
+// and the drawing routines. A new board file does not use it; the first seven boards keep it, as measured on a kit.
 #if defined(ESP_PLATFORM) && __has_include(<sdkconfig.h>)
 #include <sdkconfig.h>
 #endif

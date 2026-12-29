@@ -129,7 +129,7 @@ static void interrupt(uint8_t vector)
         z80_irq(MAIN, false);
 }
 
-static void ARC_HOT frame(uint32_t buttons)
+static void frame(uint32_t buttons)
 {
     pressed = buttons;
     z80_run(MAIN, (LINES - 224 + 96) * LINE_CYCLES); // The frame starts as the beam leaves the picture
@@ -141,7 +141,7 @@ static void ARC_HOT frame(uint32_t buttons)
 // Each line is 32 bytes, lowest bit first; the shift register that sends them out is loaded four pixels late, so
 // the picture sits four pixels to the right and is 260 wide. The colours are strips of film stuck on the monitor:
 // MAME's invaders.lay gives the cabinet's (red for the saucer's row, green for the player's end of the screen).
-static void ARC_HOT render(uint8_t *fb, int pitch)
+static void render(uint8_t *fb, int pitch)
 {
     const uint8_t *ram = S->ram + 0x400;
     bool film = !(arc.dip[1] & 1);

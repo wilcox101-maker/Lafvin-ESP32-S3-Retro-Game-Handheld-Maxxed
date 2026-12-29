@@ -316,7 +316,7 @@ static void reset(void)
 
 // 18.432 MHz / 6 = 3.072 MHz, 264 lines of 192 cycles. The interrupt comes as the beam leaves the picture and
 // stays until the program switches it off.
-static void ARC_HOT frame(uint32_t buttons)
+static void frame(uint32_t buttons)
 {
     pressed = buttons;
     if (!konami)
@@ -341,7 +341,7 @@ static void ARC_HOT frame(uint32_t buttons)
 }
 
 // One 8x8 character at every place it shows inside the clip; one whose colour has bit 5 set covers sprites
-static void ARC_HOT tile(uint8_t *fb, int pitch, const arc_clip_t *clip, const state_t *s, int at, bool flip, int x, int y)
+static void tile(uint8_t *fb, int pitch, const arc_clip_t *clip, const state_t *s, int at, bool flip, int x, int y)
 {
     uint8_t attr = s->vram[at + 0x800];
     if (variant >= V_LOCOMOTN) // 512 characters: one more bit from the colour byte, and one flip bit for both ways
@@ -360,7 +360,7 @@ static void ARC_HOT tile(uint8_t *fb, int pitch, const arc_clip_t *clip, const s
 }
 
 // The radar blips: 4x4 shapes from a PROM. Colour 3 is see-through.
-static void ARC_HOT dots(uint8_t *fb, int pitch, const state_t *s, bool second)
+static void dots(uint8_t *fb, int pitch, const state_t *s, bool second)
 {
     for (int offs = first_sprite; offs < 0x20; offs++)
     {
@@ -387,7 +387,7 @@ static void ARC_HOT dots(uint8_t *fb, int pitch, const state_t *s, bool second)
     }
 }
 
-static void ARC_HOT render(uint8_t *fb, int pitch)
+static void render(uint8_t *fb, int pitch)
 {
     const state_t *s = S;
     bool flip = s->latch & 0x08;

@@ -110,7 +110,7 @@ static void reset(void)
 
 // The PROM is read with the line number: bit 3 asks for an interrupt, bits 0 and 1 pick which restart the Z80
 // is handed (the real PROM: RST 08 at line 109, RST 10 at line 240, where the picture ends).
-static void ARC_HOT frame(uint32_t buttons)
+static void frame(uint32_t buttons)
 {
     pressed = buttons;
     const uint8_t *prom = arc.rom[R_IRQ];
@@ -126,7 +126,7 @@ static void ARC_HOT frame(uint32_t buttons)
     }
 }
 
-static void ARC_HOT render(uint8_t *fb, int pitch)
+static void render(uint8_t *fb, int pitch)
 {
     const state_t *s = S;
     static const arc_clip_t full = {0, 0, 255, 223};
