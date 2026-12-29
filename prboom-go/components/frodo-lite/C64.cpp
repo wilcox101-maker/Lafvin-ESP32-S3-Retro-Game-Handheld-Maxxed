@@ -810,7 +810,9 @@ void C64::resume()
 inline bool C64::emulate_line()
 {
 	int cycles = 0;
+	const uint32_t start = FrodoClock();
 	const unsigned flags = TheVIC->EmulateLine(cycles);
+	clocks.vic += FrodoClock() - start;
 
 	TheSID->EmulateLine();
 #if !PRECISE_CIA_CYCLES
@@ -855,6 +857,8 @@ void C64::EmulateFrame(int16_t * sound, int samples)
 	poll_input();
 
 	for (int slice = 0; slice < SOUND_SLICES; ++slice) {
+		uint32_t start = FrodoClock();
+		const uint32_t vic_before = clocks.vic;
 		for (int line = 0; line < SLICE_LINES; ++line) {
 			if (emulate_line()) {
 				TheCIA1->CountTOD();
@@ -865,7 +869,10 @@ void C64::EmulateFrame(int16_t * sound, int samples)
 		if (slice == SOUND_SLICES / 2 - 1) {
 			poll_input();
 		}
+		clocks.cpu += FrodoClock() - start - (clocks.vic - vic_before);
+		start = FrodoClock();
 		TheSID->Render(sound, samples / SOUND_SLICES, SLICE_LINES);
+		clocks.sid += FrodoClock() - start;
 		sound += samples / SOUND_SLICES;
 	}
 

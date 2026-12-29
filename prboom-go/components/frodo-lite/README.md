@@ -17,4 +17,6 @@ Changed for this firmware:
   Writes under the cartridge still reach RAM, which a real Ultimax does not have there.
 - `C64::TapeLoading()` counts the tape pulses the program has noticed, and `SkipPicture()` leaves out drawing on lines
   without sprites: for loading tapes at more than the original speed.
+- Speed: `SkipPicture()` is also used for frames that are late, the VIC draws a line in internal RAM and copies only the
+  shown part (`VIEW_*`), the SID calculates in single precision, and its filter tables are in external RAM.
 - `std::regex`, `std::format` and file streams are gone from the kit's build: 280 KB less flash.
