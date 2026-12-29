@@ -147,7 +147,7 @@ bool rg_gui_set_language_id(int index)
 
 #define LOOK_RGB(r, g, b) ((rg_color_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
-// The launcher's two extra layouts carry their colours and font into every menu of every app
+// The launcher's extra layouts carry their colours and font into every menu of every app
 static void apply_look(void)
 {
     if (gui.look == RG_LOOK_WHEEL)
@@ -172,6 +172,17 @@ static void apply_look(void)
         gui.style.scrollbar = LOOK_RGB(255, 85, 255);
         gui.style.item_highlight = LOOK_RGB(255, 85, 255);
         rg_gui_use_font(1); // the fixed 8 pixel font, 12 pixels tall
+    }
+    else if (gui.look == RG_LOOK_NEON) // 80's neon grid: cyan and hot pink on deep purple
+    {
+        gui.style.box_background = LOOK_RGB(20, 8, 48);
+        gui.style.box_header = LOOK_RGB(90, 250, 255);
+        gui.style.box_border = LOOK_RGB(90, 250, 255);
+        gui.style.item_standard = LOOK_RGB(214, 180, 255);
+        gui.style.item_disabled = LOOK_RGB(110, 90, 140);
+        gui.style.item_message = LOOK_RGB(255, 150, 230);
+        gui.style.scrollbar = LOOK_RGB(255, 40, 180);
+        gui.style.item_highlight = LOOK_RGB(255, 40, 180);
     }
 }
 
@@ -1779,7 +1790,16 @@ static rg_gui_event_t font_type_cb(rg_gui_option_t *option, rg_gui_event_t event
 
 static rg_gui_event_t theme_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
-    if (event == RG_DIALOG_ENTER)
+    // One Theme setting for everything: left and right step through the built-in looks.
+    // Themes on the card (retro-go/themes) only apply to the Classic look, where A opens the folder.
+    static const char *const names[RG_LOOK_COUNT] = {"Classic", "Side wheel", "Terminal", "Neon grid"};
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT)
+    {
+        rg_gui_set_look((gui.look + (event == RG_DIALOG_NEXT ? 1 : RG_LOOK_COUNT - 1)) % RG_LOOK_COUNT);
+        strcpy(option->value, names[gui.look]);
+        return RG_DIALOG_REDRAW;
+    }
+    if (event == RG_DIALOG_ENTER && gui.look == RG_LOOK_CLASSIC)
     {
         char *path = rg_gui_file_picker("Theme", RG_BASE_PATH_THEMES, NULL, false, true);
         if (path != NULL)
@@ -1791,7 +1811,10 @@ static rg_gui_event_t theme_cb(rg_gui_option_t *option, rg_gui_event_t event)
         }
     }
 
-    strcpy(option->value, rg_gui_get_theme_name() ?: "Default");
+    if (gui.look == RG_LOOK_CLASSIC && rg_gui_get_theme_name())
+        snprintf(option->value, 24, "%s", rg_gui_get_theme_name());
+    else
+        strcpy(option->value, names[gui.look]);
     return RG_DIALOG_VOID;
 }
 

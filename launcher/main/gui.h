@@ -7,6 +7,7 @@ typedef enum {
     LAYOUT_CLASSIC,
     LAYOUT_WHEEL,    // titles turn on the left, one large cover on the right
     LAYOUT_TERMINAL, // ASCII bulletin board, eight colours
+    LAYOUT_NEON,     // 80's neon grid: sunset, grid floor, cyan and pink
     LAYOUT_COUNT,
 } layout_t;
 
