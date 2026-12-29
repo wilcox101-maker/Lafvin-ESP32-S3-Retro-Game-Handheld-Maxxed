@@ -50,15 +50,21 @@ static u8 *render_vram;
    it can draw on core 1 while core 0 emulates the following lines. */
 #define RLINE_IO 0x30                 /* DISPCNT .. BLDY (u16 index 0x2A) */
 typedef struct { u16 io[RLINE_IO]; s32 ax[2], ay[2]; u8 oam, oamb, palb; } rline_t;
-/* OAM as the line saw it: core 0 copies OAM into the other of two buffers at
-   the first line after a change, so the game can rewrite OAM (in the vblank,
-   for the next frame) without waiting for core 1 to draw the last lines */
+/* OAM as the line saw it: core 0 copies OAM into the next buffer of a ring at
+   the first line after a change, so the game can rewrite OAM without waiting
+   for core 1 to draw the lines before it. Two buffers do for games that write
+   it in the vblank. Butano Fighter's busy scenes change it on almost every
+   line, and with two core 0 waited for core 1 about 58 times a frame (kit log,
+   docs/lafvin/gba.md): 64 buffers, 64 KB of PSRAM. */
+#define R_OAM_N 64
 #ifdef ESP_PLATFORM
 static u16 (*r_oam)[512];   /* PSRAM: gbsp_render_start() */
 #endif
 static const u16 *render_oam = oam_ram;
 static u8 r_oam_cur;
-static u32 r_oam_last[2] = {~0U, ~0U};   /* index of the last queued line using it */
+static u32 r_oam_last[R_OAM_N];   /* index of the last queued line using it */
+static u32 r_oam_ring = R_OAM_N;
+static struct r_oam_last_init { r_oam_last_init() { for (int i = 0; i < R_OAM_N; i++) r_oam_last[i] = ~0U; } } r_oam_last_init_;
 static bool r_oam_valid;
 /* the same for the converted palette, a ring of buffers (games change it on
    several lines of a frame): palette writes set gbsp_pal_dirty (gba_memory.c).
@@ -82,7 +88,7 @@ extern "C" { u8 gbsp_pal_dirty = 1; }
 static rline_t *rlines;   /* 160 lines, PSRAM (internal RAM is full): gbsp_render_start() */
 #else
 static rline_t rlines_pc[160], *rlines = rlines_pc;
-static u16 r_oam_pc[2][512], (*r_oam)[512] = r_oam_pc;
+static u16 r_oam_pc[R_OAM_N][512], (*r_oam)[512] = r_oam_pc;
 static u16 r_pal_pc[R_PAL_N][512], (*r_pal)[512] = r_pal_pc;
 #endif
 static const u16 *render_io = io_registers;
@@ -2749,6 +2755,9 @@ static u8 rq_line[256];
 /* Frame-time split for the "perf" log lines (gbsp/main/gbsp_perf.h), in CPU cycles: lines drawn on
    core 1, and core 0 held up until core 1 has caught up. Read and zeroed by core 0. */
 extern "C" { volatile u32 gbsp_stat_render_cyc, gbsp_stat_sync_cyc, gbsp_stat_syncs; }
+/* what core 0 was held up for: 0 end of frame and other, 1 video memory, 2 sprite list, 3 palette */
+extern "C" { volatile u32 gbsp_stat_sync_by[4], gbsp_stat_sync_by_cyc[4]; }
+static u8 sync_cause;
 #ifdef ESP_PLATFORM
 #include "esp_cpu.h"
 #define GBSP_CYCLES() esp_cpu_get_cycle_count()
@@ -2806,7 +2815,9 @@ extern "C" bool gbsp_render_configure(bool core1)
   if (!core1) return false;
 #if !CONFIG_FREERTOS_UNICORE
   rlines = (rline_t *)heap_caps_malloc(160 * sizeof(rline_t), MALLOC_CAP_SPIRAM);
-  r_oam = (u16 (*)[512])heap_caps_malloc(2 * sizeof(oam_ram), MALLOC_CAP_SPIRAM);
+  r_oam = (u16 (*)[512])heap_caps_malloc(R_OAM_N * sizeof(oam_ram), MALLOC_CAP_SPIRAM);
+  if (!r_oam && (r_oam = (u16 (*)[512])heap_caps_malloc(2 * sizeof(oam_ram), MALLOC_CAP_SPIRAM)))
+    r_oam_ring = 2;
   r_pal = (u16 (*)[512])heap_caps_malloc(R_PAL_N * 512 * sizeof(u16), MALLOC_CAP_SPIRAM);
   if (!r_pal && (r_pal = (u16 (*)[512])heap_caps_malloc(4 * 512 * sizeof(u16), MALLOC_CAP_SPIRAM)))
     gbsp_pal_ring = 4;
@@ -2851,8 +2862,11 @@ extern "C" void gbsp_render_sync(void)
   while (__atomic_load_n(&gbsp_rd, __ATOMIC_ACQUIRE) != __atomic_load_n(&gbsp_rq, __ATOMIC_ACQUIRE))
     ;
   __sync_synchronize();
-  gbsp_stat_sync_cyc += GBSP_CYCLES() - c0;
+  const u32 held = GBSP_CYCLES() - c0;
+  gbsp_stat_sync_cyc += held;
   gbsp_stat_syncs++;
+  gbsp_stat_sync_by[sync_cause]++;
+  gbsp_stat_sync_by_cyc[sync_cause] += held;
 #ifdef GBAPROF
   gbaprof_wait_us += rg_system_timer() - t0;
   gbaprof_wait_by[gbsp_sync_src & 7] += rg_system_timer() - t0;
@@ -3003,7 +3017,9 @@ static void gbsp_vram_flush(u16 dispcnt)
 #ifdef GBAPROF
     gbsp_sync_src = 3;
 #endif
+    sync_cause = 1;
     gbsp_render_sync();
+    sync_cause = 0;
   }
   for (int w = 0; w < 3; w++)
   {
@@ -3060,13 +3076,15 @@ void update_scanline(void)
   ls->oam = reg[OAM_UPDATED] || !r_oam_valid;
   if (ls->oam)
   {
-    u32 nb = r_oam_cur ^ 1;
+    u32 nb = (r_oam_cur + 1) % r_oam_ring;
     if ((s32)(r_oam_last[nb] - __atomic_load_n(&gbsp_rd, __ATOMIC_ACQUIRE)) >= 0)   /* a queued line still reads it */
     {
 #ifdef GBAPROF
       gbsp_sync_src = 5;
 #endif
+      sync_cause = 2;
       gbsp_render_sync();
+      sync_cause = 0;
     }
     memcpy(r_oam[nb], oam_ram, sizeof(oam_ram));
     r_oam_cur = nb;
@@ -3081,7 +3099,9 @@ void update_scanline(void)
 #ifdef GBAPROF
       gbsp_sync_src = 6;
 #endif
+      sync_cause = 3;
       gbsp_render_sync();
+      sync_cause = 0;
     }
     memcpy(r_pal[nb], live_pal, 512 * sizeof(u16));
     r_pal_cur = nb;

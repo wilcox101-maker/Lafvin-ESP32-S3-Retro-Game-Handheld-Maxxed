@@ -47,12 +47,19 @@ second core keeps up with 60 pictures a second is not known: Scaling Off sends h
 The rest of a busy drawn frame is mostly the first core waiting for the second: the picture is drawn line by line
 on the second core (`gba_render` in `video.cpp`), which also scales and sends frames to the screen, and the first
 core stops whenever the game changes video memory while queued lines still need the old contents: about 58 times
-in each drawn frame of the busy scene. Which kind of write causes it is not known yet.
+in each drawn frame of the busy scene. In the emulated chip those waits are all for the sprite list (OAM): in its
+busy scenes the game rewrites it on almost every line, and the renderer kept two copies. It now keeps 64 (62 KB
+more PSRAM; two if that is not free). Same run before and after, 5,400 frames: up to 12,943 sprite list waits in
+five seconds before, 6 in the whole run after, and all 18 picture checksums the same. How much of the 13 ms a
+drawn frame spent waiting comes back on the kit is not measured yet.
 
 With the log level at debug (game menu, About, Debug) the app prints every five seconds, in release builds too:
 
     perf: emu 59.74 fps, draw 29.97 fps, exec D/S/max 9.50/6.26/45.29 ms, ...
     split: per frame cpu 8.06 ms, held up by picture 0.12 ms (3408 waits), card 0.49 ms (13 pages), ...
+
+A `waits:` line after them divides the waits for the picture by what the game was changing: video memory,
+sprites, palette.
 
 `cpu` is what is left of the emulator's time after the waits for the picture and the card reads are taken off.
 
