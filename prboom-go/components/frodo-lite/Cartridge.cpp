@@ -64,6 +64,13 @@ void ROMCartridge::SetState(const CartridgeState * s)
 }
 
 
+// Ultimax cartridge (EXROM = 1, GAME = 0)
+CartridgeUltimax::CartridgeUltimax() : ROMCartridge(1, 0x4000)
+{
+	notGAME = false;
+}
+
+
 // 8K ROM cartridge (EXROM = 0, GAME = 1)
 Cartridge8K::Cartridge8K() : ROMCartridge(1, 0x2000)
 {
@@ -419,9 +426,11 @@ Cartridge * Cartridge::FromFile(const std::string & path, std::string & ret_erro
 
 		switch (type) {
 			case 0:
-				if (exrom != 0)		// Ultimax or not a ROM cartridge
-					goto error_unsupp;
-				if (game == 0) {
+				if (exrom != 0) {
+					if (game != 0)		// Not a ROM cartridge
+						goto error_unsupp;
+					cart = new CartridgeUltimax;
+				} else if (game == 0) {
 					cart = new Cartridge16K;
 				} else {
 					cart = new Cartridge8K;
@@ -485,8 +494,21 @@ Cartridge * Cartridge::FromFile(const std::string & path, std::string & ret_erro
 				offset += 0x2000;
 			}
 
+			if (cart->UltimaxROMH()) {
+				if (chip_start < 0x8000 || (chip_size != 0x1000 && chip_size != 0x2000 && chip_size != 0x4000))
+					goto error_unsupp;
+				offset = (chip_start & 0x1fff) + (chip_start >= 0xa000 ? 0x2000 : 0);
+				if (offset + chip_size > cart->bankSize)
+					goto error_unsupp;
+			}
+
 			if (fread(cart->ROM() + offset, chip_size, 1, f) != 1)
 				goto error_read;
+
+			// A 4K ROM answers in both halves of its 8K
+			if (cart->UltimaxROMH() && chip_size == 0x1000) {
+				memcpy(cart->ROM() + (offset ^ 0x1000), cart->ROM() + offset, 0x1000);
+			}
 		}
 
 		fclose(f);

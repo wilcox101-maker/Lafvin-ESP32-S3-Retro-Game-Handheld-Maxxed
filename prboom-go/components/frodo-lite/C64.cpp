@@ -869,7 +869,20 @@ void C64::EmulateFrame(int16_t * sound, int samples)
 		sound += samples / SOUND_SLICES;
 	}
 
+	// A loader reads dozens of pulses per frame; a game that left the motor on reads $dc0d once or twice.
+	// Half a second bridges the gaps between two blocks.
+	if (TheCIA1->TakeFlagsRead() >= 8 && TheTape->DriveState() == TapeState::Play) {
+		tape_loading = SCREEN_FREQ / 2;
+	} else if (tape_loading > 0) {
+		--tape_loading;
+	}
+
 	SyncDisks(false);
+}
+
+void C64::SkipPicture(bool skip)
+{
+	TheVIC->SkipPicture(skip);
 }
 
 #else

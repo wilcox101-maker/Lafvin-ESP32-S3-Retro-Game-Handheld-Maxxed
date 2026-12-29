@@ -64,6 +64,8 @@ public:
 #endif
 
 	void ChangedVA(uint16_t new_va);	// CIA VA14/15 has changed
+	void SetUltimaxROM(uint8_t *rom);	// ROM seen at $3000..$3fff, or none
+	void SkipPicture(bool skip) { skip_picture = skip; }	// Don't draw, all else as always
 	void TriggerLightpen();				// Trigger lightpen interrupt
 
 	void GetState(MOS6569State *vd) const;
@@ -93,6 +95,8 @@ private:
 	uint8_t sc[8];
 
 	uint8_t *ram, *char_rom, *color_ram; // Pointers to RAM and ROM
+	bool skip_picture = false;
+	uint8_t *ultimax_rom = nullptr;	// Cartridge ROM at $3000..$3fff of every bank
 	C64 *the_c64;					// Pointer to C64 object
 	Display *the_display;			// Pointer to Display object
 	MOS6510 *the_cpu;				// Pointer to 6510 object

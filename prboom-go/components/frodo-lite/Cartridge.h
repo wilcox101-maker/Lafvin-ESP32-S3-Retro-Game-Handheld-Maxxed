@@ -70,6 +70,9 @@ public:
 
 	virtual void FF00Trigger() { }
 
+	// ROM at $e000..$ffff in place of the KERNAL (Ultimax mode), or none
+	virtual uint8_t * UltimaxROMH() { return nullptr; }
+
 	// Memory mapping control lines
 	bool notEXROM = true;
 	bool notGAME = true;
@@ -103,6 +106,16 @@ protected:
 
 	unsigned bank = 0;			// Selected bank (banked cartridges)
 	bool disableIO2 = false;	// Flag: I/O 2 area disabled (Super Games)
+};
+
+
+// Ultimax cartridge (EXROM = 1, GAME = 0): ROML at $8000, ROMH at $e000
+class CartridgeUltimax : public ROMCartridge {
+public:
+	CartridgeUltimax();
+
+	uint8_t ReadROML(uint16_t adr, uint8_t ram_byte, bool notLoram) override { return rom[adr]; }
+	uint8_t * UltimaxROMH() override { return rom + 0x2000; }
 };
 
 

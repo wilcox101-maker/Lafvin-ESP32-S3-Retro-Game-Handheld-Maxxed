@@ -29,9 +29,9 @@ static void c64_selftest_frame(int frame, const uint8_t *pixels, const int16_t *
     if (frame % 100 == 0)
     {
         const rg_stats_t stats = rg_system_get_stats();
-        printf("C64TEST frame %d ram %08x pic %08x loudest %u us %d worst %d stack %d int %d ext %d\n", frame,
+        printf("C64TEST frame %d ram %08x pic %08x loudest %u us %d worst %d stack %d int %d ext %d at %d ms\n", frame,
                (unsigned)FrodoCRC32(TheC64->RAM, 65536), (unsigned)FrodoCRC32(pixels, DISPLAY_X * DISPLAY_Y),
-               (unsigned)loudest, total / 100, worst, stats.freeStackMain, stats.freeMemoryInt, stats.freeMemoryExt);
+               (unsigned)loudest, total / 100, worst, stats.freeStackMain, stats.freeMemoryInt, stats.freeMemoryExt, (int)(rg_system_timer() / 1000));
         total = worst = 0;
         loudest = 0;
     }

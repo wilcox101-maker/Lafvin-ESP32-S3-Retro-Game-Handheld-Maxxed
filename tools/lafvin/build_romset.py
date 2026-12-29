@@ -13,6 +13,8 @@ You must own the games you copy. No game files are part of this repository.
 """
 import argparse, csv, os, shutil, sys, zipfile, zlib
 
+import nib2disk  # next to this file
+
 # Collection folder name (any letter case) -> (Retro-Go folder, file endings the launcher lists)
 # From launcher/main/applications.c, applications_init(). GBA needs the image with the gbsp partition
 # (docs/lafvin/gba.md). Famicom Disk System is left out: it needs a BIOS file.
@@ -29,8 +31,8 @@ SYSTEMS = {
     "lynx": ("lnx", ("lnx",)), "lnx": ("lnx", ("lnx",)),
     "msx": ("msx", ("rom", "mx1", "mx2", "dsk")),
     "doom": ("doom", ("wad",)),
-    "commodore - 64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64")),
-    "c64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64")),
+    "commodore - 64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64", "nib")),
+    "c64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64", "nib")),
 }
 
 RULES = """\
@@ -45,7 +47,8 @@ gba   byte 0xB2 of the header must be 0x96 (GBATEK, "GBA Cartridge Header") and 
       32 MB. Zipped games are unpacked: gbsp reads plain .gba files. Games over about 3 MB do not
       fit the memory cache whole and read from the card as they play (docs/lafvin/gba.md).
 c64   needs your own ROM files in retro-go/bios/c64 (docs/lafvin/c64.md); not copied by this tool.
-      Cartridges (.crt): only the kinds in prboom-go/components/frodo-lite/Cartridge.cpp
+      Cartridges (.crt): only the kinds in prboom-go/components/frodo-lite/Cartridge.cpp.
+      .nib disks are turned into .d64 or .g64 (nib2disk.py)
 msx   needs MSX.ROM, MSX2.ROM, MSX2EXT.ROM in retro-go/bios/msx (fmsx/main/main.c); copied if found
 other size above zero and below 4 MB
 """
@@ -144,8 +147,8 @@ def check_c64(data):
     kind, exrom = data[0x16] << 8 | data[0x17], data[0x18]
     if kind not in (0, 4, 5, 7, 8, 15, 17, 18, 19, 21):
         return "cartridge type %d is not in this emulator" % kind
-    if kind == 0 and exrom:
-        return "Ultimax cartridges are not in this emulator" if data[0x19] == 0 else "cartridge switches no ROM in"
+    if kind == 0 and exrom and data[0x19]:
+        return "cartridge switches no ROM in"
     return None
 
 
@@ -194,6 +197,14 @@ def read_games(path, system, endings):
     return [read_game(path, endings)]
 
 
+def from_nib(stored, data):
+    """A .nib disk becomes the .d64 or .g64 the C64 tab reads; everything else stays as it is."""
+    if stored is None or not stored.lower().endswith(".nib"):
+        return stored, data
+    kind, result = nib2disk.convert(data)
+    return (stored[:-3] + kind, result) if kind else (None, ".nib disk: " + result)
+
+
 def find_cover(folder, stem):
     for sub in ("", "Imgs", "imgs", "images", "covers"):
         for ext in (".png", ".PNG", ".jpg", ".JPG"):
@@ -232,7 +243,7 @@ def main():
         for root, _dirs, files in os.walk(folder):
             for name in sorted(files):
                 path = os.path.join(root, name)
-                for stored, data in read_games(path, system, endings):
+                for stored, data in (from_nib(*g) for g in read_games(path, system, endings)):
                     if stored is None:
                         if data:
                             rows.append((system, name, "left out", data))

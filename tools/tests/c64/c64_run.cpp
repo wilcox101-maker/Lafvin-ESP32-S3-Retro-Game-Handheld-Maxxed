@@ -4,12 +4,15 @@
 //     -hold <from> <to> <keys>   joystick in port 2: u d l r f; "1" in front = port 1
 //     -wav <file>                write the sound
 //     -drive                     run the 1541's own processor and ROM
+//     -hurry                     leave out 9 of 10 pictures while a tape loads, as the kit does
+//     -next <n>                  at frame n: put in the next tape or disk of the game
 //     -state <n> <file>          at frame n: save, run 50 frames, load, run them again, compare
 // Build: tools/tests/c64/build.sh
 #include "sysdeps.h"
 #include "main.h"
 #include "C64.h"
 #include "Prefs.h"
+#include "1541d64.h"
 #include "Display.h"
 #include "VIC.h"
 #include "esp32_platform.h"
@@ -66,7 +69,8 @@ int main(int argc, char **argv)
 {
     if (argc < 4) { fprintf(stderr, "see the top of c64_run.cpp\n"); return 2; }
     struct Pic { int n; const char *f; }; struct Hold { int a, b; const char *k; };
-    std::vector<Pic> pics; std::vector<Hold> holds; const char *wav = nullptr, *state = nullptr; int state_at = -1; bool drive = false;
+    std::vector<Pic> pics; std::vector<Hold> holds; const char *wav = nullptr, *state = nullptr; int state_at = -1; bool drive = false, hurry = false;
+    int next_at = -1;
     for (int i = 4; i < argc; ++i) {
         std::string o = argv[i];
         if (o == "-pic") { pics.push_back({atoi(argv[i + 1]), argv[i + 2]}); i += 2; }
@@ -74,6 +78,8 @@ int main(int argc, char **argv)
         else if (o == "-wav") wav = argv[++i];
         else if (o == "-state") { state_at = atoi(argv[i + 1]); state = argv[i + 2]; i += 2; }
         else if (o == "-drive") drive = true;
+        else if (o == "-hurry") hurry = true;
+        else if (o == "-next") next_at = atoi(argv[++i]);
     }
     ROMPaths roms;
     std::string missing;
@@ -90,6 +96,7 @@ int main(int argc, char **argv)
     std::vector<int16_t> all;
     const int frames = atoi(argv[3]);
     double secs = 0;
+    bool was_loading = false;
     for (int n = 1; n <= frames; ++n) {
         joy[0] = joy[1] = 0xff;
         for (auto &h : holds) if (n >= h.a && n < h.b) {
@@ -99,6 +106,16 @@ int main(int argc, char **argv)
                     case 'l': joy[port] &= ~4; break; case 'r': joy[port] &= ~8; break; case 'f': joy[port] &= ~16; break; }
         }
         c64_media_frame(TheC64, n);
+        if (n == next_at) {
+            const bool tape = !ThePrefs.TapePath.empty();
+            const std::string next = NextDiskImageFile(tape ? ThePrefs.TapePath : ThePrefs.DrivePath[0]);
+            printf("frame %d: %s\n", n, next.c_str());
+            tape ? c64_change_tape(TheC64, next) : c64_change_disk(TheC64, next);
+        }
+        const bool loading = TheC64->TapeLoading();
+        if (loading != was_loading) printf("frame %d: tape %s\n", n, loading ? "loading" : "not in use");
+        was_loading = loading;
+        TheC64->SkipPicture(hurry && loading && n % 10);
         auto t = std::chrono::steady_clock::now();
         TheC64->EmulateFrame(sound, 640);
         secs += std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();

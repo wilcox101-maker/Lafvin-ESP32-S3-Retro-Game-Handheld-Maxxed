@@ -221,6 +221,17 @@ void c64_change_disk(C64 *c64, const std::string &path)
     c64->MountDrive8(ThePrefs.Emul1541Proc, path.c_str());
 }
 
+void c64_change_tape(C64 *c64, const std::string &path)
+{
+    Prefs prefs = ThePrefs;
+    prefs.TapePath = path;
+    prefs.AutoStart = false;
+    c64->NewPrefs(&prefs);
+    ThePrefs = prefs;
+    c64->RewindTape();
+    c64->SetTapeButtons(TapeState::Play);
+}
+
 void c64_set_sid(C64 *c64, int sid_type)
 {
     Prefs prefs = ThePrefs;

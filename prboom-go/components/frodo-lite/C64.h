@@ -138,6 +138,8 @@ public:
 
 	static constexpr int SOUND_SLICES = 8;		// Sound is calculated this often per frame
 	void EmulateFrame(int16_t * sound, int samples);
+	bool TapeLoading() const { return tape_loading > 0; }	// The program is reading the tape
+	void SkipPicture(bool skip);	// Leave the picture out where nothing depends on it
 	bool TakeFrame() { bool r = frame_ready; frame_ready = false; return r; }	// A picture was finished
 	bool KernalKnown() const;	// The fast disk routines work with this KERNAL
 	bool BasicKnown() const;	// Autostart by ROM patch works with this BASIC
@@ -199,6 +201,7 @@ private:
 #ifdef FRODO_ESP32
 	bool emulate_line();
 	bool frame_ready = false;
+	int tape_loading = 0;			// Frames until the tape counts as unused
 #endif
 
 	void open_close_joystick(int port, int oldjoy, int newjoy);
