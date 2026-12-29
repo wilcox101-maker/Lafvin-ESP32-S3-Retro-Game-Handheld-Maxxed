@@ -1,0 +1,88 @@
+// PC harness: runs a table, presses keys from a script, saves pictures and sound.
+// harness FOLDER EXE FRAMES [-m MB] [-t] [-2] [-o OUTDIR] [-e EVERY] [-k frame:scancode:frames]... [-s name=value]... [-w out.wav]
+#include "winpin.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv)
+{
+    if (argc < 4) return fprintf(stderr, "usage: harness FOLDER EXE FRAMES [options]\n"), 2;
+    int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0;
+    const char *out = ".", *wav = 0;
+    bool half = false;
+    struct { int at, code, len; } key[256];
+    for (int i = 4; i < argc; i++)
+    {
+        if (!strcmp(argv[i], "-t")) winpin_trace = true;
+        else if (!strcmp(argv[i], "-2")) half = true;
+        else if (i + 1 >= argc) break;
+        else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-o")) out = argv[++i];
+        else if (!strcmp(argv[i], "-e")) sscanf(argv[++i], "%d:%d", &every, &from);
+        else if (!strcmp(argv[i], "-w")) wav = argv[++i];
+        else if (!strcmp(argv[i], "-k")) { if (keys < 256 && sscanf(argv[++i], "%d:%i:%d", &key[keys].at, &key[keys].code, &key[keys].len) == 3) keys++; }
+        else if (!strcmp(argv[i], "-s")) { char *v = strchr(argv[++i], '='); if (v) { *v = 0; winpin_setting(argv[i], v + 1); } }
+    }
+    if (!winpin_open(argv[1], argv[2], mb << 20)) return fprintf(stderr, "%s\n", winpin_error()), 1;
+    FILE *w = wav ? fopen(wav, "wb") : 0;
+    if (w) { static const uint8_t h[44]; fwrite(h, 1, 44, w); }
+    uint32_t bytes = 0;
+    uint64_t last = 0, most = 0;
+    int f;
+    for (f = 0; f < frames; f++)
+    {
+        for (int k = 0; k < keys; k++)
+        {
+            if (f == key[k].at) winpin_key(key[k].code, true);
+            if (f == key[k].at + key[k].len) winpin_key(key[k].code, false);
+        }
+        bool ok = winpin_frame();
+        int16_t pcm[WINPIN_RATE / WINPIN_FPS * 2];
+        winpin_audio(pcm, WINPIN_RATE / WINPIN_FPS);
+        if (w) bytes += fwrite(pcm, 1, sizeof pcm, w);
+        const winpin_screen_t *s = winpin_screen();
+        if (s->pixels && every && f >= from && f % every == 0)
+        {
+            char p[600];
+            snprintf(p, sizeof p, "%s/f%05d.ppm", out, f);
+            FILE *o = fopen(p, "wb");
+            // -2: each output pixel is the average of a 2x2 block, as the kit would show 640x480 on its 320x240 screen
+            int z = half ? 2 : 1;
+            fprintf(o, "P6 %d %d 255\n", s->width / z, s->height / z);
+            for (int y = 0; y + z <= s->height; y += z)
+                for (int x = 0; x + z <= s->width; x += z)
+                {
+                    int r = 0, g = 0, b = 0;
+                    for (int j = 0; j < z; j++)
+                        for (int i = 0; i < z; i++)
+                        {
+                            uint32_t c = s->palette[s->pixels[(y + j) * s->pitch + x + i]];
+                            r += c >> 16; g += c >> 8 & 255; b += c & 255;
+                        }
+                    fputc(r / (z * z), o); fputc(g / (z * z), o); fputc(b / (z * z), o);
+                }
+            fclose(o);
+        }
+        winpin_stats_t st = winpin_stats();
+        if (f > 600 && st.instructions - last > most) most = st.instructions - last;
+        if (getenv("WINPIN_COUNTS")) fprintf(stderr, "%d %llu %u\n", f, (unsigned long long)(st.instructions - last), st.heap_used);
+        last = st.instructions;
+        if (!ok) break;
+    }
+    if (w)
+    {
+        uint8_t h[44] = "RIFF....WAVEfmt \20\0\0\0\1\0\2\0";
+        uint32_t v = bytes + 36; memcpy(h + 4, &v, 4);
+        v = WINPIN_RATE; memcpy(h + 24, &v, 4);
+        v = WINPIN_RATE * 4; memcpy(h + 28, &v, 4);
+        h[32] = 4; h[34] = 16; memcpy(h + 36, "data", 4); memcpy(h + 40, &bytes, 4);
+        fseek(w, 0, SEEK_SET); fwrite(h, 1, 44, w); fclose(w);
+    }
+    winpin_stats_t st = winpin_stats();
+    printf("frames %d, instructions %llu, most in one frame after 600: %llu, heap %u peak %u, read %u\n", f, (unsigned long long)st.instructions,
+           (unsigned long long)most, st.heap_used, st.heap_peak, st.file_bytes);
+    if (winpin_error()) printf("ERROR %s\n", winpin_error());
+    winpin_close();
+    return winpin_error() != 0;
+}

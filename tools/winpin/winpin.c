@@ -1,0 +1,760 @@
+// Loader and Windows stand-in for the Ultimate Pinball tables, see winpin.h.
+// Structures and call orders: Microsoft Win32, DirectDraw 2 and DirectInput 3 documentation.
+// Sound calls: SEAL (Synthetic Audio Library) 1.x, audio.h.
+#include "winpin.h"
+#include "x86.h"
+#include <ctype.h>
+#include <dirent.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+bool winpin_trace;
+
+#define PAGE 4096
+#define STACK_SIZE (128 * 1024)
+#define THREADS 3
+#define VOICES 32
+#define FILES 16
+#define KEYQ 64
+
+typedef struct { x86_t cpu; bool used, sleeping; } thread_t;
+typedef struct { uint32_t data, len, loop_start, loop_end, rate; int format; double pos; int volume, pan; bool used, playing; } voice_t;
+
+static struct
+{
+    char folder[512], error[256];
+    thread_t thread[THREADS];
+    int cur;
+    bool ended, vblank;
+    uint32_t heap_start, heap_pages, used, peak;
+    uint8_t *page_map;             // 1: start of a block, 2: rest of a block
+    uint32_t hle_count;
+    uint32_t tls[64], tls_n;
+    uint32_t last_error;
+    double ms;
+    FILE *file[FILES];
+    uint32_t file_bytes;
+    voice_t voice[VOICES];
+    uint32_t key_ofs[KEYQ], key_val[KEYQ], key_r, key_w, key_seq;
+    uint8_t keys[256];
+    winpin_screen_t screen;
+    uint32_t palette[256];
+    uint32_t vt_dd, vt_surf, vt_pal, vt_clip, vt_di, vt_dev, primary, cmdline, envs;
+} W;
+
+static struct { char name[48], value[80]; uint32_t type, len; } setting[96];
+static int settings;
+
+static void werror(const char *f, ...)
+{
+    va_list v;
+    va_start(v, f);
+    if (!W.error[0]) vsnprintf(W.error, sizeof W.error, f, v);
+    va_end(v);
+    W.ended = true;
+    x86m.stop = true;
+}
+
+#define CPU (&W.thread[W.cur].cpu)
+static uint32_t A(int i) { return x86_r32(CPU->r[ESP] + 4 + i * 4); }
+static const char *S(uint32_t a) { const char *p = a ? x86_ptr(a, 1) : 0; return p ? p : ""; }
+
+// ---- memory
+
+static uint32_t galloc(uint32_t bytes)
+{
+    uint32_t n = (bytes + PAGE - 1) / PAGE, run = 0;
+    for (uint32_t i = 0; i < W.heap_pages; i++)
+    {
+        run = W.page_map[i] ? 0 : run + 1;
+        if (run == n)
+        {
+            uint32_t s = i + 1 - n;
+            memset(W.page_map + s, 2, n);
+            W.page_map[s] = 1;
+            W.used += n * PAGE;
+            if (W.used > W.peak) W.peak = W.used;
+            uint32_t a = W.heap_start + s * PAGE;
+            memset(x86_ptr(a, n * PAGE), 0, n * PAGE);
+            return a;
+        }
+    }
+    return 0;
+}
+static void gfree(uint32_t a)
+{
+    uint32_t i = (a - W.heap_start) / PAGE;
+    if (a < W.heap_start || i >= W.heap_pages || W.page_map[i] != 1) return;
+    do { W.page_map[i++] = 0; W.used -= PAGE; } while (i < W.heap_pages && W.page_map[i] == 2);
+}
+
+// ---- files: names are matched without regard to case; the folder is never written to
+
+static FILE *open_file(const char *name)
+{
+    const char *base = name;
+    for (const char *p = name; *p; p++) if (*p == '\\' || *p == '/' || *p == ':') base = p + 1;
+    DIR *d = opendir(W.folder);
+    if (!d) return 0;
+    FILE *f = 0;
+    for (struct dirent *e; !f && (e = readdir(d));)
+        if (!strcasecmp(e->d_name, base))
+        {
+            char path[800];
+            snprintf(path, sizeof path, "%s/%s", W.folder, e->d_name);
+            f = fopen(path, "rb");
+        }
+    closedir(d);
+    return f;
+}
+
+// ---- settings (the registry)
+
+static int find_setting(const char *n)
+{
+    for (int i = 0; i < settings; i++) if (!strcasecmp(setting[i].name, n)) return i;
+    return -1;
+}
+static void put_setting(const char *n, const void *v, uint32_t len, uint32_t type)
+{
+    int i = find_setting(n);
+    if (i < 0) { if (settings == 96) return; i = settings++; }
+    if (len > sizeof setting[i].value) len = sizeof setting[i].value;
+    snprintf(setting[i].name, sizeof setting[i].name, "%s", n);
+    memcpy(setting[i].value, v, len);
+    setting[i].len = len;
+    setting[i].type = type;
+}
+// The tables store every setting as text, numbers included
+void winpin_setting(const char *n, const char *v) { put_setting(n, v, strlen(v) + 1, 1); }
+
+// ---- Windows functions
+
+typedef uint32_t (*hle_fn)(void);
+typedef struct import { const char *name; int args; hle_fn fn; uint32_t value; } import_t;
+
+static void switch_to(int t) { W.cur = t; }
+
+static uint32_t f_time(void) { W.ms += 0.01; return (uint32_t)W.ms + 100000; }
+static uint32_t f_perf(void) { W.ms += 0.01; uint64_t t = (uint64_t)(W.ms * 1000); x86_w32(A(0), t); x86_w32(A(0) + 4, t >> 32); return 1; }
+static uint32_t f_sleep(void)
+{
+    if (W.cur) W.thread[W.cur].sleeping = true;   // frame() goes back to the main program
+    else W.ms += A(0);
+    return 0;
+}
+static uint32_t f_exit(void) { W.ended = true; x86m.stop = true; return 0; }
+static uint32_t f_valloc(void)
+{
+    if (A(0)) return A(0);                        // committing pages that were reserved before
+    uint32_t a = galloc(A(1));
+    if (!a) werror("out of memory: %u bytes wanted, %u in use", (unsigned)A(1), (unsigned)W.used);
+    return a;
+}
+static uint32_t f_vfree(void) { if (A(2) & 0x8000) gfree(A(0)); return 1; }
+static uint32_t f_tlsalloc(void) { return W.tls_n < 64 ? W.tls_n++ : 0xffffffffu; }
+static uint32_t f_tlsget(void) { return A(0) < 64 ? W.tls[A(0)] : 0; }
+static uint32_t f_tlsset(void) { if (A(0) < 64) W.tls[A(0)] = A(1); return 1; }
+static uint32_t f_cmdline(void) { return W.cmdline; }
+static uint32_t f_env(void) { return W.envs; }
+static uint32_t f_modname(void) { char *p = x86_ptr(A(1), A(2)); if (p) snprintf(p, A(2), "%s", S(W.cmdline)); return strlen(S(W.cmdline)); }
+static uint32_t f_getdir(void) { char *p = x86_ptr(A(1), A(0)); if (p) snprintf(p, A(0), "C:\\PIN"); return 6; }
+static uint32_t f_createfile(void)
+{
+    if (A(1) & 0x40000000)
+    {
+        if (winpin_trace) printf("[write to %s refused]\n", S(A(0)));
+        W.last_error = 5;
+        return 0xffffffffu;
+    }
+    for (int i = 0; i < FILES; i++)
+        if (!W.file[i])
+        {
+            W.file[i] = open_file(S(A(0)));
+            if (winpin_trace) printf("[open %s: %s]\n", S(A(0)), W.file[i] ? "ok" : "missing");
+            if (W.file[i]) return 0x100 + i;
+            break;
+        }
+    W.last_error = 2;
+    return 0xffffffffu;
+}
+static FILE *H(uint32_t h) { return h - 0x100 < FILES ? W.file[h - 0x100] : 0; }
+static uint32_t f_close(void) { FILE *f = H(A(0)); if (f) { fclose(f); W.file[A(0) - 0x100] = 0; } return 1; }
+static uint32_t f_read(void)
+{
+    FILE *f = H(A(0));
+    void *p = x86_ptr(A(1), A(2));
+    uint32_t n = f && p ? fread(p, 1, A(2), f) : 0;
+    W.file_bytes += n;
+    if (A(3)) x86_w32(A(3), n);
+    return 1;
+}
+static uint32_t f_write(void)
+{
+    const char *p = x86_ptr(A(1), A(2));
+    if (p && A(0) < 0x100) fprintf(stderr, "%.*s", (int)A(2), p);
+    if (A(3)) x86_w32(A(3), A(2));
+    return 1;
+}
+static uint32_t f_seek(void)
+{
+    FILE *f = H(A(0));
+    if (!f) return 0xffffffffu;
+    fseek(f, (int32_t)A(1), A(3) == 0 ? SEEK_SET : A(3) == 1 ? SEEK_CUR : SEEK_END);
+    return ftell(f);
+}
+static uint32_t f_filetype(void) { return H(A(0)) ? 1 : 2; }
+static uint32_t f_stdhandle(void) { return 0x10 + (A(0) & 15); }
+static uint32_t f_lasterror(void) { return W.last_error; }
+static uint32_t f_startupinfo(void) { void *p = x86_ptr(A(0), 68); if (p) memset(p, 0, 68); x86_w32(A(0), 68); return 0; }
+static uint32_t f_tz(void) { void *p = x86_ptr(A(0), 172); if (p) memset(p, 0, 172); return 0; }
+static uint32_t f_thread(void)
+{
+    for (int i = 1; i < THREADS; i++)
+        if (!W.thread[i].used)
+        {
+            uint32_t st = galloc(32 * 1024);
+            x86_t *c = &W.thread[i].cpu;
+            uint32_t fn = A(2), arg = A(3), id = A(5);
+            x86_init(c);
+            c->fs_base = CPU->fs_base;
+            c->r[ESP] = st + 32 * 1024 - 16;
+            x86_push(c, arg);
+            x86_push(c, X86_RETURN);
+            c->eip = fn;
+            W.thread[i].used = true;
+            W.thread[i].sleeping = false;
+            if (id) x86_w32(id, i + 1);
+            return 0x200 + i;
+        }
+    return 0;
+}
+static uint32_t f_metrics(void) { return A(0) == 0 ? 640 : A(0) == 1 ? 480 : A(0) == 73 ? 0 : 1; }
+static uint32_t f_pressed(void) { return 0; }
+static uint32_t f_defproc(void) { return 0; }
+static uint32_t f_wsprintf(void)
+{
+    // %s, %d, %u, %x and %c, with width and zero padding
+    char out[1024], spec[16];
+    const char *f = S(A(1));
+    int n = 0, k = 2;
+    while (*f && n < 900)
+    {
+        if (*f != '%') { out[n++] = *f++; continue; }
+        int j = 0;
+        while (*f && j < 14) { spec[j++] = *f; if (isalpha((unsigned char)*f++) && spec[j - 1] != 'l') break; }
+        spec[j] = 0;
+        char t = spec[j - 1];
+        if (t == 's') n += snprintf(out + n, 1000 - n, spec, S(A(k++)));
+        else if (t == '%') out[n++] = '%';
+        else n += snprintf(out + n, 1000 - n, spec, A(k++));
+    }
+    out[n] = 0;
+    char *p = x86_ptr(A(0), n + 1);
+    if (p) memcpy(p, out, n + 1);
+    return n;
+}
+
+static uint32_t f_regopen(void) { x86_w32(A(4), 0x300); return 0; }
+static uint32_t f_regcreate(void) { x86_w32(A(7), 0x300); if (A(8)) x86_w32(A(8), 2); return 0; }
+static uint32_t f_regget(void)
+{
+    int i = find_setting(S(A(1)));
+    if (winpin_trace) printf("[setting %s: %s]\n", S(A(1)), i < 0 ? "default" : setting[i].type == 1 ? setting[i].value : "binary");
+    if (i < 0) return 2;
+    if (A(3)) x86_w32(A(3), setting[i].type);
+    if (A(5))
+    {
+        uint32_t room = x86_r32(A(5));
+        void *p = A(4) ? x86_ptr(A(4), setting[i].len) : 0;
+        x86_w32(A(5), setting[i].len);
+        if (p && room < setting[i].len) return 234;
+        if (p) memcpy(p, setting[i].value, setting[i].len);
+    }
+    return 0;
+}
+static uint32_t f_regset(void)
+{
+    const void *p = x86_ptr(A(4), A(5));
+    if (p) put_setting(S(A(1)), p, A(5), A(3));
+    return 0;
+}
+
+// ---- sound
+
+static voice_t *V(uint32_t h) { return h - 0x400 < VOICES ? &W.voice[h - 0x400] : 0; }
+static uint32_t a_create(void)
+{
+    for (int i = 0; i < VOICES; i++)
+        if (!W.voice[i].used)
+        {
+            memset(&W.voice[i], 0, sizeof(voice_t));
+            W.voice[i].used = true;
+            W.voice[i].volume = 64;
+            W.voice[i].pan = 128;
+            x86_w32(A(0), 0x400 + i);
+            return 0;
+        }
+    return 1;
+}
+static uint32_t a_destroy(void) { voice_t *v = V(A(0)); if (v) v->used = v->playing = false; return 0; }
+static uint32_t a_data(void) { uint32_t a = galloc(x86_r32(A(0) + 8) + 4); x86_w32(A(0), a); return a ? 0 : 3; }
+static uint32_t a_freedata(void)
+{
+    uint32_t a = x86_r32(A(0)), n = x86_r32(A(0) + 8);
+    for (int i = 0; i < VOICES; i++) if (W.voice[i].data >= a && W.voice[i].data < a + n) W.voice[i].playing = false;
+    gfree(a);
+    x86_w32(A(0), 0);
+    return 0;
+}
+static uint32_t a_prime(void)
+{
+    voice_t *v = V(A(0));
+    uint32_t w = A(1);
+    if (!v) return 1;
+    v->data = x86_r32(w);
+    v->len = x86_r32(w + 8);
+    v->loop_start = x86_r32(w + 12);
+    v->loop_end = x86_r32(w + 16);
+    v->format = x86_r32(w + 20) >> 16;
+    v->pos = 0;
+    v->playing = false;
+    if (v->format & 1) { v->len /= 2; v->loop_start /= 2; v->loop_end /= 2; }
+    if (!x86_ptr(v->data, x86_r32(w + 8))) v->len = 0;
+    return 0;
+}
+static uint32_t a_start(void) { voice_t *v = V(A(0)); if (v) v->playing = v->len > 0; return 0; }
+static uint32_t a_stop(void) { voice_t *v = V(A(0)); if (v) v->playing = false; return 0; }
+static uint32_t a_rate(void) { voice_t *v = V(A(0)); if (v) v->rate = A(1); return 0; }
+static uint32_t a_vol(void) { voice_t *v = V(A(0)); if (v) v->volume = A(1); return 0; }
+static uint32_t a_pan(void) { voice_t *v = V(A(0)); if (v) v->pan = A(1) & 255; return 0; }
+static uint32_t a_pos(void) { voice_t *v = V(A(0)); x86_w32(A(1), v ? (uint32_t)v->pos : 0); return 0; }
+static uint32_t a_getpan(void) { voice_t *v = V(A(0)); if (v) x86_w32(A(1), v->pan); return 0; }
+static uint32_t a_status(void) { voice_t *v = V(A(0)); x86_w32(A(1), !v || !v->playing); return 0; }
+static uint32_t a_caps(void) { void *p = x86_ptr(A(1), 48); if (p) memset(p, 0, 48); return 0; }
+
+void winpin_audio(int16_t *out, int n)
+{
+    memset(out, 0, n * 4);
+    for (int k = 0; k < VOICES; k++)
+    {
+        voice_t *v = &W.voice[k];
+        if (!v->playing) continue;
+        const uint8_t *d = x86_ptr(v->data, 1);
+        double step = v->rate / (double)WINPIN_RATE;
+        int l = v->volume * (255 - v->pan), r = v->volume * v->pan;
+        for (int i = 0; i < n; i++)
+        {
+            uint32_t p = (uint32_t)v->pos;
+            if ((v->format & 0x10) && v->loop_end > v->loop_start)
+            {
+                if (p >= v->loop_end) { v->pos -= v->loop_end - v->loop_start; p = (uint32_t)v->pos; }
+            }
+            else if (p >= v->len) { v->playing = false; break; }
+            if (p >= v->len) { v->playing = false; break; }
+            int s = v->format & 1 ? ((const int16_t *)d)[p] : (int8_t)d[p] << 8;
+            int a = out[i * 2] + s * l / (64 * 256), b = out[i * 2 + 1] + s * r / (64 * 256);
+            out[i * 2] = a > 32767 ? 32767 : a < -32768 ? -32768 : a;
+            out[i * 2 + 1] = b > 32767 ? 32767 : b < -32768 ? -32768 : b;
+            v->pos += step;
+        }
+    }
+}
+
+// ---- DirectDraw and DirectInput objects: { vtable, kind-specific words... }
+
+static uint32_t object(uint32_t vt, int words)
+{
+    static uint32_t pool, left;
+    if (vt == 0) { pool = left = 0; return 0; }
+    uint32_t n = 4 + words * 4;
+    if (left < n) { pool = galloc(PAGE); left = PAGE; }
+    uint32_t a = pool;
+    pool += n;
+    left -= n;
+    x86_w32(a, vt);
+    return a;
+}
+// surface words: 1 width, 2 height, 3 pitch, 4 pixels, 5 back buffer
+static uint32_t surface(int w, int h)
+{
+    uint32_t s = object(W.vt_surf, 5), p = (w + 7) & ~7;
+    x86_w32(s + 4, w); x86_w32(s + 8, h); x86_w32(s + 12, p); x86_w32(s + 16, galloc(p * h)); x86_w32(s + 20, 0);
+    return s;
+}
+static void vblank(void) { W.vblank = true; x86m.stop = true; }
+
+static uint32_t c_ok(void) { return 0; }
+static uint32_t c_one(void) { return 1; }
+static uint32_t c_bad(void) { return 0x80004001u; }
+static uint32_t dd_query(void) { x86_w32(A(2), A(0)); return 0; }
+static uint32_t dd_create(void) { x86_w32(A(1), object(W.vt_dd, 1)); return 0; }
+static uint32_t dd_clipper(void) { x86_w32(A(2), object(W.vt_clip, 1)); return 0; }
+static void load_palette(uint32_t first, uint32_t n, uint32_t src)
+{
+    const uint8_t *p = x86_ptr(src, n * 4);
+    if (!p || first + n > 256) return;
+    for (uint32_t i = 0; i < n; i++, p += 4) W.palette[first + i] = p[0] << 16 | p[1] << 8 | p[2];
+    W.screen.palette_changes++;
+}
+static uint32_t dd_palette(void) { load_palette(0, 256, A(2)); x86_w32(A(3), object(W.vt_pal, 1)); return 0; }
+static uint32_t dd_surface(void)
+{
+    uint32_t d = A(1), flags = x86_r32(d + 4), caps = x86_r32(d + 104), s;
+    if (caps & 0x200)
+    {
+        s = W.primary = surface(W.screen.width, W.screen.height);
+        if (flags & 0x20) x86_w32(s + 20, surface(W.screen.width, W.screen.height));
+    }
+    else s = surface(x86_r32(d + 12), x86_r32(d + 8));
+    if (winpin_trace) printf("[surface caps %x flags %x: %ux%u]\n", (unsigned)caps, (unsigned)flags, (unsigned)x86_r32(s + 4), (unsigned)x86_r32(s + 8));
+    x86_w32(A(2), s);
+    return 0;
+}
+static uint32_t dd_mode(void)
+{
+    if (winpin_trace) printf("[mode %ux%ux%u]\n", (unsigned)A(1), (unsigned)A(2), (unsigned)A(3));
+    W.screen.width = A(1);
+    W.screen.height = A(2);
+    return A(3) == 8 ? 0 : 0x80004001u;
+}
+static void describe(uint32_t d, uint32_t s)
+{
+    x86_w32(d + 4, 0x100f);        // caps, height, width, pitch, pixel format
+    x86_w32(d + 8, x86_r32(s + 8));
+    x86_w32(d + 12, x86_r32(s + 4));
+    x86_w32(d + 16, x86_r32(s + 12));
+    x86_w32(d + 36, x86_r32(s + 16));
+    x86_w32(d + 72, 32); x86_w32(d + 76, 0x60); x86_w32(d + 84, 8);
+    x86_w32(d + 104, s == W.primary ? 0x200 : 0x40);
+}
+static uint32_t dd_getmode(void) { x86_w32(A(1) + 8, W.screen.height); x86_w32(A(1) + 12, W.screen.width); x86_w32(A(1) + 16, W.screen.width); return 0; }
+static uint32_t dd_freq(void) { x86_w32(A(1), WINPIN_FPS); return 0; }
+static uint32_t dd_scan(void) { x86_w32(A(1), 0); return 0; }
+static uint32_t dd_inblank(void)
+{
+    // Programs poll this for the start or the end of the refresh, so every look moves time on
+    static int n;
+    n++;
+    x86_w32(A(1), n & 1);
+    if (n & 1) vblank();
+    return 0;
+}
+static uint32_t dd_wait(void) { vblank(); return 0; }
+static uint32_t s_lock(void) { describe(A(2), A(0)); return 0; }
+static uint32_t s_desc(void) { describe(A(1), A(0)); return 0; }
+static uint32_t s_attached(void) { x86_w32(A(2), x86_r32(A(0) + 20)); return 0; }
+static uint32_t s_flip(void)
+{
+    uint32_t b = x86_r32(A(0) + 20);
+    if (b) { uint32_t p = x86_r32(b + 16); x86_w32(b + 16, x86_r32(A(0) + 16)); x86_w32(A(0) + 16, p); }
+    vblank();
+    return 0;
+}
+static uint32_t blit(uint32_t to, int dx, int dy, uint32_t from, int sx, int sy, int w, int h)
+{
+    int dw = x86_r32(to + 4), dh = x86_r32(to + 8), dp = x86_r32(to + 12), sw = x86_r32(from + 4), sh = x86_r32(from + 8), sp = x86_r32(from + 12);
+    if (dx < 0 || dy < 0 || sx < 0 || sy < 0 || w <= 0 || h <= 0 || dx + w > dw || dy + h > dh || sx + w > sw || sy + h > sh) return 0x88760096u;
+    uint8_t *d = x86_ptr(x86_r32(to + 16), dp * dh);
+    const uint8_t *s = x86_ptr(x86_r32(from + 16), sp * sh);
+    if (!d || !s) return 0x80004005u;
+    for (int y = 0; y < h; y++) memmove(d + (dy + y) * dp + dx, s + (sy + y) * sp + sx, w);
+    return 0;
+}
+static uint32_t s_blt(void)
+{
+    uint32_t to = A(0), dr = A(1), from = A(2), sr = A(3), fl = A(4), fx = A(5);
+    int dx = dr ? x86_r32(dr) : 0, dy = dr ? x86_r32(dr + 4) : 0;
+    int w = (dr ? x86_r32(dr + 8) : x86_r32(to + 4)) - dx, h = (dr ? x86_r32(dr + 12) : x86_r32(to + 8)) - dy;
+    if (fl & 0x400)
+    {
+        int p = x86_r32(to + 12), v = x86_r32(fx + 80);
+        if (dx < 0 || dy < 0 || w <= 0 || h <= 0 || dx + w > (int)x86_r32(to + 4) || dy + h > (int)x86_r32(to + 8)) return 0x88760096u;
+        uint8_t *d = x86_ptr(x86_r32(to + 16), p * x86_r32(to + 8));
+        for (int y = 0; d && y < h; y++) memset(d + (dy + y) * p + dx, v, w);
+        return 0;
+    }
+    return from ? blit(to, dx, dy, from, sr ? x86_r32(sr) : 0, sr ? x86_r32(sr + 4) : 0, w, h) : 0;
+}
+static uint32_t s_bltfast(void)
+{
+    uint32_t sr = A(4), from = A(3);
+    int x = sr ? x86_r32(sr) : 0, y = sr ? x86_r32(sr + 4) : 0;
+    return blit(A(0), A(1), A(2), from, x, y, (sr ? x86_r32(sr + 8) : x86_r32(from + 4)) - x, (sr ? x86_r32(sr + 12) : x86_r32(from + 8)) - y);
+}
+static uint32_t p_set(void) { load_palette(A(2), A(3), A(4)); return 0; }
+static uint32_t p_get(void)
+{
+    uint8_t *p = x86_ptr(A(4), A(3) * 4);
+    if (p && A(2) + A(3) <= 256)
+        for (uint32_t i = 0; i < A(3); i++, p += 4) { uint32_t v = W.palette[A(2) + i]; p[0] = v >> 16; p[1] = v >> 8; p[2] = v; p[3] = 0; }
+    return 0;
+}
+
+static uint32_t di_create(void) { x86_w32(A(2), object(W.vt_di, 1)); return 0; }
+static uint32_t di_device(void)
+{
+    uint32_t d = object(W.vt_dev, 1);
+    x86_w32(d + 4, x86_r32(A(1)) == 0x6F1D2B61);  // GUID_SysKeyboard
+    x86_w32(A(2), d);
+    return 0;
+}
+static uint32_t dev_state(void)
+{
+    uint8_t *p = x86_ptr(A(2), A(1));
+    if (!p) return 0x80070057u;
+    memset(p, 0, A(1));
+    if (x86_r32(A(0) + 4)) memcpy(p, W.keys, A(1) < 256 ? A(1) : 256);
+    return 0;
+}
+static uint32_t dev_data(void)
+{
+    uint32_t room = x86_r32(A(3)), n = 0;
+    if (x86_r32(A(0) + 4))
+        while (n < room && W.key_r != W.key_w)
+        {
+            if (A(2))
+            {
+                uint32_t p = A(2) + n * A(1), i = W.key_r % KEYQ;
+                x86_w32(p, W.key_ofs[i]); x86_w32(p + 4, W.key_val[i]); x86_w32(p + 8, f_time()); x86_w32(p + 12, ++W.key_seq);
+            }
+            W.key_r++;
+            n++;
+        }
+    x86_w32(A(3), n);
+    return 0;
+}
+void winpin_key(int k, bool down)
+{
+    k &= 255;
+    if (!!W.keys[k] == down || W.key_w - W.key_r == KEYQ) return;
+    W.keys[k] = down ? 0x80 : 0;
+    W.key_ofs[W.key_w % KEYQ] = k;
+    W.key_val[W.key_w % KEYQ] = down ? 0x80 : 0;
+    W.key_w++;
+}
+
+#define F0(n, a) {n, a, 0, 0}
+#define FV(n, a, v) {n, a, 0, v}
+static const import_t win[] = {
+    {"timeGetTime", 0, f_time, 0}, {"QueryPerformanceCounter", 1, f_perf, 0}, {"Sleep", 1, f_sleep, 0},
+    {"ExitProcess", 1, f_exit, 0}, {"ExitThread", 1, f_exit, 0},
+    {"VirtualAlloc", 4, f_valloc, 0}, {"VirtualFree", 3, f_vfree, 0},
+    {"TlsAlloc", 0, f_tlsalloc, 0}, {"TlsGetValue", 1, f_tlsget, 0}, {"TlsSetValue", 2, f_tlsset, 0}, FV("TlsFree", 1, 1),
+    {"GetCommandLineA", 0, f_cmdline, 0}, {"GetEnvironmentStrings", 0, f_env, 0}, {"GetModuleFileNameA", 3, f_modname, 0},
+    {"GetCurrentDirectoryA", 2, f_getdir, 0}, FV("SetCurrentDirectoryA", 1, 1),
+    {"CreateFileA", 7, f_createfile, 0}, {"CloseHandle", 1, f_close, 0}, {"ReadFile", 5, f_read, 0}, {"WriteFile", 5, f_write, 0},
+    {"SetFilePointer", 4, f_seek, 0}, {"GetFileType", 1, f_filetype, 0}, {"GetStdHandle", 1, f_stdhandle, 0}, FV("SetStdHandle", 2, 1),
+    {"GetLastError", 0, f_lasterror, 0}, {"GetStartupInfoA", 1, f_startupinfo, 0}, {"GetTimeZoneInformation", 1, f_tz, 0},
+    {"CreateThread", 6, f_thread, 0}, {"GetSystemMetrics", 1, f_metrics, 0}, {"wsprintfA", -1, f_wsprintf, 0},
+    FV("GetModuleHandleA", 1, X86_BASE), FV("GetVersion", 0, 0xC0000004u), F0("LoadLibraryA", 1), F0("GetProcAddress", 2),
+    FV("GetCurrentProcess", 0, 0xffffffffu), FV("GetCurrentProcessId", 0, 7), FV("GetCurrentThread", 0, 0xfffffffeu), FV("GetCurrentThreadId", 0, 1),
+    FV("SetPriorityClass", 2, 1), FV("SetThreadPriority", 2, 1), FV("CreateEventA", 4, 0x210), FV("SetEvent", 1, 1),
+    FV("CreateMutexA", 3, 0x211), F0("OpenMutexA", 3), FV("ReleaseMutex", 1, 1), F0("WaitForSingleObject", 2),
+    F0("InitializeCriticalSection", 1), F0("EnterCriticalSection", 1), F0("LeaveCriticalSection", 1),
+    F0("CreateProcessA", 10), F0("DeleteFileA", 1), FV("FindFirstFileA", 2, 0xffffffffu), F0("FindNextFileA", 2), F0("FindClose", 1),
+    F0("DosDateTimeToFileTime", 3), F0("FileTimeToDosDateTime", 3), F0("FileTimeToLocalFileTime", 2), F0("LocalFileTimeToFileTime", 2),
+    F0("GetConsoleMode", 2), F0("SetConsoleMode", 2), FV("SetConsoleCtrlHandler", 2, 1), F0("ReadConsoleInputA", 4), F0("WriteConsoleA", 5), F0("RtlUnwind", 4),
+    {"RegOpenKeyExA", 5, f_regopen, 0}, {"RegCreateKeyExA", 9, f_regcreate, 0}, {"RegQueryValueExA", 6, f_regget, 0},
+    {"RegSetValueExA", 6, f_regset, 0}, F0("RegCloseKey", 1), F0("RegDeleteValueA", 2),
+    FV("RegisterWindowMessageA", 1, 0xC001), F0("BroadcastSystemMessage", 5), F0("PeekMessageA", 5), F0("TranslateMessage", 1), F0("DispatchMessageA", 1),
+    {"DefWindowProcA", 4, f_defproc, 0}, F0("CallWindowProcA", 5), FV("CreateWindowExA", 12, 0x220), FV("RegisterClassA", 1, 1), FV("DestroyWindow", 1, 1),
+    FV("ShowWindow", 2, 1), FV("UpdateWindow", 1, 1), FV("LoadImageA", 6, 0x221), FV("LoadIconA", 2, 0x221), F0("SetCursor", 1), FV("SetCursorPos", 2, 1),
+    FV("ShowCursor", 1, 0xffffffffu), FV("SetForegroundWindow", 1, 1), FV("GetActiveWindow", 0, 0x220), FV("SystemParametersInfoA", 4, 1),
+    FV("GetDC", 1, 0x222), FV("ReleaseDC", 2, 1), F0("SetBkColor", 2), F0("SetTextColor", 2), FV("TextOutA", 5, 1),
+    {"joyGetNumDevs", 0, f_pressed, 0}, FV("joyGetDevCapsA", 3, 165), FV("joyGetPosEx", 2, 165),
+    {"DirectDrawCreate", 3, dd_create, 0}, {"DirectInputCreateA", 4, di_create, 0},
+    {"ACreateAudioVoice", 1, a_create, 0}, {"ADestroyAudioVoice", 1, a_destroy, 0}, {"ACreateAudioData", 1, a_data, 0}, {"ADestroyAudioData", 1, a_freedata, 0},
+    {"APrimeVoice", 2, a_prime, 0}, {"AStartVoice", 1, a_start, 0}, {"AStopVoice", 1, a_stop, 0}, {"ASetVoiceFrequency", 2, a_rate, 0},
+    {"ASetVoiceVolume", 2, a_vol, 0}, {"ASetVoicePanning", 2, a_pan, 0}, {"AGetVoicePosition", 2, a_pos, 0}, {"AGetVoicePanning", 2, a_getpan, 0},
+    {"AGetVoiceStatus", 2, a_status, 0}, {"AGetAudioDevCaps", 2, a_caps, 0}, FV("AGetVersion", 0, 0x101), F0("AOpenAudio", 1), F0("AOpenVoices", 1),
+    F0("ACloseAudio", 0), F0("AWriteAudioData", 3),
+    {0, 0, 0, 0},
+};
+
+#define U {"QueryInterface", 3, dd_query, 0}, {"AddRef", 1, c_one, 0}, {"Release", 1, c_ok, 0}
+#define OK(n, a) {n, a, c_ok, 0}
+#define NO(n, a) {n, a, c_bad, 0}
+static const import_t vt_dd[] = {U, OK("Compact", 1), {"CreateClipper", 4, dd_clipper, 0}, {"CreatePalette", 5, dd_palette, 0}, {"CreateSurface", 4, dd_surface, 0},
+    NO("DuplicateSurface", 3), NO("EnumDisplayModes", 5), NO("EnumSurfaces", 5), OK("FlipToGDISurface", 1), NO("GetCaps", 3), {"GetDisplayMode", 2, dd_getmode, 0},
+    NO("GetFourCCCodes", 3), NO("GetGDISurface", 2), {"GetMonitorFrequency", 2, dd_freq, 0}, {"GetScanLine", 2, dd_scan, 0}, {"GetVerticalBlankStatus", 2, dd_inblank, 0},
+    OK("Initialize", 2), OK("RestoreDisplayMode", 1), OK("SetCooperativeLevel", 3), {"SetDisplayMode", 6, dd_mode, 0}, {"WaitForVerticalBlank", 3, dd_wait, 0},
+    NO("GetAvailableVidMem", 4), {0, 0, 0, 0}};
+static const import_t vt_surf[] = {U, NO("AddAttachedSurface", 2), NO("AddOverlayDirtyRect", 2), {"Blt", 6, s_blt, 0}, NO("BltBatch", 4), {"BltFast", 6, s_bltfast, 0},
+    NO("DeleteAttachedSurface", 3), NO("EnumAttachedSurfaces", 3), NO("EnumOverlayZOrders", 4), {"Flip", 3, s_flip, 0}, {"GetAttachedSurface", 3, s_attached, 0},
+    OK("GetBltStatus", 2), NO("GetCaps", 2), NO("GetClipper", 2), NO("GetColorKey", 3), NO("GetDC", 2), OK("GetFlipStatus", 2), NO("GetOverlayPosition", 3),
+    NO("GetPalette", 2), NO("GetPixelFormat", 2), {"GetSurfaceDesc", 2, s_desc, 0}, OK("Initialize", 3), OK("IsLost", 1), {"Lock", 5, s_lock, 0}, OK("ReleaseDC", 2),
+    OK("Restore", 1), OK("SetClipper", 2), OK("SetColorKey", 3), NO("SetOverlayPosition", 3), OK("SetPalette", 2), OK("Unlock", 2), NO("UpdateOverlay", 6),
+    NO("UpdateOverlayDisplay", 2), NO("UpdateOverlayZOrder", 3), NO("GetDDInterface", 2), OK("PageLock", 2), OK("PageUnlock", 2), {0, 0, 0, 0}};
+static const import_t vt_pal[] = {U, NO("GetCaps", 2), {"GetEntries", 5, p_get, 0}, OK("Initialize", 4), {"SetEntries", 5, p_set, 0}, {0, 0, 0, 0}};
+static const import_t vt_clip[] = {U, NO("GetClipList", 4), NO("GetHWnd", 2), OK("Initialize", 3), NO("IsClipListChanged", 2), OK("SetClipList", 3), OK("SetHWnd", 3), {0, 0, 0, 0}};
+static const import_t vt_di[] = {U, {"CreateDevice", 4, di_device, 0}, OK("EnumDevices", 5), NO("GetDeviceStatus", 2), NO("RunControlPanel", 3), OK("Initialize", 3), {0, 0, 0, 0}};
+static const import_t vt_dev[] = {U, NO("GetCapabilities", 2), OK("EnumObjects", 4), NO("GetProperty", 3), OK("SetProperty", 3), OK("Acquire", 1), OK("Unacquire", 1),
+    {"GetDeviceState", 3, dev_state, 0}, {"GetDeviceData", 5, dev_data, 0}, OK("SetDataFormat", 2), OK("SetEventNotification", 2), OK("SetCooperativeLevel", 3),
+    NO("GetObjectInfo", 4), NO("GetDeviceInfo", 2), NO("RunControlPanel", 3), OK("Initialize", 4), {0, 0, 0, 0}};
+
+static const import_t *hle[256];
+static uint32_t hle_add(const import_t *i)
+{
+    if (W.hle_count == 256) { werror("too many Windows functions"); return 0; }
+    hle[W.hle_count] = i;
+    return X86_HLE_BASE + W.hle_count++;
+}
+static uint32_t vtable(const import_t *t)
+{
+    int n = 0;
+    while (t[n].name) n++;
+    uint32_t a = object(1, n);
+    for (int i = 0; i < n; i++) x86_w32(a + i * 4, hle_add(&t[i]));
+    return a;
+}
+
+void x86_hle(x86_t *c, uint32_t n)
+{
+    const import_t *i = n < W.hle_count ? hle[n] : 0;
+    if (!i) { werror("call to %08x", (unsigned)(X86_HLE_BASE + n)); return; }
+    static const import_t *last;
+    if (winpin_trace && i != last && i->fn != f_time) printf("[%s(%x, %x, %x) from %x]\n", i->name, (unsigned)A(0), (unsigned)A(1), (unsigned)A(2), (unsigned)x86_r32(c->r[ESP]));
+    last = i;
+    uint32_t v = i->fn ? i->fn() : i->value;
+    c->r[EAX] = v;
+    c->eip = x86_r32(c->r[ESP]);
+    c->r[ESP] += 4 + (i->args > 0 ? i->args * 4 : 0);
+    if (W.cur && W.thread[W.cur].sleeping) x86m.stop = true;
+}
+
+static uint32_t rd(const uint8_t *p, int n) { uint32_t v = 0; memcpy(&v, p, n); return v; }
+
+static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
+{
+    uint8_t h[1024];
+    FILE *f = open_file(exe);
+    if (!f) { werror("%s not found", exe); return false; }
+    size_t got = fread(h, 1, sizeof h, f);
+    uint32_t pe = got == sizeof h ? rd(h + 0x3c, 4) : 0;
+    if (!pe || pe > 600 || memcmp(h, "MZ", 2) || memcmp(h + pe, "PE\0\0", 4) || rd(h + pe + 4, 2) != 0x14c || rd(h + pe + 52, 4) != X86_BASE)
+    {
+        fclose(f);
+        werror("%s is not a table program", exe);
+        return false;
+    }
+    int n = rd(h + pe + 6, 2);
+    *entry = X86_BASE + rd(h + pe + 40, 4);
+    *end = X86_BASE + rd(h + pe + 80, 4);
+    uint32_t imp = rd(h + pe + 128, 4);
+    const uint8_t *s = h + pe + 24 + rd(h + pe + 20, 2);
+    for (int i = 0; i < n && s + 40 <= h + sizeof h; i++, s += 40)
+    {
+        if (!rd(s + 20, 4) || !memcmp(s, ".reloc", 6) || !memcmp(s, ".rsrc", 5)) continue;
+        uint32_t len = rd(s + 16, 4);
+        uint8_t *to = x86_ptr(X86_BASE + rd(s + 12, 4), len);
+        if (!to || fseek(f, rd(s + 20, 4), SEEK_SET) || fread(to, 1, len, f) != len) { fclose(f); werror("%s is damaged", exe); return false; }
+    }
+    fclose(f);
+    for (uint32_t d = X86_BASE + imp; imp && x86_r32(d + 12); d += 20)
+    {
+        uint32_t look = x86_r32(d) ? x86_r32(d) : x86_r32(d + 16), at = x86_r32(d + 16);
+        for (uint32_t k = 0, v; (v = x86_r32(X86_BASE + look + k)); k += 4)
+        {
+            const char *name = v >> 31 ? "?" : S(X86_BASE + v + 2);
+            const import_t *i = win;
+            while (i->name && strcmp(i->name, name)) i++;
+            if (!i->name) { werror("Windows function %s is missing", name); return false; }
+            x86_w32(X86_BASE + at + k, hle_add(i));
+        }
+    }
+    return !x86m.error;
+}
+
+bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
+{
+    memset(&W, 0, sizeof W);
+    memset(&x86m, 0, sizeof x86m);
+    object(0, 0);
+    snprintf(W.folder, sizeof W.folder, "%s", folder);
+    x86m.mem = calloc(1, mem_size);
+    x86m.size = mem_size;
+    W.page_map = calloc(1, mem_size / PAGE);
+    if (!x86m.mem || !W.page_map) { werror("not enough memory"); return false; }
+    uint32_t entry, end;
+    if (!load_exe(exe, &entry, &end)) return false;
+    W.heap_start = (end + PAGE - 1) & ~(PAGE - 1);
+    if (W.heap_start - X86_BASE + STACK_SIZE * 2 > mem_size) { werror("not enough memory"); return false; }
+    W.heap_pages = (mem_size - (W.heap_start - X86_BASE)) / PAGE;
+    W.screen.width = 640;
+    W.screen.height = 480;
+    W.screen.palette = W.palette;
+    W.vt_dd = vtable(vt_dd); W.vt_surf = vtable(vt_surf); W.vt_pal = vtable(vt_pal);
+    W.vt_clip = vtable(vt_clip); W.vt_di = vtable(vt_di); W.vt_dev = vtable(vt_dev);
+    W.cmdline = galloc(PAGE);
+    snprintf(x86_ptr(W.cmdline, 300), 300, "C:\\PIN\\%s", exe);
+    W.envs = W.cmdline + 512;
+    x86_t *c = &W.thread[0].cpu;
+    x86_init(c);
+    uint32_t st = galloc(STACK_SIZE), teb = W.cmdline + 1024;
+    c->r[ESP] = st + STACK_SIZE - 64;
+    c->fs_base = teb;
+    x86_w32(teb, 0xffffffffu);
+    x86_w32(teb + 4, st + STACK_SIZE);
+    x86_w32(teb + 8, st);
+    x86_w32(teb + 24, teb);
+    x86_push(c, X86_RETURN);
+    c->eip = entry;
+    W.thread[0].used = true;
+    return !W.error[0];
+}
+
+void winpin_close(void)
+{
+    for (int i = 0; i < FILES; i++) if (W.file[i]) fclose(W.file[i]);
+    free(x86m.mem);
+    free(W.page_map);
+    x86m.mem = 0;
+    W.page_map = 0;
+}
+
+const char *winpin_error(void)
+{
+    if (x86m.error && !W.error[0])
+        snprintf(W.error, sizeof W.error, "%s: %08x (program at %08x)", x86m.error, (unsigned)x86m.error_at, (unsigned)W.thread[W.cur].cpu.eip);
+    return W.error[0] ? W.error : 0;
+}
+
+bool winpin_frame(void)
+{
+    if (W.ended || x86m.error) return false;
+    for (int t = 1; t < THREADS; t++)
+        if (W.thread[t].used)
+        {
+            W.thread[t].sleeping = false;
+            switch_to(t);
+            x86m.stop = false;
+            x86_run(CPU, 5000000);
+            if (CPU->eip == X86_RETURN) W.thread[t].used = false;
+            if (x86m.error || W.ended) return false;
+        }
+    switch_to(0);
+    W.vblank = false;
+    x86m.stop = false;
+    x86_run(CPU, 400000000);
+    W.ms += 1000.0 / WINPIN_FPS;
+    if (W.primary)
+    {
+        W.screen.pitch = x86_r32(W.primary + 12);
+        W.screen.pixels = x86_ptr(x86_r32(W.primary + 16), W.screen.pitch * W.screen.height);
+    }
+    if (CPU->eip == X86_RETURN) W.ended = true;
+    return !x86m.error && !W.ended;
+}
+
+const winpin_screen_t *winpin_screen(void) { return &W.screen; }
+
+winpin_stats_t winpin_stats(void)
+{
+    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes};
+    for (int i = 0; i < THREADS; i++) s.instructions += W.thread[i].cpu.count;
+    return s;
+}
