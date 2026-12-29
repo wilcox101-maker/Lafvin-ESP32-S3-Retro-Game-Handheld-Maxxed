@@ -25,7 +25,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 |---|---|---|---|
 | NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | SNES tried: full speed in Super Mario World |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
-| Arcade tab, your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man plays. Most others have no result yet |
+| Arcade tab, 27 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man plays. Most others have no result yet |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
@@ -44,6 +44,34 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | No result yet |
 | Bluetooth LE game controllers | No | Yes, off until switched on | No result yet |
 | Battery gauge (two resistors) | No | Build option | No result yet |
+
+### Game Boy Advance
+
+The emulator is gpSP, by Exophase and later contributors. What makes it quick enough for this chip is pjcau's
+translator, which turns the game's ARM code into the ESP32-S3's own Xtensa code while it runs. Neither is this
+project's work; the [GBA guide](docs/lafvin/gba.md#where-it-comes-from) gives every source and licence.
+
+This build fits them to the kit:
+
+- OPTION is L and MENU is R. Hold both for half a second to reach the menus.
+- The picture starts scaled to fit when the screen runs at 80 MHz, and unscaled at 40 MHz.
+- Games too big for the 3 MB memory cache are read from the card in pieces as they play.
+
+Seen on the kit at 80 MHz, scaled to fit: Apotris "runs great"; Butano Fighter emulates 48 to 60 frames a second and
+draws 20 to 30; Varooom 3D runs at about 72% speed.
+
+### Screen at 80 MHz
+
+MENU > Bench > Screen speed doubles the speed of the screen link. It is optional and off by default.
+
+| | Full 320x240 picture |
+|---|---|
+| 40 MHz (stock, and the default here) | about 31 ms, calculated |
+| 80 MHz | 16.5 ms, measured on the kit |
+
+On the owner's kit the picture is clean, and Super Mario World went from a little slow to full speed. Both speeds are
+beyond the ST7789V datasheet's rating, so another kit may show glitches. The first start at 80 MHz is a trial: if the
+picture is wrong, switching off and on goes back to 40 MHz.
 
 ## Screenshots
 
