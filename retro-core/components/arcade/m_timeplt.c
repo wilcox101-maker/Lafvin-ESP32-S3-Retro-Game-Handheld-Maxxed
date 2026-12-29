@@ -336,7 +336,7 @@ static void audio(int16_t *out, int count)
     ay_mix(&S->ay[1], SOUND_CLOCK, mix, count, arc.sample_rate);
     for (int i = 0; i < count; i++)
     {
-        int32_t v = MUTE ? 0 : mix[i] / 2;
+        int32_t v = MUTE ? 0 : mix[i] * 9 / 10; // MAME's level: three outputs a chip at 0.6 each
         out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
     }
 }
