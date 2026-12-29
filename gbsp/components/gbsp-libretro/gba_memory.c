@@ -390,6 +390,7 @@ bool gamepak_mini_materialized;
 #elif defined(XTENSA_ARCH) /* GBSP_BACKEND_VARIANT */
 u32 gamepak_size;           /* Size of the ROM in bytes */
 u32 gamepak_page_loads;     /* 32 KB ROM pages read from the SD card (diagnostics) */
+u32 gamepak_page_us;        /* time spent reading them, microseconds (diagnostics) */
 // We allocate in 1MB chunks.
 #else /* GBSP_BACKEND_VARIANT */
 u32 gamepak_size;           /* Size of the ROM in bytes */
@@ -2838,9 +2839,11 @@ u8 *load_gamepak_page(u32 physical_index)
 
 #elif defined(XTENSA_ARCH) /* GBSP_BACKEND_VARIANT */
 
+  const int64_t page_t0 = rg_system_timer();
   if (!gp_rom_read_at(gamepak_file_large, swap_location, 32 * 1024,
                       physical_index * (32 * 1024), gamepak_disk_size))
     RG_PANIC("ROM page read failed");
+  gamepak_page_us += (u32)(rg_system_timer() - page_t0);
 
   // Map it to the read handlers now
   map_rom_entry(read, physical_index, swap_location, gamepak_size >> 15);

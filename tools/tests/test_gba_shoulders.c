@@ -16,7 +16,10 @@ static int stored = -1, has_lr;
 static bool rg_input_key_is_present(int key) { return has_lr; }
 static int rg_settings_get_number(int ns, const char *key, int def) { return stored < 0 ? def : stored; }
 static void rg_settings_set_number(int ns, const char *key, int value) { stored = value; }
-static intptr_t rg_gui_dialog(const char *title, const rg_gui_option_t *options, int sel) { return RG_KEY_MENU; }
+static int mutes, muted;
+static void rg_audio_set_mute(bool m) { mutes++; muted = m; }
+static int dialog_muted = -1;
+static intptr_t rg_gui_dialog(const char *title, const rg_gui_option_t *options, int sel) { dialog_muted = muted; return RG_KEY_MENU; }
 
 #define GBSP_SHOULDERS_TEST
 #include "../../gbsp/main/gbsp_shoulders.h"
@@ -49,6 +52,7 @@ int main(void)
     for (int i = 0; i < GBSP_SHOULDER_HOLD_FRAMES - 1; i++) gbsp_shoulders_map(both, &chord);
     CHECK(!chord, "a break in the hold starts the count again");
     CHECK(gbsp_shoulders_chooser() == RG_KEY_MENU, "chooser hands back the picked menu key");
+    CHECK(dialog_muted == 1 && muted == 0 && mutes == 2, "sound is muted while the chooser is up and back on after");
 
     gbsp_shoulders_on = 0;
     CHECK(gbsp_shoulders_map(both, &chord) == both && !chord, "switched off: MENU and OPTION pass untouched");
