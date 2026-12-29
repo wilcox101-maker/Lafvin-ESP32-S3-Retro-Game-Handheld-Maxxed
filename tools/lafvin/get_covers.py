@@ -54,7 +54,7 @@ SYSTEMS = {
 }
 # Arcade sets are named by short codes; these are the titles of the ones this firmware plays
 ARCADE = {
-    "puckman": "Puck Man", "pacman": "Pac-Man", "mspacman": "Ms. Pac-Man", "mspacmab": "Ms. Pac-Man",
+    "puckman": "Puck Man", "pacman": "Pac-Man (Midway)", "mspacman": "Ms. Pac-Man", "mspacmab": "Ms. Pac-Man",
     "pacplus": "Pac-Man Plus", "crush": "Crush Roller", "eyes": "Eyes", "mrtnt": "Mr. TNT", "lizwiz": "Lizard Wizard",
     "ponpoko": "Ponpoko", "dremshpr": "Dream Shopper", "vanvan": "Van-Van Car", "galaga": "Galaga",
     "galagao": "Galaga", "galagamw": "Galaga", "digdug": "Dig Dug", "digdug1": "Dig Dug", "digdugat": "Dig Dug",
@@ -315,7 +315,7 @@ def main(argv=None):
                 elif hand:
                     fits = index.find([("by hand", hand)], hand)
                 else:
-                    fits = index.find([("file name", stem)] + ([("checksum", known)] if known else []), title)
+                    fits = index.find([("file name", stem)] + ([("title", title)] if system == "arc" else []) + ([("checksum", known)] if known else []), title)
                 errors = []
                 for art, how in fits[:8]:
                     try:
