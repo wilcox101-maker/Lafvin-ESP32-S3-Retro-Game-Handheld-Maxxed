@@ -155,12 +155,19 @@ a real hit to the original code, so the bounces are still the game's own. Their 
 ESP32-S3's hardware: one addition or multiplication rounded at once gives the same bits as the original. The compiler
 must not join the two into one step, hence `-ffp-contract=off`.
 
-Checked on the PC, with 4 MB in memory: all 40 tables, 3,800 frames, same pictures and same sound as before; 37 tables
-over 8,000 frames of a second script, same pictures with and without. The 38th, Spider, stops with a bad address in
-that script, with or without the native routines: an open fault, not from this change. Work in play, average over the
-38 tables: 59,000 x86 instructions a frame before, 24,000 now (112,000 at most in one frame). The routines share one
+Checked on the PC, with 4 MB in memory: all 40 tables, two scripts of 3,800 and 5,000 frames, same pictures and same
+sound with and without the native routines (Eval and World War stop while loading, as before). Work in play, average over the
+38 tables that play: 23,000 x86 instructions a frame, against 156,000 with nothing native (116,000 at most in one frame). The routines share one
 buffer and the settings table moved to PSRAM, so the firmware needs less internal RAM than before. **Not run on a
 kit.**
+
+## The refresh rate
+
+A table measures the screen's refresh rate when it starts (`ProfileDisplay`) and moves everything by 56 / rate a
+picture, always in 6 steps. Up to image .14 the stand-in for the screen's clock let a refresh pass on every look at
+it, so the tables measured 26 Hz, moved 2.3 times too far a picture, and a fast ball could step over a trigger: Spider's
+ball left the table that way and the program stopped with a bad address. Now refreshes come every 1/60 s of the game's
+own time and the tables take 60 Hz. Speeds seen on a kit before this are not comparable with later ones.
 
 ## Loading
 

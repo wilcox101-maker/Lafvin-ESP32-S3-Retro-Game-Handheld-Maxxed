@@ -589,7 +589,7 @@ static uint32_t dd_inblank(void)
     if (n & 1) vblank();
     return 0;
 }
-static uint32_t dd_wait(void) { vblank(); return 0; }
+static uint32_t dd_wait(void) { if (A(1) != 4) vblank(); return 0; }       // 4: for the end of a refresh, which is over at once
 static uint32_t s_lock(void) { describe(A(2), A(0)); return 0; }
 static uint32_t s_desc(void) { describe(A(1), A(0)); return 0; }
 static uint32_t s_attached(void) { x86_w32(A(2), x86_r32(A(0) + 20)); return 0; }
@@ -1563,6 +1563,11 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     free(W.names);
     memset(&W, 0, sizeof W);
     memset(mem_kind, 0, sizeof mem_kind);
+    // A table measures the refresh rate and moves the ball 56 / rate a picture (kernel.CPP startup). It takes the rate
+    // it stored last time when the two are within 5 Hz, so a measurement that is off by one does not count.
+    char rate[8];
+    snprintf(rate, sizeof rate, "%d", WINPIN_FPS);
+    winpin_setting("Refresh rate", rate);
     object(0, 0);
     snprintf(W.folder, sizeof W.folder, "%s", folder);
     bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
@@ -1645,7 +1650,7 @@ int winpin_step(uint64_t budget)
     x86_run(CPU, budget);
     W.midframe = !W.vblank && !W.ended && !x86m.error && CPU->eip != X86_RETURN;
     if (W.midframe) return 0;
-    W.ms += 1000.0 / WINPIN_FPS;
+    W.ms = (floor(W.ms * WINPIN_FPS / 1000.0) + 1) * 1000.0 / WINPIN_FPS;      // to the next refresh, whatever time the frame took itself
     if (W.primary)
     {
         W.screen.pitch = x86_r32(W.primary + 12);
