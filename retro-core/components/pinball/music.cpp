@@ -25,6 +25,7 @@ namespace
 	};
 
 	const float ATTACK = 0.006f; // Seconds
+	const int CHUNK = 16;        // Samples worked out in one go (0.7 ms); notes start and stop between chunks
 
 	enum kind : uint8_t { K_OFF, K_BASS, K_GUITAR, K_VIBES, K_PAD, K_KICK, K_TOM, K_SNARE, K_STICK, K_HAT, K_CRASH };
 
@@ -33,7 +34,7 @@ namespace
 		kind what;
 		uint8_t channel, note;
 		bool held;
-		float phase, mod_phase; // 0 to 1
+		uint32_t phase, mod_phase; // The whole range is one cycle
 		float freq;             // Hz, before the channel's pitch bend
 		float level;            // From velocity and channel volume
 		float amp, index;       // Loudness and FM depth now
@@ -250,92 +251,167 @@ namespace
 			rewind(); // The tune goes round
 	}
 
-	float render(voice& v, float dt)
+	// What is left after "x" of a decay that runs at 1 a unit: exp(-x) for the small steps used here
+	float left(float x)
 	{
+		return 1.f - x + x * x * 0.5f;
+	}
+
+	uint32_t step_of(float cycles)
+	{
+		return static_cast<uint32_t>(cycles * 4294967296.f);
+	}
+
+	// Adds "count" samples (CHUNK at most) of one voice to "out". Loudness, FM depth and pitch are worked out once a
+	// call; the first two are drawn as straight lines across it, so the loops only look up and add. Working all of
+	// it out for every sample took most of the time this engine used (Skulduggery: 86% busy on the kit)
+	void render(voice& v, float* out, int count, float dt)
+	{
+		const float span = count * dt;
+		const float amp0 = v.amp, index0 = v.index, age0 = v.age;
 		float f = v.freq * channels[v.channel].bend;
-		float out = 0;
-		v.age += dt;
+		float gain0 = v.level, gain1 = v.level;
+		float mod = 0; // The modulator's pitch, as a multiple of the note's; 0 for the drums
+		v.age += span;
 		switch (v.what)
 		{
 		case K_BASS:
 			// A growl that mellows: modulator at the note's own pitch, depth falling away. The note dies down
 			// while held and lets go over a tenth of a second, as a General MIDI synth bass does
-			v.index += (0.8f - v.index) * dt * 12.f;
-			v.amp *= 1.f - dt * (v.held ? 3.5f : 22.f);
-			v.mod_phase += f * dt;
-			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * 0.9f;
+			v.index = 0.8f + (v.index - 0.8f) * left(span * 12.f);
+			v.amp *= left(span * (v.held ? 3.5f : 22.f));
+			mod = 1.f;
+			gain0 *= 0.9f;
+			gain1 *= 0.9f;
 			break;
 		case K_GUITAR:
 			// Plucked and damped. It keeps some of its overtones to the end: left to fade to a pure tone,
 			// the high notes of the tune came out as plinks
-			v.index += (0.9f - v.index) * dt * 25.f;
-			v.amp *= 1.f - dt * (v.held ? 14.f : 30.f);
-			v.mod_phase += f * dt;
-			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * 1.1f;
+			v.index = 0.9f + (v.index - 0.9f) * left(span * 25.f);
+			v.amp *= left(span * (v.held ? 14.f : 30.f));
+			mod = 1.f;
+			gain0 *= 1.1f;
+			gain1 *= 1.1f;
 			break;
 		case K_VIBES:
 			// A bar struck: modulator four times up for the ring, which is gone in a tenth of a second and
 			// leaves a nearly pure note, a slow wobble, a long fade
-			v.index *= 1.f - dt * 14.f;
-			v.amp *= 1.f - dt * (v.held ? 2.5f : 8.f);
-			v.mod_phase += f * 4.f * dt;
-			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * (0.8f + 0.2f * wave(v.age * 5.f));
+			v.index *= left(span * 14.f);
+			v.amp *= left(span * (v.held ? 2.5f : 8.f));
+			mod = 4.f;
+			gain0 *= 0.8f + 0.2f * wave(age0 * 5.f);
+			gain1 *= 0.8f + 0.2f * wave(v.age * 5.f);
 			break;
 		case K_PAD:
-			v.amp = v.held ? v.amp : v.amp - dt * 8.f;
-			v.mod_phase += f * dt;
-			out = wave(v.phase + v.index * wave(v.mod_phase) * (1.f / PI2)) * 0.6f;
+			v.amp = v.held ? v.amp : std::max(v.amp - span * 8.f, 0.f);
+			mod = 1.f;
+			gain0 *= 0.6f;
+			gain1 *= 0.6f;
 			break;
 		case K_KICK:
 			f = 50.f + v.index;
-			v.index *= 1.f - dt * 35.f;
-			v.amp *= 1.f - dt * 14.f;
-			out = wave(v.phase) * 1.3f;
+			v.index *= left(span * 35.f);
+			v.amp *= left(span * 14.f);
+			gain0 *= 1.3f;
+			gain1 *= 1.3f;
 			break;
 		case K_TOM:
 			f = v.freq * (1.f + v.index);
-			v.index *= 1.f - dt * 25.f;
-			v.amp *= 1.f - dt * 10.f;
-			out = wave(v.phase);
+			v.index *= left(span * 25.f);
+			v.amp *= left(span * 10.f);
 			break;
 		case K_SNARE:
-		{
 			f = 185.f;
-			v.amp *= 1.f - dt * 18.f;
-			// Noise with the top taken off, over the drum's own note
-			float n = noise();
-			out = (n + last_snare) * 0.3f + wave(v.phase) * 0.5f;
-			last_snare = n;
+			v.amp *= left(span * 18.f);
 			break;
-		}
 		case K_STICK:
 			f = 1700.f;
-			v.amp *= 1.f - dt * 70.f;
-			out = wave(v.phase) * 0.6f + noise() * 0.2f;
+			v.amp *= left(span * 70.f);
 			break;
 		case K_HAT:
+			v.amp *= left(span * 55.f);
+			break;
 		case K_CRASH:
-		{
-			// Noise with the low part taken out
-			float n = noise();
-			out = (n - last_noise) * 0.6f;
-			last_noise = n;
-			v.amp *= 1.f - dt * (v.what == K_HAT ? 55.f : 4.f);
+			v.amp *= left(span * 4.f);
 			break;
-		}
 		default:
-			break;
+			return;
 		}
-		v.phase += f * dt;
-		if (v.phase >= 1.f)
-			v.phase -= static_cast<int>(v.phase);
-		if (v.mod_phase >= 1.f)
-			v.mod_phase -= static_cast<int>(v.mod_phase);
+		// The pitched parts come in over a few thousandths of a second instead of with a click
+		if (v.what <= K_PAD)
+		{
+			gain0 *= std::min(age0 * (1.f / ATTACK), 1.f);
+			gain1 *= std::min(v.age * (1.f / ATTACK), 1.f);
+		}
+		float gain = gain0 * amp0;
+		const float gain_step = (gain1 * v.amp - gain) / count;
+		const uint32_t step = step_of(f * dt);
+		uint32_t phase = v.phase;
+
+		if (mod > 0)
+		{
+			// Places in the sine table with 8 bits of fraction
+			const float scale = (256 << SINE_BITS) / PI2;
+			float depth = index0 * scale;
+			const float depth_step = (v.index * scale - depth) / count;
+			const uint32_t mod_step = step * static_cast<uint32_t>(mod);
+			uint32_t mod_phase = v.mod_phase;
+			for (int n = 0; n < count; n++)
+			{
+				mod_phase += mod_step;
+				int push = static_cast<int>(depth * sine[mod_phase >> (32 - SINE_BITS)]);
+				int place = (static_cast<int>(phase >> (24 - SINE_BITS)) + push) >> 8;
+				out[n] += gain * sine[place & ((1 << SINE_BITS) - 1)];
+				phase += step;
+				gain += gain_step;
+				depth += depth_step;
+			}
+			v.mod_phase = mod_phase;
+		}
+		else if (v.what == K_KICK || v.what == K_TOM)
+		{
+			for (int n = 0; n < count; n++)
+			{
+				out[n] += gain * sine[phase >> (32 - SINE_BITS)];
+				phase += step;
+				gain += gain_step;
+			}
+		}
+		else if (v.what == K_SNARE)
+		{
+			// Noise with the top taken off, over the drum's own note
+			for (int n = 0; n < count; n++)
+			{
+				float hiss = noise();
+				out[n] += gain * ((hiss + last_snare) * 0.3f + sine[phase >> (32 - SINE_BITS)] * 0.5f);
+				last_snare = hiss;
+				phase += step;
+				gain += gain_step;
+			}
+		}
+		else if (v.what == K_STICK)
+		{
+			for (int n = 0; n < count; n++)
+			{
+				out[n] += gain * (sine[phase >> (32 - SINE_BITS)] * 0.6f + noise() * 0.2f);
+				phase += step;
+				gain += gain_step;
+			}
+		}
+		else
+		{
+			// Hat and crash: noise with the low part taken out
+			for (int n = 0; n < count; n++)
+			{
+				float hiss = noise();
+				out[n] += gain * (hiss - last_noise) * 0.6f;
+				last_noise = hiss;
+				gain += gain_step;
+			}
+		}
+		v.phase = phase;
 		if (v.amp < 0.002f)
 			v.what = K_OFF;
-		// The pitched parts come in over a few thousandths of a second instead of with a click
-		float attack = v.what <= K_PAD && v.age < ATTACK ? v.age * (1.f / ATTACK) : 1.f;
-		return out * v.amp * v.level * attack;
 	}
 }
 
@@ -363,21 +439,26 @@ void pin_music_mix(int16_t* out, int count)
 	if (!playing || !enabled || file.empty())
 		return;
 	const float dt = 1.f / rate;
-	for (int n = 0; n < count; n++)
+	for (int done = 0; done < count;)
 	{
-		tick_debt += division * 1e6f / (static_cast<float>(tempo) * rate);
+		const int part = std::min(count - done, CHUNK);
+		tick_debt += part * (division * 1e6f / (static_cast<float>(tempo) * rate));
 		while (tick_debt >= 1.f)
 		{
 			tick_debt -= 1.f;
 			tick();
 		}
-		float sum = 0;
+		float sum[CHUNK] = {};
 		for (auto& v : voices)
 			if (v.what != K_OFF)
-				sum += render(v, dt);
+				render(v, sum, part, dt);
 		// Under the sound effects
-		int sample = out[n] + static_cast<int>(sum * 5000.f);
-		out[n] = static_cast<int16_t>(sample > 32767 ? 32767 : sample < -32768 ? -32768 : sample);
+		for (int n = 0; n < part; n++)
+		{
+			int sample = out[done + n] + static_cast<int>(sum[n] * 5000.f);
+			out[done + n] = static_cast<int16_t>(sample > 32767 ? 32767 : sample < -32768 ? -32768 : sample);
+		}
+		done += part;
 	}
 }
 
