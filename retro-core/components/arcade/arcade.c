@@ -147,18 +147,51 @@ static inline __attribute__((always_inline)) void draw(uint8_t *fb, int pitch, c
         const uint8_t *s = src + (flipy ? h - 1 - j : j) * w + (flipx ? w - 1 - x0 : x0);
         int step = flipx ? -1 : 1;
         uint8_t *d = fb + (y + j) * pitch + x + x0;
-        for (int i = x0; i <= x1; i++, s += step, d++)
-        {
-            uint8_t v = *s, pen = pens[v];
-            if (!mask || (skip < 0 ? v != 0 : pen != skip))
-                *d = pen;
-        }
+        // One loop for each kind, so that the kind is not asked again for every pixel
+        if (!mask)
+            for (int i = x0; i <= x1; i++, s += step)
+                *d++ = pens[*s];
+        else if (skip < 0)
+            for (int i = x0; i <= x1; i++, s += step, d++)
+            {
+                uint8_t v = *s;
+                if (v)
+                    *d = pens[v];
+            }
+        else
+            for (int i = x0; i <= x1; i++, s += step, d++)
+            {
+                uint8_t pen = pens[*s];
+                if (pen != skip)
+                    *d = pen;
+            }
     }
 }
 
 void ARC_HOT arc_draw(uint8_t *fb, int pitch, const arc_clip_t *clip, const arc_gfx_t *gfx, int code,
                         const uint8_t *pens, bool flipx, bool flipy, int x, int y)
 {
+    // A whole character of 8 columns, the case of nearly every call: eight pixels a row with nothing to test
+    int h = gfx->height;
+    if (gfx->width == 8 && x >= clip->x0 && x + 7 <= clip->x1 && y >= clip->y0 && y + h - 1 <= clip->y1)
+    {
+        const uint8_t *s = gfx->pixels + (code % gfx->count) * 8 * h + (flipy ? (h - 1) * 8 : 0);
+        int down = flipy ? -8 : 8;
+        uint8_t *d = fb + y * pitch + x;
+        if (flipx)
+            for (; h--; s += down, d += pitch)
+            {
+                d[0] = pens[s[7]], d[1] = pens[s[6]], d[2] = pens[s[5]], d[3] = pens[s[4]];
+                d[4] = pens[s[3]], d[5] = pens[s[2]], d[6] = pens[s[1]], d[7] = pens[s[0]];
+            }
+        else
+            for (; h--; s += down, d += pitch)
+            {
+                d[0] = pens[s[0]], d[1] = pens[s[1]], d[2] = pens[s[2]], d[3] = pens[s[3]];
+                d[4] = pens[s[4]], d[5] = pens[s[5]], d[6] = pens[s[6]], d[7] = pens[s[7]];
+            }
+        return;
+    }
     draw(fb, pitch, clip, gfx, code, pens, false, 0, flipx, flipy, x, y);
 }
 

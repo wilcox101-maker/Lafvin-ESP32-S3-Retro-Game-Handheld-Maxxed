@@ -161,8 +161,9 @@ and Commando (Sega) 224 x 256.
   sound chips and drawing routines stay there, and so do the first seven boards as they were measured on a kit.
   The boards added later (Scramble and Galaxian families, Rally-X and Jungler families, Bomb Jack, Time Pilot,
   Pooyan, Mr. Do!, Lady Bug, Space Invaders, Higemaru, Vulgus) now run their own frame and picture loops from
-  flash, which frees 11.4 KB and leaves 10.4 KB spare. None of those boards has had its speed measured on a kit,
-  before or after: the speed figure in MENU is the thing to note when each is first tried.
+  flash, which frees 11.4 KB and leaves 10.4 KB spare. Two later boards were measured on a kit, both with the build
+  just before this change: Time Pilot at full speed but 99% busy, Xevious at full speed and 72% busy. None has been
+  measured since, so the speed and busy figures in MENU are the things to note.
 - **Space Invaders runs its Intel 8080 program on the Z80 core.** The two processors differ in the parity flag after
   arithmetic, in decimal adjust after a subtraction, and in the opcodes the Z80 gave new meanings. A walk through
   every instruction the program can reach (1,627 of them) found none of those, and after a played game the
@@ -224,6 +225,10 @@ and Commando (Sega) 224 x 256.
 
 - `test_z80.c`: the Z80 passes ZEXALL (every documented and undocumented flag), and agrees with another Z80 core,
   superzazu/z80, on registers, flags, memory and cycle counts over 2.7 million random instructions.
+- `test_ay.c`: the AY-3-8910 mixer skips from one change of the output to the next; it gives the same samples and
+  leaves the same counters as a plain one that steps the chip tick by tick, over 1.2 million blocks with random
+  registers. On the PC the skipping takes Time Pilot from 5.4 to 3.4 billion processor instructions for 2,400 frames,
+  and drawing whole characters eight pixels at a time takes it to 2.4 billion.
 - `compare.py`: for every set, writes a made-up set (random graphics and colours, plus a small test program written
   for the purpose), runs it in this code and in MAME, and compares the picture pixel for pixel, normal and flipped,
   on its side and upright, along with the tone the sound chip plays and the effect of a save state. All sets give the
