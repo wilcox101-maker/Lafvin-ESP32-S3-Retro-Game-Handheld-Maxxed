@@ -1,6 +1,7 @@
 // 32-bit x86 user-mode interpreter, see x86.h.
 #include "x86.h"
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 x86_mem_t x86m;
@@ -19,30 +20,199 @@ static void fail(const char *why, uint32_t at)
     x86m.stop = true;
 }
 
-static inline uint8_t *P(uint32_t a, uint32_t n)
+// Built with -DX86_WATCH, every memory access is reported to the host (used by the memory tools)
+#ifdef X86_WATCH
+void x86_watch(uint32_t addr, uint32_t len);
+#define WATCH(a, n) x86_watch(a, n)
+#else
+#define WATCH(a, n)
+#endif
+
+// ---- memory: the program's address space is cut into 4 KB pages. Only `frames` of them are held in memory; the
+// rest wait in a swap file and are fetched when touched (clock / second chance). With enough frames for every
+// page nothing is ever swapped and page n simply lives at mem + n * 4096.
+
+#define PG X86_PAGE
+enum { P_SWAPPED = 1, P_DIRTY = 2, P_USED = 4 };
+
+static uint8_t bounce[32];         // stands in for a few bytes that lie across two pages
+static uint32_t pend_addr, pend_n;
+
+static uint8_t *fault(uint32_t page)
 {
+    x86_mem_t *m = &x86m;
+    uint32_t f;
+    if (m->frames_used < m->frames) f = m->frames_used++;
+    else
+    {
+        for (;;)
+        {
+            uint32_t v = m->frame_page[m->hand];
+            if (m->state[v] & P_USED) m->state[v] &= ~P_USED;
+            else break;
+            m->hand = (m->hand + 1) % m->frames;
+        }
+        f = m->hand;
+        m->hand = (m->hand + 1) % m->frames;
+        uint32_t v = m->frame_page[f];
+        if (m->state[v] & P_DIRTY)
+        {
+            if (fseek(m->swap, (long)v * PG, SEEK_SET) || fwrite(m->mem + (size_t)f * PG, 1, PG, m->swap) != PG) fail("swap file write failed", v * PG);
+            m->state[v] = P_SWAPPED;
+            m->page_writes++;
+        }
+        m->map[v] = 0;
+    }
+    uint8_t *p = m->mem + (size_t)f * PG;
+    if (m->state[page] & P_SWAPPED)
+    {
+        if (fseek(m->swap, (long)page * PG, SEEK_SET) || fread(p, 1, PG, m->swap) != PG) fail("swap file read failed", page * PG);
+        m->page_reads++;
+    }
+    else memset(p, 0, PG);
+    m->frame_page[f] = page;
+    m->map[page] = p;
+    return p;
+}
+
+static void flush(void)
+{
+    uint32_t a = pend_addr, n = pend_n;
+    pend_n = 0;
+    x86_copy_in(a, bounce, n);
+}
+
+static inline uint8_t *PX(uint32_t a, uint32_t n, uint32_t write)
+{
+    WATCH(a, n);
     uint32_t o = a - X86_BASE;
+    if (__builtin_expect(pend_n, 0)) flush();
     if (__builtin_expect(o > x86m.size - n, 0))
     {
         fail("bad address", a);
         memset(sink, 0, sizeof sink);
         return (uint8_t *)sink;
     }
-    return x86m.mem + o;
+    uint32_t page = o / PG, in = o % PG;
+    if (__builtin_expect(in + n > PG && !x86m.flat, 0))
+    {
+        x86_copy_out(bounce, a, n);
+        if (write) { pend_addr = a; pend_n = n; }
+        return bounce;
+    }
+    uint8_t *p = x86m.map[page];
+    if (__builtin_expect(!p, 0)) p = fault(page);
+    x86m.state[page] |= P_USED | write;
+    return p + in;
+}
+static inline uint8_t *P(uint32_t a, uint32_t n) { return PX(a, n, 0); }
+static inline uint8_t *PW(uint32_t a, uint32_t n) { return PX(a, n, P_DIRTY); }
+
+bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path)
+{
+    x86_mem_t *m = &x86m;
+    x86_mem_free();
+    uint32_t pages = size / PG;
+    m->frames = resident / PG;
+    if (m->frames >= pages) { m->frames = pages; m->flat = true; }
+    else if (m->frames < 16) return false;
+    m->mem = calloc(m->frames, PG);
+    m->map = calloc(pages, sizeof *m->map);
+    m->state = calloc(pages, 1);
+    m->frame_page = calloc(m->frames, sizeof *m->frame_page);
+    if (!m->mem || !m->map || !m->state || !m->frame_page) return false;
+    if (m->flat)
+    {
+        for (uint32_t i = 0; i < pages; i++) { m->map[i] = m->mem + (size_t)i * PG; m->frame_page[i] = i; }
+        m->frames_used = pages;
+    }
+    else
+    {
+        m->swap = swap_path ? fopen(swap_path, "w+b") : tmpfile();
+        if (!m->swap) return false;
+    }
+    m->size = size;
+    return true;
 }
 
-void *x86_ptr(uint32_t a, uint32_t n)
+void x86_mem_free(void)
+{
+    x86_mem_t *m = &x86m;
+    if (m->swap) fclose(m->swap);
+    free(m->mem); free(m->map); free(m->state); free(m->frame_page);
+    memset(m, 0, sizeof *m);
+    pend_n = 0;
+}
+
+bool x86_valid(uint32_t a, uint32_t n)
 {
     uint32_t o = a - X86_BASE;
-    return (n > x86m.size || o > x86m.size - n) ? 0 : x86m.mem + o;
+    return n <= x86m.size && o <= x86m.size - n;
+}
+
+// A pointer the host may use for `n` bytes right now: only when they lie in one page (always, when nothing swaps)
+void *x86_ptr(uint32_t a, uint32_t n)
+{
+    if (!x86_valid(a, n) || (!x86m.flat && (a - X86_BASE) % PG + n > PG)) return 0;
+    return PX(a, n ? n : 1, P_DIRTY);
+}
+
+bool x86_copy_out(void *to, uint32_t a, uint32_t n)
+{
+    if (!x86_valid(a, n)) return false;
+    WATCH(a, n);
+    for (uint8_t *d = to; n;)
+    {
+        uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
+        uint8_t *p = x86m.map[page];
+        if (!p) p = fault(page);
+        x86m.state[page] |= P_USED;
+        memcpy(d, p + in, k);
+        d += k; a += k; n -= k;
+    }
+    return true;
+}
+
+bool x86_copy_in(uint32_t a, const void *from, uint32_t n)
+{
+    if (!x86_valid(a, n)) return false;
+    WATCH(a, n);
+    for (const uint8_t *s = from; n;)
+    {
+        uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
+        uint8_t *p = x86m.map[page];
+        if (!p)
+        {
+            if (k == PG) x86m.state[page] = 0;     // the whole page is replaced: nothing to fetch
+            p = fault(page);
+        }
+        x86m.state[page] |= P_USED | P_DIRTY;
+        if (s) { memcpy(p + in, s, k); s += k; } else memset(p + in, 0, k);
+        a += k; n -= k;
+    }
+    return true;
+}
+
+// Fresh, zeroed memory: pages that are not in memory are simply forgotten
+bool x86_zero(uint32_t a, uint32_t n)
+{
+    if (!x86_valid(a, n)) return false;
+    while (n)
+    {
+        uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
+        if (k == PG && !x86m.map[page]) x86m.state[page] = 0;
+        else x86_copy_in(a, 0, k);
+        a += k; n -= k;
+    }
+    return true;
 }
 
 static inline uint32_t R8(uint32_t a) { return *P(a, 1); }
 static inline uint32_t R16(uint32_t a) { uint16_t v; memcpy(&v, P(a, 2), 2); return v; }
 static inline uint32_t R32(uint32_t a) { uint32_t v; memcpy(&v, P(a, 4), 4); return v; }
-static inline void W8(uint32_t a, uint32_t v) { *P(a, 1) = v; }
-static inline void W16(uint32_t a, uint32_t v) { uint16_t x = v; memcpy(P(a, 2), &x, 2); }
-static inline void W32(uint32_t a, uint32_t v) { memcpy(P(a, 4), &v, 4); }
+static inline void W8(uint32_t a, uint32_t v) { *PW(a, 1) = v; }
+static inline void W16(uint32_t a, uint32_t v) { uint16_t x = v; memcpy(PW(a, 2), &x, 2); }
+static inline void W32(uint32_t a, uint32_t v) { memcpy(PW(a, 4), &v, 4); }
 uint32_t x86_r32(uint32_t a) { return R32(a); }
 void x86_w32(uint32_t a, uint32_t v) { W32(a, v); }
 
@@ -271,8 +441,8 @@ static double fround(x86_t *c, double v)
 }
 static double rf32(uint32_t a) { float f; memcpy(&f, P(a, 4), 4); return f; }
 static double rf64(uint32_t a) { double f; memcpy(&f, P(a, 8), 8); return f; }
-static void wf32(uint32_t a, double v) { float f = (float)v; memcpy(P(a, 4), &f, 4); }
-static void wf64(uint32_t a, double v) { memcpy(P(a, 8), &v, 8); }
+static void wf32(uint32_t a, double v) { float f = (float)v; memcpy(PW(a, 4), &f, 4); }
+static void wf64(uint32_t a, double v) { memcpy(PW(a, 8), &v, 8); }
 static int64_t toint(x86_t *c, double v, int bits)
 {
     double r = fround(c, v), lim = ldexp(1, bits - 1);
@@ -328,7 +498,7 @@ static bool fpu(x86_t *c, int op, uint32_t seg)
             case 3: wf32(a, fpop(c)); return true;
             case 4: c->fcw = R16(a); return true;
             case 5: c->fcw = R16(a); return true;
-            case 6: memset(P(a, 28), 0, 28); W32(a, 0xffff0000u | c->fcw); W32(a + 4, 0xffff0000u | fstatus(c)); W32(a + 8, 0xffffffffu); return true;
+            case 6: x86_copy_in(a, 0, 28); W32(a, 0xffff0000u | c->fcw); W32(a + 4, 0xffff0000u | fstatus(c)); W32(a + 8, 0xffffffffu); return true;
             case 7: W16(a, c->fcw); return true;
             }
             return false;
@@ -453,21 +623,27 @@ static void strop(x86_t *c, int op, int s, int rep, uint32_t seg)
     if (!n) return;
     if (!c->df && (op == 0xA4 || op == 0xAA))
     {
-        uint32_t len = n * s;
-        uint8_t *to = x86_ptr(c->r[EDI], len);
+        uint32_t len = n * s, from = c->r[ESI] + seg, to = c->r[EDI];
+        if (!x86_valid(to, len) || (op == 0xA4 && !x86_valid(from, len))) { fail("bad string address", to); return; }
+        static uint8_t piece[4096];
         if (op == 0xA4)
         {
-            uint8_t *from = x86_ptr(c->r[ESI] + seg, len);
-            if (!to || !from) { fail("bad string address", to ? c->r[ESI] : c->r[EDI]); return; }
-            if (to <= from || to >= from + len) memmove(to, from, len);
-            else for (uint32_t i = 0; i < len; i += s) memmove(to + i, from + i, s);
+            if (to <= from || to >= from + len)
+                for (uint32_t i = 0; i < len;)
+                {
+                    uint32_t k = len - i < sizeof piece ? len - i : sizeof piece;
+                    x86_copy_out(piece, from + i, k);
+                    x86_copy_in(to + i, piece, k);
+                    i += k;
+                }
+            else for (uint32_t i = 0; i < len; i += s) WM(to + i, RM(from + i, s), s);
             c->r[ESI] += len;
         }
         else
         {
-            if (!to) { fail("bad string address", c->r[EDI]); return; }
-            if (s == 1) memset(to, c->r[EAX], len);
-            else for (uint32_t i = 0; i < len; i += s) memcpy(to + i, &c->r[EAX], s);
+            uint32_t k = 0;
+            for (; k < sizeof piece && k < len; k += s) memcpy(piece + k, &c->r[EAX], s);
+            for (uint32_t i = 0; i < len; i += k) x86_copy_in(to + i, piece, len - i < k ? len - i : k);
         }
         c->r[EDI] += len;
         if (rep) c->r[ECX] = 0;
@@ -600,6 +776,7 @@ void x86_run(x86_t *c, uint64_t limit)
     uint64_t end = c->count + limit;
     while (!x86m.stop && c->count < end)
     {
+        if (pend_n) flush();
         uint32_t start = c->eip, seg = 0;
         int os = 4, rep = 0;
         if (start >= X86_HLE_BASE)

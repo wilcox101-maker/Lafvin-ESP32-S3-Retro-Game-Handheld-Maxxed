@@ -29,6 +29,8 @@ static struct
     thread_t thread[THREADS];
     int cur;
     bool ended, vblank;
+    uint8_t *shot;                 // the host's copy of the picture on screen
+    uint32_t shot_size;
     uint32_t heap_start, heap_pages, used, peak;
     uint8_t *page_map;             // 1: start of a block, 2: rest of a block
     uint32_t hle_count;
@@ -60,11 +62,32 @@ static void werror(const char *f, ...)
 
 #define CPU (&W.thread[W.cur].cpu)
 static uint32_t A(int i) { return x86_r32(CPU->r[ESP] + 4 + i * 4); }
-static const char *S(uint32_t a) { const char *p = a ? x86_ptr(a, 1) : 0; return p ? p : ""; }
+// A text from the program's memory, good until four more have been asked for
+static const char *S(uint32_t a)
+{
+    static char text[4][512];
+    static int turn;
+    char *t = text[turn++ & 3];
+    int n = 0;
+    while (a && n < 511 && x86_copy_out(t + n, a + n, 1) && t[n]) n++;
+    t[n] = 0;
+    return t;
+}
+static void put_text(uint32_t a, uint32_t room, const char *t)
+{
+    uint32_t n = strlen(t);
+    if (!room) return;
+    if (n > room - 1) n = room - 1;
+    x86_copy_in(a, t, n);
+    x86_copy_in(a + n, 0, 1);
+}
 
 // ---- memory
 
-static uint32_t galloc(uint32_t bytes)
+enum { M_HEAP, M_SOUND, M_SURFACE, M_OTHER, M_KINDS };
+static uint32_t mem_kind[M_KINDS];
+
+static uint32_t galloc(uint32_t bytes, int kind)
 {
     uint32_t n = (bytes + PAGE - 1) / PAGE, run = 0;
     for (uint32_t i = 0; i < W.heap_pages; i++)
@@ -74,11 +97,12 @@ static uint32_t galloc(uint32_t bytes)
         {
             uint32_t s = i + 1 - n;
             memset(W.page_map + s, 2, n);
-            W.page_map[s] = 1;
+            W.page_map[s] = 0x10 | kind;
             W.used += n * PAGE;
+            mem_kind[kind] += n * PAGE;
             if (W.used > W.peak) W.peak = W.used;
             uint32_t a = W.heap_start + s * PAGE;
-            memset(x86_ptr(a, n * PAGE), 0, n * PAGE);
+            x86_zero(a, n * PAGE);
             return a;
         }
     }
@@ -87,8 +111,9 @@ static uint32_t galloc(uint32_t bytes)
 static void gfree(uint32_t a)
 {
     uint32_t i = (a - W.heap_start) / PAGE;
-    if (a < W.heap_start || i >= W.heap_pages || W.page_map[i] != 1) return;
-    do { W.page_map[i++] = 0; W.used -= PAGE; } while (i < W.heap_pages && W.page_map[i] == 2);
+    if (a < W.heap_start || i >= W.heap_pages || !(W.page_map[i] & 0x10)) return;
+    int kind = W.page_map[i] & 15;
+    do { W.page_map[i++] = 0; W.used -= PAGE; mem_kind[kind] -= PAGE; } while (i < W.heap_pages && W.page_map[i] == 2);
 }
 
 // ---- files: names are matched without regard to case; the folder is never written to
@@ -150,7 +175,7 @@ static uint32_t f_exit(void) { W.ended = true; x86m.stop = true; return 0; }
 static uint32_t f_valloc(void)
 {
     if (A(0)) return A(0);                        // committing pages that were reserved before
-    uint32_t a = galloc(A(1));
+    uint32_t a = galloc(A(1), M_HEAP);
     if (!a) werror("out of memory: %u bytes wanted, %u in use", (unsigned)A(1), (unsigned)W.used);
     return a;
 }
@@ -160,8 +185,8 @@ static uint32_t f_tlsget(void) { return A(0) < 64 ? W.tls[A(0)] : 0; }
 static uint32_t f_tlsset(void) { if (A(0) < 64) W.tls[A(0)] = A(1); return 1; }
 static uint32_t f_cmdline(void) { return W.cmdline; }
 static uint32_t f_env(void) { return W.envs; }
-static uint32_t f_modname(void) { char *p = x86_ptr(A(1), A(2)); if (p) snprintf(p, A(2), "%s", S(W.cmdline)); return strlen(S(W.cmdline)); }
-static uint32_t f_getdir(void) { char *p = x86_ptr(A(1), A(0)); if (p) snprintf(p, A(0), "C:\\PIN"); return 6; }
+static uint32_t f_modname(void) { const char *t = S(W.cmdline); put_text(A(1), A(2), t); return strlen(t); }
+static uint32_t f_getdir(void) { put_text(A(1), A(0), "C:\\PIN"); return 6; }
 static uint32_t f_createfile(void)
 {
     if (A(1) & 0x40000000)
@@ -186,16 +211,24 @@ static uint32_t f_close(void) { FILE *f = H(A(0)); if (f) { fclose(f); W.file[A(
 static uint32_t f_read(void)
 {
     FILE *f = H(A(0));
-    void *p = x86_ptr(A(1), A(2));
-    uint32_t n = f && p ? fread(p, 1, A(2), f) : 0;
+    uint32_t n = 0, want = A(2);
+    static uint8_t piece[4096];
+    while (f && n < want && x86_valid(A(1), want))
+    {
+        uint32_t k = fread(piece, 1, want - n < sizeof piece ? want - n : sizeof piece, f);
+        if (!k) break;
+        x86_copy_in(A(1) + n, piece, k);
+        n += k;
+    }
     W.file_bytes += n;
     if (A(3)) x86_w32(A(3), n);
     return 1;
 }
 static uint32_t f_write(void)
 {
-    const char *p = x86_ptr(A(1), A(2));
-    if (p && A(0) < 0x100) fprintf(stderr, "%.*s", (int)A(2), p);
+    char t[256];
+    uint32_t n = A(2) < sizeof t ? A(2) : sizeof t;
+    if (A(0) < 0x100 && x86_copy_out(t, A(1), n)) fprintf(stderr, "%.*s", (int)n, t);
     if (A(3)) x86_w32(A(3), A(2));
     return 1;
 }
@@ -209,14 +242,14 @@ static uint32_t f_seek(void)
 static uint32_t f_filetype(void) { return H(A(0)) ? 1 : 2; }
 static uint32_t f_stdhandle(void) { return 0x10 + (A(0) & 15); }
 static uint32_t f_lasterror(void) { return W.last_error; }
-static uint32_t f_startupinfo(void) { void *p = x86_ptr(A(0), 68); if (p) memset(p, 0, 68); x86_w32(A(0), 68); return 0; }
-static uint32_t f_tz(void) { void *p = x86_ptr(A(0), 172); if (p) memset(p, 0, 172); return 0; }
+static uint32_t f_startupinfo(void) { x86_copy_in(A(0), 0, 68); x86_w32(A(0), 68); return 0; }
+static uint32_t f_tz(void) { x86_copy_in(A(0), 0, 172); return 0; }
 static uint32_t f_thread(void)
 {
     for (int i = 1; i < THREADS; i++)
         if (!W.thread[i].used)
         {
-            uint32_t st = galloc(32 * 1024);
+            uint32_t st = galloc(32 * 1024, M_OTHER);
             x86_t *c = &W.thread[i].cpu;
             uint32_t fn = A(2), arg = A(3), id = A(5);
             x86_init(c);
@@ -253,8 +286,7 @@ static uint32_t f_wsprintf(void)
         else n += snprintf(out + n, 1000 - n, spec, A(k++));
     }
     out[n] = 0;
-    char *p = x86_ptr(A(0), n + 1);
-    if (p) memcpy(p, out, n + 1);
+    x86_copy_in(A(0), out, n + 1);
     return n;
 }
 
@@ -269,17 +301,16 @@ static uint32_t f_regget(void)
     if (A(5))
     {
         uint32_t room = x86_r32(A(5));
-        void *p = A(4) ? x86_ptr(A(4), setting[i].len) : 0;
         x86_w32(A(5), setting[i].len);
-        if (p && room < setting[i].len) return 234;
-        if (p) memcpy(p, setting[i].value, setting[i].len);
+        if (A(4) && room < setting[i].len) return 234;
+        if (A(4)) x86_copy_in(A(4), setting[i].value, setting[i].len);
     }
     return 0;
 }
 static uint32_t f_regset(void)
 {
-    const void *p = x86_ptr(A(4), A(5));
-    if (p) put_setting(S(A(1)), p, A(5), A(3));
+    char v[80];
+    if (A(5) <= sizeof v && x86_copy_out(v, A(4), A(5))) put_setting(S(A(1)), v, A(5), A(3));
     return 0;
 }
 
@@ -301,7 +332,7 @@ static uint32_t a_create(void)
     return 1;
 }
 static uint32_t a_destroy(void) { voice_t *v = V(A(0)); if (v) v->used = v->playing = false; return 0; }
-static uint32_t a_data(void) { uint32_t a = galloc(x86_r32(A(0) + 8) + 4); x86_w32(A(0), a); return a ? 0 : 3; }
+static uint32_t a_data(void) { uint32_t a = galloc(x86_r32(A(0) + 8) + 4, M_SOUND); x86_w32(A(0), a); return a ? 0 : 3; }
 static uint32_t a_freedata(void)
 {
     uint32_t a = x86_r32(A(0)), n = x86_r32(A(0) + 8);
@@ -323,7 +354,7 @@ static uint32_t a_prime(void)
     v->pos = 0;
     v->playing = false;
     if (v->format & 1) { v->len /= 2; v->loop_start /= 2; v->loop_end /= 2; }
-    if (!x86_ptr(v->data, x86_r32(w + 8))) v->len = 0;
+    if (!x86_valid(v->data, x86_r32(w + 8))) v->len = 0;
     return 0;
 }
 static uint32_t a_start(void) { voice_t *v = V(A(0)); if (v) v->playing = v->len > 0; return 0; }
@@ -334,7 +365,7 @@ static uint32_t a_pan(void) { voice_t *v = V(A(0)); if (v) v->pan = A(1) & 255; 
 static uint32_t a_pos(void) { voice_t *v = V(A(0)); x86_w32(A(1), v ? (uint32_t)v->pos : 0); return 0; }
 static uint32_t a_getpan(void) { voice_t *v = V(A(0)); if (v) x86_w32(A(1), v->pan); return 0; }
 static uint32_t a_status(void) { voice_t *v = V(A(0)); x86_w32(A(1), !v || !v->playing); return 0; }
-static uint32_t a_caps(void) { void *p = x86_ptr(A(1), 48); if (p) memset(p, 0, 48); return 0; }
+static uint32_t a_caps(void) { x86_copy_in(A(1), 0, 48); return 0; }
 
 void winpin_audio(int16_t *out, int n)
 {
@@ -343,7 +374,6 @@ void winpin_audio(int16_t *out, int n)
     {
         voice_t *v = &W.voice[k];
         if (!v->playing) continue;
-        const uint8_t *d = x86_ptr(v->data, 1);
         double step = v->rate / (double)WINPIN_RATE;
         int l = v->volume * (255 - v->pan), r = v->volume * v->pan;
         for (int i = 0; i < n; i++)
@@ -355,7 +385,10 @@ void winpin_audio(int16_t *out, int n)
             }
             else if (p >= v->len) { v->playing = false; break; }
             if (p >= v->len) { v->playing = false; break; }
-            int s = v->format & 1 ? ((const int16_t *)d)[p] : (int8_t)d[p] << 8;
+            int16_t s16 = 0;
+            int8_t s8 = 0;
+            if (v->format & 1) x86_copy_out(&s16, v->data + p * 2, 2); else x86_copy_out(&s8, v->data + p, 1);
+            int s = v->format & 1 ? s16 : s8 << 8;
             int a = out[i * 2] + s * l / (64 * 256), b = out[i * 2 + 1] + s * r / (64 * 256);
             out[i * 2] = a > 32767 ? 32767 : a < -32768 ? -32768 : a;
             out[i * 2 + 1] = b > 32767 ? 32767 : b < -32768 ? -32768 : b;
@@ -371,7 +404,7 @@ static uint32_t object(uint32_t vt, int words)
     static uint32_t pool, left;
     if (vt == 0) { pool = left = 0; return 0; }
     uint32_t n = 4 + words * 4;
-    if (left < n) { pool = galloc(PAGE); left = PAGE; }
+    if (left < n) { pool = galloc(PAGE, M_OTHER); left = PAGE; }
     uint32_t a = pool;
     pool += n;
     left -= n;
@@ -382,7 +415,7 @@ static uint32_t object(uint32_t vt, int words)
 static uint32_t surface(int w, int h)
 {
     uint32_t s = object(W.vt_surf, 5), p = (w + 7) & ~7;
-    x86_w32(s + 4, w); x86_w32(s + 8, h); x86_w32(s + 12, p); x86_w32(s + 16, galloc(p * h)); x86_w32(s + 20, 0);
+    x86_w32(s + 4, w); x86_w32(s + 8, h); x86_w32(s + 12, p); x86_w32(s + 16, galloc(p * h, M_SURFACE)); x86_w32(s + 20, 0);
     return s;
 }
 static void vblank(void) { W.vblank = true; x86m.stop = true; }
@@ -395,8 +428,8 @@ static uint32_t dd_create(void) { x86_w32(A(1), object(W.vt_dd, 1)); return 0; }
 static uint32_t dd_clipper(void) { x86_w32(A(2), object(W.vt_clip, 1)); return 0; }
 static void load_palette(uint32_t first, uint32_t n, uint32_t src)
 {
-    const uint8_t *p = x86_ptr(src, n * 4);
-    if (!p || first + n > 256) return;
+    uint8_t all[1024], *p = all;
+    if (first + n > 256 || !x86_copy_out(all, src, n * 4)) return;
     for (uint32_t i = 0; i < n; i++, p += 4) W.palette[first + i] = p[0] << 16 | p[1] << 8 | p[2];
     W.screen.palette_changes++;
 }
@@ -458,10 +491,15 @@ static uint32_t blit(uint32_t to, int dx, int dy, uint32_t from, int sx, int sy,
 {
     int dw = x86_r32(to + 4), dh = x86_r32(to + 8), dp = x86_r32(to + 12), sw = x86_r32(from + 4), sh = x86_r32(from + 8), sp = x86_r32(from + 12);
     if (dx < 0 || dy < 0 || sx < 0 || sy < 0 || w <= 0 || h <= 0 || dx + w > dw || dy + h > dh || sx + w > sw || sy + h > sh) return 0x88760096u;
-    uint8_t *d = x86_ptr(x86_r32(to + 16), dp * dh);
-    const uint8_t *s = x86_ptr(x86_r32(from + 16), sp * sh);
-    if (!d || !s) return 0x80004005u;
-    for (int y = 0; y < h; y++) memmove(d + (dy + y) * dp + dx, s + (sy + y) * sp + sx, w);
+    uint32_t d = x86_r32(to + 16), s = x86_r32(from + 16);
+    static uint8_t row[2048];
+    if (w > (int)sizeof row || !x86_valid(d, dp * dh) || !x86_valid(s, sp * sh)) return 0x80004005u;
+    for (int y = 0; y < h; y++)
+    {
+        int j = to == from && dy > sy ? h - 1 - y : y;     // a surface copied onto itself, downwards
+        x86_copy_out(row, s + (sy + j) * sp + sx, w);
+        x86_copy_in(d + (dy + j) * dp + dx, row, w);
+    }
     return 0;
 }
 static uint32_t s_blt(void)
@@ -473,8 +511,10 @@ static uint32_t s_blt(void)
     {
         int p = x86_r32(to + 12), v = x86_r32(fx + 80);
         if (dx < 0 || dy < 0 || w <= 0 || h <= 0 || dx + w > (int)x86_r32(to + 4) || dy + h > (int)x86_r32(to + 8)) return 0x88760096u;
-        uint8_t *d = x86_ptr(x86_r32(to + 16), p * x86_r32(to + 8));
-        for (int y = 0; d && y < h; y++) memset(d + (dy + y) * p + dx, v, w);
+        static uint8_t row[2048];
+        if (w > (int)sizeof row) return 0x80004005u;
+        memset(row, v, w);
+        for (int y = 0; y < h; y++) x86_copy_in(x86_r32(to + 16) + (dy + y) * p + dx, row, w);
         return 0;
     }
     return from ? blit(to, dx, dy, from, sr ? x86_r32(sr) : 0, sr ? x86_r32(sr + 4) : 0, w, h) : 0;
@@ -488,9 +528,12 @@ static uint32_t s_bltfast(void)
 static uint32_t p_set(void) { load_palette(A(2), A(3), A(4)); return 0; }
 static uint32_t p_get(void)
 {
-    uint8_t *p = x86_ptr(A(4), A(3) * 4);
-    if (p && A(2) + A(3) <= 256)
+    uint8_t all[1024], *p = all;
+    if (A(2) + A(3) <= 256)
+    {
         for (uint32_t i = 0; i < A(3); i++, p += 4) { uint32_t v = W.palette[A(2) + i]; p[0] = v >> 16; p[1] = v >> 8; p[2] = v; p[3] = 0; }
+        x86_copy_in(A(4), all, A(3) * 4);
+    }
     return 0;
 }
 
@@ -504,10 +547,8 @@ static uint32_t di_device(void)
 }
 static uint32_t dev_state(void)
 {
-    uint8_t *p = x86_ptr(A(2), A(1));
-    if (!p) return 0x80070057u;
-    memset(p, 0, A(1));
-    if (x86_r32(A(0) + 4)) memcpy(p, W.keys, A(1) < 256 ? A(1) : 256);
+    if (!x86_copy_in(A(2), 0, A(1))) return 0x80070057u;
+    if (x86_r32(A(0) + 4)) x86_copy_in(A(2), W.keys, A(1) < 256 ? A(1) : 256);
     return 0;
 }
 static uint32_t dev_data(void)
@@ -650,8 +691,15 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
     {
         if (!rd(s + 20, 4) || !memcmp(s, ".reloc", 6) || !memcmp(s, ".rsrc", 5)) continue;
         uint32_t len = rd(s + 16, 4);
-        uint8_t *to = x86_ptr(X86_BASE + rd(s + 12, 4), len);
-        if (!to || fseek(f, rd(s + 20, 4), SEEK_SET) || fread(to, 1, len, f) != len) { fclose(f); werror("%s is damaged", exe); return false; }
+        uint32_t to = X86_BASE + rd(s + 12, 4), done = 0;
+        static uint8_t piece[4096];
+        bool ok = x86_valid(to, len) && !fseek(f, rd(s + 20, 4), SEEK_SET);
+        for (; ok && done < len; done += sizeof piece)
+        {
+            uint32_t k = len - done < sizeof piece ? len - done : sizeof piece;
+            ok = fread(piece, 1, k, f) == k && x86_copy_in(to + done, piece, k);
+        }
+        if (!ok) { fclose(f); werror("%s is damaged", exe); return false; }
     }
     fclose(f);
     for (uint32_t d = X86_BASE + imp; imp && x86_r32(d + 12); d += 20)
@@ -669,16 +717,24 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
     return !x86m.error;
 }
 
+static uint32_t resident;
+static char swap_path[300];
+void winpin_resident(uint32_t bytes, const char *swap_file)
+{
+    resident = bytes;
+    snprintf(swap_path, sizeof swap_path, "%s", swap_file ? swap_file : "");
+}
+
 bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 {
+    free(W.shot);
     memset(&W, 0, sizeof W);
-    memset(&x86m, 0, sizeof x86m);
+    memset(mem_kind, 0, sizeof mem_kind);
     object(0, 0);
     snprintf(W.folder, sizeof W.folder, "%s", folder);
-    x86m.mem = calloc(1, mem_size);
-    x86m.size = mem_size;
+    bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
     W.page_map = calloc(1, mem_size / PAGE);
-    if (!x86m.mem || !W.page_map) { werror("not enough memory"); return false; }
+    if (!got || !W.page_map) { werror("not enough memory"); return false; }
     uint32_t entry, end;
     if (!load_exe(exe, &entry, &end)) return false;
     W.heap_start = (end + PAGE - 1) & ~(PAGE - 1);
@@ -689,12 +745,14 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     W.screen.palette = W.palette;
     W.vt_dd = vtable(vt_dd); W.vt_surf = vtable(vt_surf); W.vt_pal = vtable(vt_pal);
     W.vt_clip = vtable(vt_clip); W.vt_di = vtable(vt_di); W.vt_dev = vtable(vt_dev);
-    W.cmdline = galloc(PAGE);
-    snprintf(x86_ptr(W.cmdline, 300), 300, "C:\\PIN\\%s", exe);
+    W.cmdline = galloc(PAGE, M_OTHER);
+    char line[300];
+    snprintf(line, sizeof line, "C:\\PIN\\%s", exe);
+    put_text(W.cmdline, sizeof line, line);
     W.envs = W.cmdline + 512;
     x86_t *c = &W.thread[0].cpu;
     x86_init(c);
-    uint32_t st = galloc(STACK_SIZE), teb = W.cmdline + 1024;
+    uint32_t st = galloc(STACK_SIZE, M_OTHER), teb = W.cmdline + 1024;
     c->r[ESP] = st + STACK_SIZE - 64;
     c->fs_base = teb;
     x86_w32(teb, 0xffffffffu);
@@ -710,10 +768,14 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 void winpin_close(void)
 {
     for (int i = 0; i < FILES; i++) if (W.file[i]) fclose(W.file[i]);
-    free(x86m.mem);
+    uint32_t r = x86m.page_reads, w = x86m.page_writes;
+    x86_mem_free();
+    x86m.page_reads = r; x86m.page_writes = w;      // still wanted by winpin_stats
     free(W.page_map);
-    x86m.mem = 0;
+    free(W.shot);
     W.page_map = 0;
+    W.shot = 0;
+    W.shot_size = 0;
 }
 
 const char *winpin_error(void)
@@ -744,7 +806,9 @@ bool winpin_frame(void)
     if (W.primary)
     {
         W.screen.pitch = x86_r32(W.primary + 12);
-        W.screen.pixels = x86_ptr(x86_r32(W.primary + 16), W.screen.pitch * W.screen.height);
+        uint32_t n = W.screen.pitch * W.screen.height;
+        if (n != W.shot_size) { free(W.shot); W.shot = malloc(n); W.shot_size = n; }
+        if (W.shot && x86_copy_out(W.shot, x86_r32(W.primary + 16), n)) W.screen.pixels = W.shot;
     }
     if (CPU->eip == X86_RETURN) W.ended = true;
     return !x86m.error && !W.ended;
@@ -754,7 +818,7 @@ const winpin_screen_t *winpin_screen(void) { return &W.screen; }
 
 winpin_stats_t winpin_stats(void)
 {
-    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes};
+    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes, mem_kind[M_HEAP], mem_kind[M_SOUND], mem_kind[M_SURFACE], mem_kind[M_OTHER], x86m.page_reads, x86m.page_writes};
     for (int i = 0; i < THREADS; i++) s.instructions += W.thread[i].cpu.count;
     return s;
 }

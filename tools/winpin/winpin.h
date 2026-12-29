@@ -15,6 +15,9 @@ typedef struct
     int palette_changes;
 } winpin_screen_t;
 
+// Before winpin_open: hold only `bytes` of the program's memory, the rest in a swap file (0: a temporary file).
+// Not called, or 0 bytes: everything stays in memory.
+void winpin_resident(uint32_t bytes, const char *swap_file);
 // `mem_size` bytes hold the program, its heap and its stacks. Returns false and sets winpin_error().
 bool winpin_open(const char *folder, const char *exe, uint32_t mem_size);
 void winpin_close(void);
@@ -33,6 +36,8 @@ typedef struct
     uint32_t heap_used, heap_peak;
     uint64_t instructions;
     uint32_t file_bytes;
+    uint32_t program_heap, sounds, surfaces, other;   // what heap_used is made of
+    uint32_t page_reads, page_writes;                 // 4 KB pages fetched from and sent to the swap file
 } winpin_stats_t;
 winpin_stats_t winpin_stats(void);
 extern bool winpin_trace;

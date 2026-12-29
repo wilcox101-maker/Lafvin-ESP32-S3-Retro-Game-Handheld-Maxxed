@@ -35,7 +35,7 @@ calls. Checked on a PC, with no screen (pictures and sound written to files):
 - The interpreter agrees with Unicorn (QEMU's x86) over 1.8 million instructions compared one by one: start-up,
   unpacking the pictures and the attract mode.
 
-Not done: high scores and settings are not kept (writes are refused), the mouse and joystick are absent, only the
+Not done: nothing runs on the kit, high scores and settings are not kept (writes are refused), the mouse and joystick are absent, only the
 640x480 mode was tried, and nobody has played it by hand; all input so far is a script.
 
 ## Numbers that decide the kit version (Space Ranger, 640x480 mode, measured on the PC)
@@ -46,16 +46,35 @@ Not done: high scores and settings are not kept (writes are refused), the mouse 
 | Share in three drawing routines of the shared engine | 70% (`_drawsprite` 48%, `_DrawPanel800` 18%, `_blitquadtoscreen` 3%) | written once natively, they serve all 40 tables |
 | Floating point | 1% of instructions | no problem for single-precision hardware; the interpreter can keep doubles in software |
 | Loading (unpacking pictures and sounds) | 305 million instructions | a minute or more interpreted; the unpacker is also shared code |
-| Memory the program asks for | 8.8 MB (8.0 to 11.0 MB over the nine tables), plus 0.9 MB for the program | **does not fit** the kit's 8 MB as it is |
+| Memory the program asks for | 8.8 MB (8.0 to 11.0 MB over the nine tables), plus 0.9 MB for the program | does not fit the kit's 8 MB whole; **runs in 4 MB with the rest kept in a file**, see below |
 
 Speed looks reachable with a plain interpreter once the shared drawing and unpacking routines are replaced by
 native code, found by name. That needs no translator on the kit and no translating ahead of time.
 
-Memory is the open problem. Where Space Ranger's 8.8 MB goes, roughly: pictures, sprites and masks about 4 MB,
-sounds held whole in memory about 2.2 MB, file buffers 1.5 MB, colour tint tables 0.6 MB, and two screen buffers
-0.9 MB that are ours. The plan is to keep sounds on the card and play them from there, read the picture file without
-the big buffers, and draw straight to the kit's screen. Whether that gets a table under about 5 MB is not known
-until it is tried.
+## Memory: 4 MB is enough
+
+Where Space Ranger's 8.8 MB goes, measured by the game's own function names: pictures 5.2 MB (the table picture is
+held three times, plus sprites, animations and colour tint tables), sounds 1.5 MB, the screen and one off-screen
+picture 0.9 MB, the rest small. Little of it is in use at any moment, so the interpreter now cuts the program's
+memory into 4 KB pages, keeps a set number in memory and moves the others to a swap file as needed
+(`harness ... -r 4` keeps 4 MB). The game is not changed and does not notice.
+
+Checked: with 4 MB kept, Space Ranger, Hunting, New York and Zodiac each ran 3,800 frames (63 seconds, 45 of them
+play) with **the same instruction count, the same pictures (hash over every frame) and the same sound file** as
+with all memory present. Space Ranger also ran at 3 MB and 2 MB.
+
+| Table, 4 MB kept | Pages read / written while loading | In 45 s of play: read / written | Frames with more than 4 reads | Worst frame |
+|---|---|---|---|---|
+| Space Ranger | 1,940 / 1,924 | 199 / 118 | 7 | 17 pages |
+| Zodiac | 1,989 / 1,869 | 184 / 50 | 2 | 5 |
+| Hunting | 2,743 / 2,583 | 936 / 332 | 73 | 24 |
+| New York | 1,945 / 1,880 | 951 / 443 | 71 | 44 |
+
+What that means on the kit is an estimate until it runs there. The kit's card measured about 1,000 KB/s reading
+and 480 KB/s writing, so a page costs roughly 4 ms to read and 8 ms to write: about 25 seconds added to loading,
+and in play a short stall now and then (17 pages is about 70 ms). Hunting and New York stall more often and want
+5 MB or a smarter choice of what to keep. The 4 MB does not count the interpreter's own tables, the kit's screen
+buffer and the sound buffer, well under 0.5 MB together.
 
 ## Screen
 

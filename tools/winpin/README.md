@@ -22,6 +22,9 @@ mkdir /tmp/out
 - `-k FRAME:SCANCODE:FRAMES` holds a key: `0x02` is "1" (one player), `0x1C` Enter (plunger), `0x2A` and `0x36`
   the two Shift keys (flippers), `0x2C`, `0x35` and `0x39` the nudges.
 - `-e EVERY:FROM` saves a picture every so many frames, `-w` the sound, `-t` lists every Windows call.
+- `-m MB` sets the size of the program's address space (16), `-r MB` how much of it is kept in memory: the rest
+  goes to a temporary swap file, 4 KB pages at a time, as it would on the kit's card. The run ends with the pages
+  read and written and a hash over every picture shown, to compare a limited run with a full one.
 - A table needs `NAME.EXE`, `NAME.BNK` (sounds) and its `xx_G640.BNK` (pictures) in the folder.
 
 ## Checks

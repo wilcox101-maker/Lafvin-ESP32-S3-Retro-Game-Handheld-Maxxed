@@ -7,6 +7,9 @@
 
 int main(int argc, char **argv)
 {
+    uint64_t hash = 14695981039346656037ull;
+    uint32_t last_reads = 0, worst_reads = 0, play_reads = 0, play_writes = 0;
+    int frames_reading = 0, frames_stalled = 0, play_from = 1100;
     if (argc < 4) return fprintf(stderr, "usage: harness FOLDER EXE FRAMES [options]\n"), 2;
     int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0;
     const char *out = ".", *wav = 0;
@@ -18,6 +21,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-2")) half = true;
         else if (i + 1 >= argc) break;
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-r")) winpin_resident((uint32_t)(atof(argv[++i]) * 1048576), 0);
         else if (!strcmp(argv[i], "-o")) out = argv[++i];
         else if (!strcmp(argv[i], "-e")) sscanf(argv[++i], "%d:%d", &every, &from);
         else if (!strcmp(argv[i], "-w")) wav = argv[++i];
@@ -65,6 +69,21 @@ int main(int argc, char **argv)
             fclose(o);
         }
         winpin_stats_t st = winpin_stats();
+        const winpin_screen_t *sc = winpin_screen();
+        if (sc->pixels)
+        {
+            for (int i = 0; i < sc->pitch * sc->height; i++) hash = (hash ^ sc->pixels[i]) * 1099511628211ull;
+            for (int i = 0; i < 256; i++) hash = (hash ^ sc->palette[i]) * 1099511628211ull;
+        }
+        if (f > play_from)
+        {
+            uint32_t r = st.page_reads - last_reads;
+            if (r > worst_reads) worst_reads = r;
+            if (r) frames_reading++;
+            if (r > 4) frames_stalled++;
+        }
+        else play_reads = st.page_reads, play_writes = st.page_writes;
+        last_reads = st.page_reads;
         if (f > 600 && st.instructions - last > most) most = st.instructions - last;
         if (getenv("WINPIN_COUNTS")) fprintf(stderr, "%d %llu %u\n", f, (unsigned long long)(st.instructions - last), st.heap_used);
         last = st.instructions;
@@ -82,6 +101,10 @@ int main(int argc, char **argv)
     winpin_stats_t st = winpin_stats();
     printf("frames %d, instructions %llu, most in one frame after 600: %llu, heap %u peak %u, read %u\n", f, (unsigned long long)st.instructions,
            (unsigned long long)most, st.heap_used, st.heap_peak, st.file_bytes);
+    printf("pictures hash %016llx\n", (unsigned long long)hash);
+    printf("swap: %u pages read and %u written while loading; in play (after frame %d) %u read, %u written, %d frames with a read, %d with more than 4, worst frame %u\n",
+           play_reads, play_writes, play_from, st.page_reads - play_reads, st.page_writes - play_writes, frames_reading, frames_stalled, worst_reads);
+    printf("memory: program heap %u, sounds %u, surfaces %u, other %u\n", st.program_heap, st.sounds, st.surfaces, st.other);
     if (winpin_error()) printf("ERROR %s\n", winpin_error());
     winpin_close();
     return winpin_error() != 0;
