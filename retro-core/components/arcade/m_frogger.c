@@ -329,7 +329,7 @@ static void audio(int16_t *out, int count)
 {
     int32_t mix[count];
     memset(mix, 0, sizeof(mix));
-    ay_mix(&S->ay, SOUND_CLOCK, mix, count, arc.sample_rate);
+    ay_mix_load(&S->ay, SOUND_CLOCK, mix, count, arc.sample_rate, AY_LOAD_KONAMI);
     bool mute = S->control & 0x10;
     for (int i = 0; i < count; i++)
         out[i] = mute ? 0 : mix[i];

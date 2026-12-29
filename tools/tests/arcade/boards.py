@@ -5,6 +5,7 @@ interrupt handler write what the input ports read (once per button held, see run
 that one picture shows whether memory map, interrupts, inputs, tiles, sprites and colours are right.
 Licence: GPL-2.0.
 """
+import os
 import random
 
 from z80asm import Asm
@@ -16,6 +17,8 @@ KEYS = {"pbaction": "P1 Button 4||P1 Button 1||P1 Button 2|P1 Button 3|1 Player 
         "losttomb": "P1 Left Stick/Up|P1 Left Stick/Down|P1 Left Stick/Left|P1 Left Stick/Right|P1 Button 1||"
                     "1 Player Start|Coin 1|2 Players Start",
         "moonwar": "P1 Button 3|P1 Button 4|||P1 Button 1|P1 Button 2|1 Player Start|Coin 1|2 Players Start"}
+# The AY-3-8910 volume the test tones play at: ARC_AY_VOLUME=12 checks the chip's volume steps against MAME's
+AY_VOLUME = int(os.environ.get("ARC_AY_VOLUME", "15"))
 DIPS = {"1942": ("0x77", "0xFF"), "1942a": ("0x77", "0xFF"), "1942b": ("0x77", "0xFF"),
         "invaders": ("0x00", "0x01")}  # Space Invaders: without the colour film, which MAME keeps in a layout file
 
@@ -104,7 +107,7 @@ def pacman(rom, rng, flip, name="pacman"):
     a.copy(0x2000, 0x4FF0, 0x10)
     a.copy(0x2010, 0x5060, 0x10)
     if name == "dremshpr":                   # AY-3-8910: register number to port 7, value to port 6
-        for reg, v in ((0, 0x7F), (1, 0), (7, 0x3E), (8, 15)):
+        for reg, v in ((0, 0x7F), (1, 0), (7, 0x3E), (8, AY_VOLUME)):
             a.ld_a(reg), a.db(0xD3, 7), a.ld_a(v), a.db(0xD3, 6)
     elif name == "vanvan":                   # Two SN76496: a tone on the first, everything else off
         for port, v in ((1, 0x8F), (1, 0x07), (1, 0x90), (1, 0xBF), (1, 0xDF), (1, 0xFF),
@@ -331,7 +334,7 @@ def bombjack(rom, rng, flip):
     a.clear(0x4000, 4)
     for chip in (0x00, 0x10, 0x80):
         a.db(0x3E, 7, 0xD3, chip, 0x3E, 0x3F, 0xD3, chip + 1)     # all channels off
-    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
         a.db(0x3E, reg, 0xD3, 0x80, 0x3E, v, 0xD3, 0x81)
     a.label("loop"), a.ld_a_mem(0x4000), a.db(0xB7), a.jr_z("loop")
     a.db(0x47, 0xAF, 0xD3, 0x80, 0x78, 0xD3, 0x81)               # register 0 = the command
@@ -378,7 +381,7 @@ def timeplt_sound(rom, stack=0x3400):
     a.label("start")
     for chip in (0x4000, 0x6000):
         a.ld_a(7), a.ld_mem_a(chip + 0x1000), a.ld_a(0x3F), a.ld_mem_a(chip)   # all channels off
-    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
         a.ld_a(reg), a.ld_mem_a(0x5000), a.ld_a(v), a.ld_mem_a(0x4000)
     a.db(0xED, 0x56, 0xFB)
     a.label("loop"), a.jr("loop")
@@ -494,7 +497,7 @@ def frogger(rom, rng, flip):
     a.db(0xAF, 0xD3, 0x80, 0x78, 0xD3, 0x40, 0xFB, 0xC9)   # register 0 = b; ei; ret
     a.at(0x100)
     a.label("start")
-    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
         a.db(0x3E, reg, 0xD3, 0x80, 0x3E, v, 0xD3, 0x40)
     a.db(0xED, 0x56, 0xFB)
     a.label("loop"), a.jr("loop")
@@ -550,7 +553,7 @@ def scramble(rom, rng, flip, name="scramble"):
     a.db(0xAF, 0xD3, 0x40, 0x78, 0xD3, 0x80, 0xFB, 0xC9)   # register 0 = b; ei; ret
     a.at(0x100)
     a.label("start")
-    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
         a.db(0x3E, reg, 0xD3, 0x40, 0x3E, v, 0xD3, 0x80)
     for reg, v in ((7, 0x3F), (8, 0)):       # Second AY: silent
         a.db(0x3E, reg, 0xD3, 0x10, 0x3E, v, 0xD3, 0x20)
@@ -597,7 +600,7 @@ def capcom1942(rom, rng, flip):
     a.ld_a_mem(0x6000), a.db(0x47), a.poke(0x8000, 0), a.db(0x78), a.ld_mem_a(0x8001), a.db(0xFB, 0xC9)
     a.at(0x100)
     a.label("start")
-    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
         a.poke(0x8000, reg), a.poke(0x8001, v)
     a.poke(0xC000, 7), a.poke(0xC001, 0x3F)
     a.db(0xED, 0x56, 0xFB)
@@ -635,7 +638,7 @@ def pbaction(rom, rng, flip):
     a.clear(0x4000, 4)
     a.db(0x3E, 0x02, 0xED, 0x47)             # ld a,2; ld i,a: vectors at 0200
     for port, v in ((0, 0x00), (0, 0xD5), (0, 1), (1, 0xA5), (1, 100),
-                    (0x10, 7), (0x11, 0x3E), (0x10, 0), (0x11, 200), (0x10, 1), (0x11, 0), (0x10, 8), (0x11, 15)):
+                    (0x10, 7), (0x11, 0x3E), (0x10, 0), (0x11, 200), (0x10, 1), (0x11, 0), (0x10, 8), (0x11, AY_VOLUME)):
         a.db(0x3E, v, 0xD3, port)
     a.db(0xED, 0x5E, 0xFB)
     a.label("loop"), a.jr("loop")
@@ -739,7 +742,7 @@ def higemaru(rom, rng, flip):
     a.poke(0xC800, flip << 7)
     for chip in (0xC801, 0xC803):
         a.poke(chip, 7), a.poke(chip + 1, 0x3F)
-    for reg, v in ((7, 0x3E), (0, 150), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 150), (1, 0), (8, AY_VOLUME)):
         a.poke(0xC801, reg), a.poke(0xC802, v)
     a.db(0xFB)
     a.label("loop"), a.jr("loop")
@@ -785,7 +788,7 @@ def vulgus(rom, rng, flip):
     a.ld_a_mem(0x6000), a.db(0x47), a.poke(0x8000, 0), a.db(0x78), a.ld_mem_a(0x8001), a.db(0xFB, 0xC9)
     a.at(0x100)
     a.label("start")
-    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
         a.poke(0x8000, reg), a.poke(0x8001, v)
     a.poke(0xC000, 7), a.poke(0xC001, 0x3F)
     a.db(0xED, 0x56, 0xFB)
@@ -830,7 +833,7 @@ def exedexes(rom, rng, flip):
     a.ld_a_mem(0x6000), a.db(0x47), a.poke(0x8000, 0), a.db(0x78), a.ld_mem_a(0x8001), a.db(0xFB, 0xC9)
     a.at(0x100)
     a.label("start")
-    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+    for reg, v in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
         a.poke(0x8000, reg), a.poke(0x8001, v)
     for v in (0x9F, 0xBF, 0xDF, 0xFF, 0x88, 0x0C, 0x90):
         a.poke(0x8002, v)
@@ -861,7 +864,7 @@ def ckong(rom, rng, flip):
     a.poke(0x98DC, rng.randrange(2)), a.poke(0x98DD, rng.randrange(64))
     a.poke(0x98DE, rng.randrange(256)), a.poke(0x98DF, rng.randrange(256))
     a.poke(0xA001, flip), a.poke(0xA002, flip ^ rng.randrange(2))
-    for reg, v in ((7, 0x3E), (0, 96), (1, 0), (8, 15), (14, 0), (15, 0)):   # A tone; voice from the ROM's start
+    for reg, v in ((7, 0x3E), (0, 96), (1, 0), (8, AY_VOLUME), (14, 0), (15, 0)):   # A tone; voice from the ROM's start
         a.ld_a(reg), a.db(0xD3, 0x08), a.ld_a(v), a.db(0xD3, 0x09)
     a.poke(0xA800, 0xF0), a.poke(0xB000, 0x14)                               # Voice: 48,000 half bytes a second
     a.poke(0xA004, 0), a.poke(0xA004, 1)
@@ -995,7 +998,7 @@ def galaxian(rom, rng, flip, name="galaxian"):
     for address in k["bank"]:                # The banked quarter of the characters and sprites
         a.poke(address, 1)
     if name == "jumpbug":                    # One AY: a tone on channel A
-        for reg, value in ((7, 0x3E), (0, 200), (1, 0), (8, 15)):
+        for reg, value in ((7, 0x3E), (0, 200), (1, 0), (8, AY_VOLUME)):
             a.poke(0x5900, reg), a.poke(0x5800, value)
     else:                                    # The note voice alone: 1.536 MHz / 100 / 16 through the counters
         a.poke(k["pitch"], 156)
