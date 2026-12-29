@@ -147,6 +147,23 @@ or the real card. Those are bench rows 43 to 50.
     . $IDF_PATH/export.sh
     GBATEST_FRAMES=1800 tools/lafvin/gba_qemu.sh /path/to/game.gba 150 /tmp/out
 
+The table above was run as development builds. With `GBAREL=1` the script builds with the release settings the kit's
+image uses, so code that is left out of release builds is left out of the test too (a development-only function
+called from release code once broke the kit build without any emulator run noticing). Run that way on 2026-12-29,
+each with save, load and both resets from the game menu:
+
+| Game | Mode | Result with `GBAREL=1` |
+|---|---|---|
+| Butano Fighter | translator | 1,800 frames, no crash |
+| Varooom 3D | translator | 1,800 frames, no crash |
+| Apotris | translator | 1,800 frames, no crash |
+| Butano Fighter | slow mode (`GBAJIT=0`) | 900 frames, no crash |
+
+The slow-mode build had stopped compiling when the frame-time log line went in (it read two ROM paging counters
+that only exist with the translator); that is fixed. The kit always runs the translator, so it was never affected.
+
+    GBAREL=1 GBATEST_FRAMES=1800 tools/lafvin/gba_qemu.sh /path/to/game.gba 200 /tmp/out
+
 ## Ideas not done yet
 
 - Use the 3.4 MB of flash left after `gbsp` as a second, read-only home for the game being played, so large games

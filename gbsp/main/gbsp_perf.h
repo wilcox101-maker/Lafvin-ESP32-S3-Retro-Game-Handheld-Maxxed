@@ -7,6 +7,9 @@
 /* Compiled into release builds too: the lines appear when the log level is set to debug
    (game menu, About, Debug), so a frame-time split can be read off any kit over serial. */
 #if 1
+#ifndef XTENSA_ARCH /* interpreter-only test build (GBAJIT=0): the ROM is not paged, nothing to count */
+static uint32_t gamepak_page_us, gamepak_page_loads;
+#endif
 extern volatile uint32_t gbsp_stat_render_cyc, gbsp_stat_sync_cyc, gbsp_stat_syncs;
 typedef struct {
     int64_t since, mark;
