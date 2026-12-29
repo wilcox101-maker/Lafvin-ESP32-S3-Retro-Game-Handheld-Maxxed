@@ -4,6 +4,7 @@
 #include "control.h"
 #include "fullscrn.h"
 #include "loader.h"
+#include "pb.h"
 #include "render.h"
 #include "score.h"
 #include "timer.h"
@@ -109,15 +110,18 @@ void TTextBox::Clear()
 	}
 }
 
-void TTextBox::Display(const char* text, float time)
+void TTextBox::Display(const char* text, float time, bool picture)
 {
+	if (picture && !score::pic_fontp)
+		return;
+
 	if (!text)
 		return;
 
 	//printf("\x1b[2J");
 	//printf("\x1b[1;1H%s\n", text);
 
-	if (Message1 && !strcmp(text, Message2->Text))
+	if (Message1 && Message2->Picture == picture && !strcmp(text, Message2->Text))
 	{
 		Message2->Refresh(time);
 		if (Message2 == Message1)
@@ -135,7 +139,7 @@ void TTextBox::Display(const char* text, float time)
 		if (Timer == -1)
 			Clear();
 
-		auto message = new TTextBoxMessage(text, time);
+		auto message = new TTextBoxMessage(text, time, picture);
 		if (message)
 		{
 			if (message->Text)
@@ -199,7 +203,7 @@ void TTextBox::Draw()
 
 	if (display)
 	{
-		auto font = Font;
+		auto font = Message1->Picture && score::pic_fontp ? score::pic_fontp : Font;
 		if (!font)
 		{
 			gdrv::grtext_draw_ttext_in_box(
@@ -212,66 +216,75 @@ void TTextBox::Draw()
 			return;
 		}
 
-		auto text = Message1->Text;
-		for (auto y = OffsetY; ; y += font->Height)
+		// Laid out a line at a time, then drawn; Full Tilt! centres its message box both ways (after the current
+		// k4zmu2a/SpaceCadetPinball TTextBox::Draw and LayoutTextLine)
+		struct line_type
 		{
-			auto curChar = *text;
-			if (!curChar || y + font->Height > OffsetY + Height)
-				break;
-
-			auto totalWidth = 0;
-			char* textEndSpace = nullptr;
-			auto textEnd = text;
-			while (true)
+			char *start, *end;
+			int width;
+		};
+		std::vector<line_type> lines;
+		int textHeight = 0;
+		for (char* text = Message1->Text; *text && textHeight + font->Height <= Height; textHeight += font->Height)
+		{
+			line_type line{text, text, 0};
+			char* wordEnd = nullptr;
+			int wordWidth = 0;
+			for (;; ++line.end)
 			{
-				auto maskedChar = curChar & 0x7F;
+				auto maskedChar = *line.end & 0x7F;
 				if (!maskedChar || maskedChar == '\n')
 					break;
 				auto charBmp = font->Chars[maskedChar];
-				if (charBmp)
+				if (!charBmp)
+					continue;
+				auto width = line.width + charBmp->Width + font->GapWidth;
+				if (width > Width)
 				{
-					auto width = charBmp->Width + font->GapWidth + totalWidth;
-					if (width > Width)
+					if (wordEnd)
 					{
-						if (textEndSpace)
-							textEnd = textEndSpace;
-						break;
+						line.end = wordEnd;
+						line.width = wordWidth;
 					}
-					if (*textEnd == ' ')
-						textEndSpace = textEnd;
-					curChar = *(textEnd + 1);
-					totalWidth = width;
-					++textEnd;
+					break;
 				}
-				else
+				if (maskedChar == ' ')
 				{
-					curChar = *textEnd;
+					wordEnd = line.end;
+					wordWidth = line.width;
 				}
+				line.width = width;
 			}
-
-			auto offX = OffsetX;
-			while (text < textEnd)
-			{
-				auto charBmp = font->Chars[*text++ & 0x7F];
-				if (charBmp)
-				{
-					auto height = charBmp->Height;
-					auto width = charBmp->Width;
-					if (render::background_bitmap)
-						gdrv::copy_bitmap_w_transparency(render::vscreen, width, height, offX, y, charBmp, 0,
-						                                 0);
-					else
-						gdrv::copy_bitmap(render::vscreen, width, height, offX, y, charBmp, 0, 0);
-					render::get_dirty_regions().push_back({offX, y, width, height});
-
-					font = Font;
-					offX += charBmp->Width + font->GapWidth;
-				}
-			}
+			if (line.start == line.end && (*line.end & 0x7F) != '\n')
+				break;
+			lines.push_back(line);
+			text = line.end;
 			while ((*text & 0x7F) == ' ')
 				++text;
 			if ((*text & 0x7F) == '\n')
 				++text;
 		}
-	}	
+
+		bool centred = pb::FullTiltMode || pb::FullTiltTable;
+		auto y = OffsetY + (centred ? (Height - textHeight) / 2 : 0);
+		for (auto& line : lines)
+		{
+			auto offX = OffsetX + (centred ? (Width - line.width) / 2 : 0);
+			for (auto text = line.start; text < line.end; text++)
+			{
+				auto charBmp = font->Chars[*text & 0x7F];
+				if (!charBmp)
+					continue;
+				auto height = std::min(charBmp->Height, OffsetY + Height - y);
+				auto width = charBmp->Width;
+				if (render::background_bitmap)
+					gdrv::copy_bitmap_w_transparency(render::vscreen, width, height, offX, y, charBmp, 0, 0);
+				else
+					gdrv::copy_bitmap(render::vscreen, width, height, offX, y, charBmp, 0, 0);
+				render::get_dirty_regions().push_back({offX, y, width, height});
+				offX += charBmp->Width + font->GapWidth;
+			}
+			y += font->Height;
+		}
+	}
 }

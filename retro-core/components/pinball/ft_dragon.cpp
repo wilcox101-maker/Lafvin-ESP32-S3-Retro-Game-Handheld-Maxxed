@@ -216,10 +216,13 @@ namespace
 			Box->Display(text, time);
 	}
 
-	// The original draws small pictures in the message box here (a sword, eggs, the letters of DRAGON).
-	// Not drawn yet: the engine's message box only knows text.
+	// The original shows small pictures in the message box (a sword, eggs, the letters of DRAGON): they are the
+	// characters of a second font in the table file, so a picture is a character
 	void picture(char which, float time)
 	{
+		char text[2] = {which, 0};
+		if (Box)
+			Box->Display(text, time, true);
 	}
 
 	void clear_text()

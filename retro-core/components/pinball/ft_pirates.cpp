@@ -15,6 +15,7 @@
 
 #include "ft_text.h"
 #include "pb.h"
+#include "score.h"
 #include "pinball.h"
 #include "TBall.h"
 #include "TFullTilt.h"
@@ -225,10 +226,21 @@ namespace
 			Box->Display(text, time);
 	}
 
-	// The original draws small pictures in the message box here (coins, map pieces, the ship).
-	// Not drawn yet: the engine's message box only knows text.
-	void picture(float time)
+	// The original shows small pictures in the message box (coins, map pieces, the ship): they are the characters
+	// of a second font in the table file, so a picture is a short text. False if the table file has no such font.
+	bool picture(const char* which, float time)
 	{
+		if (!Box || !score::pic_fontp || !which[0])
+			return false;
+		Box->Display(which, time, true);
+		return true;
+	}
+
+	// The multiplier's picture: the anchor alone, or with the depth reached
+	const char* fathoms(int count)
+	{
+		static const char* const shown[7] = {":", ":=<", ":><", ":?<", ":@<", ":A<", ":B<"};
+		return shown[std::max(0, std::min(count, 6))];
 	}
 
 	void clear_text()
@@ -300,7 +312,7 @@ namespace
 	{
 		if (loud)
 			sound(85);
-		picture(2.0f);
+		picture("G", 2.0f);
 		award_plain(nullptr, jackpot());
 	}
 
@@ -325,7 +337,12 @@ namespace
 		flash(606); // "a quest is running"
 		if (mode == ModeSwordFight)
 			note(a_spot8) = 0;
-		picture(2.0f);
+		{
+			// only these four show a picture as they start
+			const char* shown = mode == ModeAttack ? "H" : mode == ModeBermuda ? "J" : mode == ModeTavern ? "333" : mode == ModeTreasureHunt ? "I" : nullptr;
+			if (shown)
+				picture(shown, mode == ModeAttack ? 1.0f : 2.0f);
+		}
 		start_mode(mode);
 	}
 
@@ -360,7 +377,7 @@ namespace
 		tell(coin_light_group, GroupNextOn);
 		int coins = std::min(count_on(coin_light_group), 7);
 		say(3003, 2.0f, award(nullptr, worth[coins]));
-		picture(2.0f);
+		picture("D", 2.0f);
 		sound(84);
 	}
 
@@ -406,7 +423,7 @@ namespace
 	{
 		tell(map_piece_light_group, GroupNextOn);
 		note(607)++;
-		picture(2.0f);
+		picture("C", 2.0f);
 		say(3015);
 		award(nullptr, 1000000);
 		sound(83);
@@ -477,14 +494,14 @@ namespace
 	void multiplier_max()
 	{
 		group_all(fathom_light_group, LiteFlashThenOn, 1.0f);
-		picture(2.0f);
+		picture(fathoms(size_of(fathom_light_group)), 2.0f);
 		Multiplier = size_of(fathom_light_group) + 1;
 	}
 
 	void multiplier_up()
 	{
 		tell(fathom_light_group, GroupNextOn);
-		picture(2.0f);
+		picture(fathoms(count_on(fathom_light_group)), 2.0f);
 		Multiplier = count_on(fathom_light_group) + 1;
 	}
 
@@ -612,7 +629,7 @@ namespace
 		int i = choice[dice(count)];
 		switch_on(magnet(i), true);
 		flash_then_on(560 + i);
-		picture(2.0f);
+		picture("E", 2.0f);
 	}
 
 	// ---- the mystery awards ----
@@ -1611,7 +1628,10 @@ namespace
 		}
 		note(547) |= 1 << i;
 		flash_then_on(light);
-		picture(2.0f);
+		{
+			static const char* const kegs[8] = {"333", "334", "343", "344", "433", "434", "443", "444"};
+			picture(kegs[note(547) & 7], 2.0f);
+		};
 		bool all = (note(547) & 7) == 7;
 		if (all)
 		{
@@ -1809,7 +1829,10 @@ namespace
 		if (!quiet)
 		{
 			if (Mode == ModePlay)
-				picture(2.0f);
+				{
+					char shown[2] = {static_cast<char>('5' + (light - 533)), 0};
+					picture(shown, 2.0f);
+				};
 			sound(wave);
 		}
 		if (relights_kickback)
@@ -1831,7 +1854,7 @@ namespace
 		{
 			flash_then_on(536);
 			if (!lane_winds_check())
-				picture(2.0f);
+				picture("8", 2.0f);
 		}
 		shot_scored(part, SouthWind);
 	}
@@ -2053,9 +2076,12 @@ namespace
 		case ShowText:
 			// the awards go by, nine of them
 			note(s_launcher1) = (note(s_launcher1) + 1) % 9;
-			picture(0.2f);
-			if (Box)
-				Box->Display(" ", 0.2f);
+			{
+				// seven of the nine award pictures in a row, moving along by one each time
+				static const char* const row[9] = {"$&(),.2", "\"$&'*,.", "0\"$%(*,", "20\"#&(*", ".20!$&(", ",.2/\"$&", "*,.10\"$", "(*,-20\"", "&(*+.20"};
+				if (!picture(row[note(s_launcher1)], 0.2f) && Box)
+					Box->Display(" ", 0.2f);
+			}
 			break;
 		case Hit:
 			if (part != s_oneway3)
@@ -2237,7 +2263,11 @@ namespace
 				}
 				sound(68);
 				award(part, StormPays);
-				picture(2.0f);
+				{
+					char shown[9] = "KKKKKKKK";
+					shown[std::min(Step, 8)] = 0;
+					picture(shown, 2.0f);
+				};
 			}
 			else if (part == a_roll6)
 			{
@@ -2470,8 +2500,8 @@ namespace
 			}
 			if (Step <= 8)
 			{
-				picture(0.25f);
-				if (Box)
+				char one[2] = {"LMNOPQRS"[std::max(Step, 1) - 1], 0};
+				if (!picture(one, 0.25f) && Box)
 					Box->Display(" ", 0.25f);
 				Step++;
 			}

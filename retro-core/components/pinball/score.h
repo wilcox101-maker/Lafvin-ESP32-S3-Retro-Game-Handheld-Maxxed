@@ -25,10 +25,13 @@ class score
 {
 public:
 	static score_msg_font_type* msg_fontp;
+	// Full Tilt!'s other tables: the pictures shown in the message box are a second font ("font2")
+	static score_msg_font_type* pic_fontp;
 	static int init();
 	static scoreStruct* create(LPCSTR fieldName, gdrv_bitmap8* renderBgBmp);
 	static scoreStruct* dup(scoreStruct* score, int scoreIndex);
 	static void load_msg_font(LPCSTR lpName);
+	static void load_pic_font(LPCSTR lpName);
 	static void unload_msg_font();
 	static void erase(scoreStruct* score, int blitFlag);
 	static void set(scoreStruct* score, int value);

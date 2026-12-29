@@ -46,6 +46,8 @@ int pb::init()
 	if (useBmpFont)
 	{
 		score::load_msg_font("pbmsg_ft");
+		if (FullTiltTable)
+			score::load_pic_font("font2");
 	}
 
 	if (!record_table)
