@@ -113,29 +113,35 @@ void GroupData::SplitSplicedBitmap(const gdrv_bitmap8& srcBmp, gdrv_bitmap8& bmp
 	zMap.Resolution = srcBmp.Resolution;
 
 	auto tableWidth = fullscrn::resolution_array[srcBmp.Resolution].TableWidth;
-	auto src = reinterpret_cast<uint16_t*>(srcBmp.IndexedBmpPtr);
-	auto srcChar = reinterpret_cast<char**>(&src);
+	// The numbers in this stream sit at odd addresses as often as not, so they are read a byte at a time
+	auto src = reinterpret_cast<const uint8_t*>(srcBmp.IndexedBmpPtr);
+	auto word = [&src]()
+	{
+		uint16_t value = static_cast<uint16_t>(src[0] | (src[1] << 8));
+		src += 2;
+		return value;
+	};
 	// The file gives each run of pixels as a step from the end of the last run, counted along rows as wide as the
 	// table. Keeping the place in table rows and turning it into (row, column) also covers a step across several
 	// empty rows, which one picture of Dragon's Keep has (the k4zmu2a code this comes from takes off one row only
 	// and writes past the picture there).
 	for (int place = 0;;)
 	{
-		auto step = static_cast<int16_t>(*src++);
+		auto step = static_cast<int16_t>(word());
 		if (step < 0)
 			break;
 		place += step;
 		int row = place / tableWidth, column = place % tableWidth;
-		for (auto count = *src++; count; count--)
+		for (auto count = word(); count; count--)
 		{
-			auto depth = *src++;
+			auto depth = word();
 			if (row < bmp.Height && column < bmp.Width)
 			{
 				int dstInd = row * bmp.Stride + column;
-				bmp.IndexedBmpPtr[dstInd] = **srcChar;
+				bmp.IndexedBmpPtr[dstInd] = static_cast<char>(*src);
 				zMap.ZPtr1[dstInd] = depth;
 			}
-			(*srcChar)++;
+			src++;
 			column++;
 			place++;
 		}

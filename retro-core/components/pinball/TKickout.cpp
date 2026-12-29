@@ -6,6 +6,7 @@
 #include "loader.h"
 #include "pb.h"
 #include "TBall.h"
+#include "TFullTilt.h"
 #include "TCircle.h"
 #include "timer.h"
 #include "TPinballTable.h"
@@ -71,6 +72,21 @@ int TKickout::Message(int code, float value)
 			if (value < 0.0f)
 				value = TimerTime1;
 			Timer = timer::set(value, this, TimerExpired);
+		}
+		break;
+	case FtPartOn: // Full Tilt's other tables: the rules open and shut the hole
+		ActiveFlag = 1;
+		break;
+	case FtPartOff:
+		ActiveFlag = 0;
+		if (KickFlag1)
+		{
+			if (Timer)
+				timer::kill(Timer);
+			TimerExpired(0, this);
+			if (Timer)
+				timer::kill(Timer);
+			Timer = 0;
 		}
 		break;
 	case 1011:

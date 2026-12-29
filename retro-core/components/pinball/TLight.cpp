@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "TLight.h"
+#include "pb.h"
 
 
 #include "control.h"
@@ -328,7 +329,8 @@ void TLight::TimerExpired(int timerId, void* caller)
 		light->TurnOffAfterFlashingFg = 0;
 		light->Message(20, 0.0);
 	}
-	if (light->Control)
+	// Full Tilt's other tables: their rules hear from every light whose time has run out
+	if (light->Control || pb::FullTiltTable)
 		control::handler(60, light);
 }
 

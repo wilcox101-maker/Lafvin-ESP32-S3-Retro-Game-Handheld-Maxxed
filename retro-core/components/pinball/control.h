@@ -60,12 +60,17 @@ struct component_info
 
 
 // Rules of Full Tilt's other tables (ft_rules.cpp); control hands over to these when one of them is loaded
+class TBall;
 namespace ft_rules
 {
 	void make_links(TPinballTable* table);
 	void clear_links();
 	void handler(int code, TPinballComponent* part);
 	void table_event(int code);
+	// a ball has lain still for half a second (again); the rules push it on or serve it again
+	void ball_stuck(TBall* ball);
+	// called for every ball in play, every step: serves again a ball that is outside the table
+	void ball_check(TBall* ball);
 }
 
 class control
