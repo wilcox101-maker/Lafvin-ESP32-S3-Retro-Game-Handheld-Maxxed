@@ -8,6 +8,7 @@ Licence: GPL-2.0.
 """
 import argparse
 import array
+import functools
 import math
 import os
 import random
@@ -43,9 +44,10 @@ def loudest(samples, rate):
     return ups * rate / max(len(s), 1), rms
 
 
+@functools.lru_cache(None)
 def mame_roms(name):
     xml = subprocess.run(["mame", "-listxml", name], check=True, capture_output=True, text=True).stdout
-    return [r for m in ElementTree.fromstring(xml) if m.get("name") == name for r in m.iter("rom")]
+    return [(m.get("name"), r) for m in ElementTree.fromstring(xml) for r in m.iter("rom")]
 
 
 def check(job):
@@ -65,9 +67,15 @@ def check(job):
             (romdir / file).write_bytes(data)
             z.writestr(file, data)
         # Parts MAME insists on although no core needs them, such as timing PROMs
-        for rom in mame_roms(name):
-            if rom.get("status") != "nodump" and rom.get("name") not in z.namelist():
+        # and the programs inside custom chips: empty ones do nothing, which is what the test wants
+        for machine, rom in mame_roms(name):
+            if machine == name and rom.get("status") != "nodump" and rom.get("name") not in z.namelist():
                 z.writestr(rom.get("name"), bytes(int(rom.get("size"))))
+    for chip in {m for m, _ in mame_roms(name)} - {name}:
+        with zipfile.ZipFile(work / "roms" / (chip + ".zip"), "w") as z:
+            for machine, rom in mame_roms(name):
+                if machine == chip:
+                    z.writestr(rom.get("name"), bytes(int(rom.get("size"))))
     problems = []
     def run(out, *extra):  # One game per process, as on the kit, so memory is not handed back at the end
         return subprocess.run([exe, name, romdir, work / out, str(FRAMES), *extra], check=True, capture_output=True,

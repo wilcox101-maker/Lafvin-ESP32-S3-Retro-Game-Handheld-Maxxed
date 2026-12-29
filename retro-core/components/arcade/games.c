@@ -3,7 +3,9 @@
 #include "arcade.h"
 
 extern const arc_game_t arc_pacman, arc_puckman, arc_mspacman, arc_mspacmab;
+extern const arc_game_t arc_galaga, arc_galagao, arc_galagamw, arc_digdug, arc_digdug1, arc_digdugat;
 
 const arc_game_t *const arc_game_list[] = {
-    &arc_pacman, &arc_puckman, &arc_mspacman, &arc_mspacmab, NULL,
+    &arc_pacman, &arc_puckman, &arc_mspacman, &arc_mspacmab,
+    &arc_galaga, &arc_galagao, &arc_galagamw, &arc_digdug, &arc_digdug1, &arc_digdugat, NULL,
 };
