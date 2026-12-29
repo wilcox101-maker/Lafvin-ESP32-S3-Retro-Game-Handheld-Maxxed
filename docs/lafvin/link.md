@@ -84,13 +84,35 @@ What it shows (60 simulated seconds each, emulation set to 60% of a frame):
 The Bluetooth model sends at fixed moments plus 2.5 ms; that overhead is a guess to be replaced by a
 measurement. Every byte arrived once and in order, and both consoles stayed identical, in all cases.
 
+## Bluetooth carrier and the two-board test
+
+`libs/link/rg_linkble.c` finds the other kit, connects at a 7.5 ms interval and moves the packets. It is
+**not part of the kit's build**: it stays out until the figures below exist. The link is not encrypted.
+
+`tools/lafvin/link-radio-test/` is a separate program for two bare ESP32-S3 N16R8 boards, both with the
+same image and powered by USB. It prints on the serial port the internal memory before and after
+Bluetooth starts (`MEM`), and for button delays of 1 to 4 frames how many frames had to wait (`PADS`) and
+how early the other side's presses arrived (`LEAD`). It has only been compiled. Build it with ESP-IDF
+5.3.2: `idf.py build` in that folder. Its free memory is that of a small program, not of `retro-core`: only
+the difference before and after says something about the kit.
+
+## Two-player NES mode (unfinished, on hold)
+
+On hold until after a release. `retro-core/main/link_play.c` is compiled only with `RG_LINK=ble` or
+`RG_LINK=serial` in the environment, so the kit's normal build has none of it. A linked game starts from a
+fresh boot and has no save, load or reset. `tools/tests/link/qemu_pair.py` runs the real app on two chip
+emulators, with test programs only. Open fault: in 2 of 4 runs of its "radio cut" case one emulated kit
+went silent before the cut; the cause is not known.
+
+A picture that is left out moves the moment sprite 0 is hit, which a game can see. Two kits that leave out
+different pictures drift apart (the `split` cases in `run_tests.py`), so a linked game makes every picture
+and only skips sending it to the screen. What that costs on a kit is not known.
+
 ## Limits and open points
 
 * No commercial game has been run over the link. How often a game swaps bytes decides how it feels.
 * Buttons mode needs an emulator that gives the same result on both kits. Shown for NES with one test
   program (mapper 0) only.
-* A linked game must start from a reset with empty battery memory, and must not overwrite the owner's
-  save. Not written yet.
 * Both Game Boys clocking at once is answered with zeroes; what hardware does then was not looked up.
 * The Game Boy Color's fast serial clock runs at the normal speed, as before.
 * GBA: `gbsp` carries gpSP's emulation of the wireless adapter (`rfu.c`), which already works in packets.

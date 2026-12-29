@@ -1,4 +1,5 @@
 #include "shared.h"
+#include "link_play.h"
 #include "borrow.h"
 #include <rg_btpad.h>
 
@@ -181,18 +182,53 @@ static void nsf_draw_overlay(void)
 }
 
 
+#ifdef RG_LINK
+static bool linked = false;
+
+static rg_gui_event_t two_players_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+        link_play_restart();
+    return RG_DIALOG_VOID;
+}
+
+// Everything the two kits must agree on before a game: the cartridge and the firmware
+static uint32_t link_id(void)
+{
+    uint32_t id = nes->cart->checksum;
+    for (const char *c = app->version; *c; c++)
+        id = (id ^ *c) * 16777619u;
+    return id;
+}
+
+static uint32_t memory_hash(void)
+{
+    uint32_t hash = 2166136261u ^ nes->cpu->pc_reg, word;
+    for (int i = 0; i < 0x800; i += 4)
+    {
+        memcpy(&word, nes->mem->ram + i, 4);
+        hash = (hash ^ word) * 16777619u;
+    }
+    return hash;
+}
+#endif
+
 static void options_handler(rg_gui_option_t *dest)
 {
     *dest++ = (rg_gui_option_t){0, _("Palette"),      "-", RG_DIALOG_FLAG_NORMAL, &palette_update_cb};
     *dest++ = (rg_gui_option_t){0, _("Overscan"),     "-", RG_DIALOG_FLAG_NORMAL, &overscan_update_cb};
     *dest++ = (rg_gui_option_t){0, _("Crop sides"),   "-", RG_DIALOG_FLAG_NORMAL, &autocrop_update_cb};
     *dest++ = (rg_gui_option_t){0, _("Sprite limit"), "-", RG_DIALOG_FLAG_NORMAL, &sprite_limit_cb};
+#ifdef RG_LINK
+    if (nes && nes->cart && nes->cart->checksum) // not for sound files or disks
+        *dest++ = (rg_gui_option_t){0, "Two players by radio", NULL, RG_DIALOG_FLAG_NORMAL, &two_players_cb};
+#endif
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
 void nes_main(void)
 {
-    const rg_handlers_t handlers = {
+    rg_handlers_t handlers = {
         .loadState = &load_state_handler,
         .saveState = &save_state_handler,
         .reset = &reset_handler,
@@ -200,6 +236,13 @@ void nes_main(void)
         .screenshot = &screenshot_handler,
         .options = &options_handler,
     };
+
+#ifdef RG_LINK
+    // A linked game starts from nothing and leaves nothing behind: without these three handlers the
+    // system neither saves nor loads, so the owner's saves stay as they are.
+    if ((linked = link_play_wanted()))
+        handlers.loadState = NULL, handlers.saveState = NULL, handlers.reset = NULL;
+#endif
 
     app = rg_system_reinit(AUDIO_SAMPLE_RATE, &handlers, NULL);
 
@@ -262,6 +305,16 @@ void nes_main(void)
         rg_emu_load_state(app->saveSlot);
     }
 
+#ifdef RG_LINK
+    if (linked)
+    {
+        link_play_connect(link_id());
+        ppu_setopt(PPU_LIMIT_SPRITES, true); // the game can see this one
+        nes_reset(true);
+        input_connect(1, NES_JOYPAD);
+    }
+#endif
+
     rg_system_set_tick_rate(nes->refresh_rate);
 
     int skipFrames = 0;
@@ -270,6 +323,11 @@ void nes_main(void)
     {
         uint32_t joystick = rg_input_read_gamepad();
 
+#ifdef RG_LINK
+        if (linked && joystick & (RG_KEY_MENU|RG_KEY_OPTION))
+            link_play_menu();
+        else
+#endif
         if (joystick & (RG_KEY_MENU|RG_KEY_OPTION))
         {
             if (joystick & RG_KEY_MENU)
@@ -297,8 +355,28 @@ void nes_main(void)
             nes_setvidbuf(currentUpdate->data);
         }
 
-        input_update(0, buttons);
-        nes_emulate(drawFrame);
+#ifdef RG_LINK
+        if (linked)
+        {
+            uint16_t both[2];
+            link_play_pads(buttons, both);
+            input_update(0, both[0]);
+            input_update(1, both[1]);
+            // A picture that is left out moves the sprite 0 hit, which the game can see, and the kits do not
+            // leave out the same ones. So every picture is made, and only sending it to the screen is skipped.
+            if (!drawFrame)
+                nes_setvidbuf(updates[currentUpdate == updates[0]]->data);
+            nes->blit_func = drawFrame ? blit_screen : NULL;
+            nes_emulate(true);
+            nes->blit_func = blit_screen;
+            link_play_check(memory_hash());
+        }
+        else
+#endif
+        {
+            input_update(0, buttons);
+            nes_emulate(drawFrame);
+        }
 
         // Tick before submitting audio/syncing
         rg_system_tick(rg_system_timer() - startTime);

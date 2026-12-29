@@ -289,7 +289,11 @@ static void run_kit(void)
         if (f >= k->link.delay && both[k->link.player] != k->pad_sent[f - k->link.delay]) { puts("own pad came back wrong"); exit(1); }
         update(0, both[0]), update(1, both[1]);
         vid(screen[k->id]);
-        emulate(rnd() < 0.6); // the two kits skip different frames
+#ifdef SKIP_DRAWING
+        emulate(rnd() < 0.6); // what the app does alone; see link.md for why not when linked
+#else
+        emulate(true);
+#endif
         uint32_t h = hash_bytes(2166136261u, nes->mem->ram, 0x800);
         h = hash_bytes(h, &nes->cpu->pc_reg, sizeof(nes->cpu->pc_reg));
         history[k->id][f] = h;

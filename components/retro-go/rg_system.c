@@ -560,7 +560,8 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     rg_display_init();
     rg_gui_init();
 #ifdef RG_BLE_GAMEPAD
-    if (strcmp(RG_PROJECT_APP, "updater") != 0) // no radio while the firmware is being rewritten
+    // No radio while the firmware is being rewritten; and a game linked to another kit needs it for itself
+    if (strcmp(RG_PROJECT_APP, "updater") != 0 && !(app.bootFlags & RG_BOOT_NETPLAY))
         rg_btpad_init();
 #endif
 

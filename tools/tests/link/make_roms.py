@@ -6,6 +6,8 @@ link.gb   Both sides start as listener. START makes that side send one byte per 
           what it receives at C000-CFFF, with a 16-bit count at FF84/FF85.
 pads.nes  Reads both pads every frame, mixes them with the sprite 0 hit time into a checksum at 0010
           and keeps the last 256 readings of each pad at 0300 and 0400.
+split.nes The same, but sprite 0 first lies over see-through background and meets a solid line only
+          seven lines further down, as in games that split the screen there.
 """
 import sys
 from pathlib import Path
@@ -90,7 +92,7 @@ def gameboy():
     return bytes(rom)
 
 
-def nes():
+def nes(split=False):
     a = Asm(0xC000)
     a(0x78, 0xD8, 0xA2, 0xFF, 0x9A, 0xE8)         # SEI CLD; stack; X = 0
     a(0x8E, 0x00, 0x20, 0x8E, 0x01, 0x20)
@@ -101,11 +103,13 @@ def nes():
         a(0x9D, 0x00, page)                       # RAM = 0
     a(0xE8, 0xD0, "clr")
     a.label("w2"); a(0x2C, 0x02, 0x20, 0x10, "w2")
+    a(0xA9, 0x3F, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20, 0xA2, 0x20)  # colours, or nothing is see-through
+    a.label("pal"); a(0x8E, 0x07, 0x20, 0xCA, 0xD0, "pal")
     a(0xA9, 0x20, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20)  # fill the name table with tile 1
     a(0xA0, 0x04, 0xA2, 0x00, 0xA9, 0x01)
     a.label("fill"); a(0x8D, 0x07, 0x20, 0xCA, 0xD0, "fill", 0x88, 0xD0, "fill")
     a(0xA9, 0x00, 0x8D, 0x03, 0x20)               # sprite 0 at line 100, tile 1, x 80
-    for v in (100, 1, 0, 80):
+    for v in (100, 2 if split else 1, 0, 80):
         a(0xA9, v, 0x8D, 0x04, 0x20)
     a(0xA9, 0x00, 0x8D, 0x05, 0x20, 0x8D, 0x05, 0x20)
     a.label("frame")
@@ -118,9 +122,11 @@ def nes():
     a(0xE6, 0x12)
     a(0xA2, 0x00)
     a.label("clear"); a(0x2C, 0x02, 0x20, 0x70, "clear")   # wait for last frame's hit to go
-    a.label("hit"); a(0xE8, 0xF0, "nohit", 0x2C, 0x02, 0x20, 0x50, "hit")
+    a(0xA0, 0x00)
+    a.label("hit"); a(0xE8, 0xD0, "low", 0xC8, 0xC0, 0x08, 0xF0, "nohit")  # count in Y:X, give up at 8:00
+    a.label("low"); a(0x2C, 0x02, 0x20, 0x50, "hit")
     a.label("nohit")
-    a(0x86, 0x22, 0x8A, 0x18, 0x65, 0x10, 0x2A, 0x45, 0x20, 0x85, 0x10)
+    a(0x84, 0x23, 0x86, 0x22, 0x8A, 0x45, 0x23, 0x18, 0x65, 0x10, 0x2A, 0x45, 0x20, 0x85, 0x10)
     a(0xA5, 0x11, 0x2A, 0x65, 0x21, 0x45, 0x10, 0x85, 0x11)
     a(0x4C, ("frame",))
     code = a.done()
@@ -129,7 +135,8 @@ def nes():
     prg[0x3FFA:0x4000] = b"\x00\xC0\x00\xC0\x00\xC0"
     chr_rom = bytearray(0x2000)
     for table in (0, 0x1000):
-        chr_rom[table + 16:table + 32] = b"\xFF" * 16
+        chr_rom[table + 16:table + 32] = (b"\0\0\0\0\xFF\0\0\0" if split else b"\xFF" * 8) * 2
+        chr_rom[table + 32:table + 48] = b"\xFF" * 16
     return b"NES\x1A\x01\x01\0\0" + bytes(8) + bytes(prg) + bytes(chr_rom)
 
 
@@ -137,3 +144,4 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     (out / "link.gb").write_bytes(gameboy())
     (out / "pads.nes").write_bytes(nes())
+    (out / "split.nes").write_bytes(nes(split=True))
