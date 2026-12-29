@@ -23,6 +23,7 @@ It is built into the app only for the LAFVIN targets (`prboom-go/CMakeLists.txt`
 | `game_menu.c` | `JE_drawMainMenuHelpText` read one byte past each help line |
 | `file.c`, `file.h` | Saves go to a folder the port names; 4 KB read buffer for the card |
 | `config.c` | Default key for the rear gun's mode is B |
+| `helptext.c`, `jukebox.c` | Texts name the kit's buttons, not keyboard keys (`port/tyr_words.c`) |
 | `keyboard.c` | In menus the buttons stand for Enter and Escape |
 | `opentyr.c` | No Graphics menu (the kit's Options has it); volumes come from the kit's settings after the saves are read |
 | `logging.c` | A fatal error is shown on the kit's screen |
