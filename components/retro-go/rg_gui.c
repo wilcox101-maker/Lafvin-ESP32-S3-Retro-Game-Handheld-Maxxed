@@ -452,6 +452,8 @@ rg_rect_t rg_gui_draw_text(int x_pos, int y_pos, int width, const char *text, //
         if (!(flags & RG_TEXT_DUMMY_DRAW))
             draw_buffer = get_draw_buffer(draw_width, line_height, color_bg);
 
+        const char *line_start = ptr;
+
         while (x_offset < draw_width)
         {
             uint32_t bitmap[font_height];
@@ -461,7 +463,10 @@ rg_rect_t rg_gui_draw_text(int x_pos, int y_pos, int width, const char *text, //
 
             if (draw_width - x_offset < width) // Do not truncate glyphs
             {
-                if (flags & RG_TEXT_MULTILINE)
+                // Go back so the glyph is drawn on the next line, but only if at least one glyph
+                // fit on this one. If not even the first fits, going back would retry the same
+                // glyph forever. (Fix by koalaauto, from upstream Retro-Go pull request 341.)
+                if ((flags & RG_TEXT_MULTILINE) && prev_ptr != line_start)
                     ptr = prev_ptr;
                 break;
             }
