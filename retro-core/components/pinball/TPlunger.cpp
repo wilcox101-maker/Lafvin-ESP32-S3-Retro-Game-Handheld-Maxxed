@@ -24,7 +24,7 @@ TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 	HardHitSoundId = visual.Kicker.HardHitSoundId;
 	Threshold = 1000000000.0;
 	// Full Tilt's other tables: half the pull, as in the original program
-	MaxPullback = pb::FullTiltTable ? 50 : 100;
+	MaxPullback = pb::FullTiltMode ? 50 : 100;
 	Elasticity = 0.5f;
 	Smoothness = 0.5f;
 	PullbackIncrement = std::max(1, static_cast<int>(MaxPullback / (ListBitmap->size() * 8.0)));
@@ -55,6 +55,9 @@ int TPlunger::Message(int code, float value)
 	switch (code)
 	{
 	case 1004:
+		// Full Tilt!: nothing to pull back with no ball in play, or after a tilt
+		if (pb::FullTiltMode && !pb::FullTiltTable && (PinballTable->MultiballCount <= 0 || PinballTable->TiltLockFlag))
+			return 0;
 		if (!PullbackTimer_)
 		{
 			Boost = 0.0;
@@ -77,7 +80,7 @@ int TPlunger::Message(int code, float value)
 		Relaunch = 0;
 		break;
 	case 1015:
-		if (pb::FullTiltTable)
+		if (pb::FullTiltMode)
 		{
 			BallFeedTimer_ = 0;
 			if (PinballTable->BallCountNear(PinballTable->PlungerPositionX, PinballTable->PlungerPositionY,

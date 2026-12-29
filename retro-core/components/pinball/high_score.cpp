@@ -102,18 +102,10 @@ int high_score::place_new_score_into(high_score_struct* table, int score, LPSTR 
 {
 	if (position >= 0)
 	{
-		if (position <= 4)
-		{
-			high_score_struct* tablePtr = table + 4;
-			int index = 5 - position;
-			do
-			{
-				--index;
-				memcpy(tablePtr, &tablePtr[-1], sizeof(high_score_struct));
-				--tablePtr;
-			}
-			while (index);
-		}
+		// The entries below move down one place. (The original loop ran once too often and read the
+		// entry before the list; the compiler's address checker caught it.)
+		for (int index = 4; index > position; index--)
+			memcpy(&table[index], &table[index - 1], sizeof(high_score_struct));
 		high_score_struct* posTable = &table[position];
 		posTable->Score = score;
 		if (strlen(scoreStr) >= 31)

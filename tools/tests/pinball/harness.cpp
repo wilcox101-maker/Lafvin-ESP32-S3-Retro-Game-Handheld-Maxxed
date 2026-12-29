@@ -60,7 +60,7 @@ int main(int argc, char **argv)
                 pin_new_game();
         }
         pin_frame(pad, 1000.0f / 60.0f);
-        int count = rate * (n + 1) / 60 - rate * n / 60;
+        int count = (int)((long long)rate * (n + 1) / 60 - (long long)rate * n / 60); // long long: past 97,000 frames an int overflows
         pin_audio(samples.data(), count);
         fwrite(samples.data(), 2, count, pcm);
         for (int i = 0; i < count; i++)

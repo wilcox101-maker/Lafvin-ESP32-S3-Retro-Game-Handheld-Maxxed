@@ -271,8 +271,9 @@ int TPinballTable::AddScore(int score)
 	if (ScoreSpecial3Flag)
 	{
 		ScoreSpecial3 += score;
-		if (ScoreSpecial3 > 5000000)
-			ScoreSpecial3 = 5000000;
+		const int jackpotLimit = !pb::FullTiltMode ? 5000000 : 10000000;
+		if (ScoreSpecial3 > jackpotLimit)
+			ScoreSpecial3 = jackpotLimit;
 	}
 	if (ScoreSpecial2Flag)
 	{
@@ -473,6 +474,12 @@ int TPinballTable::Message(int code, float value)
 			LightGroup->Message(28, 0.2f);
 			auto time = loader::play_sound(SoundIndex1);
 			LightShowTimer = timer::set(time, this, LightShow_timeout);
+		}
+		if (pb::FullTiltMode && !pb::FullTiltTable)
+		{
+			// Full Tilt!'s Space Cadet has multiball, and its jackpot starts at half a million
+			MultiballFlag = 1;
+			ScoreSpecial3 = 500000;
 		}
 		midi::play_track(1, true);
 		break;
