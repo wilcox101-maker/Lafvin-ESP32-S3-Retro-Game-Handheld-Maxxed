@@ -5,7 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#if defined(ESP_PLATFORM) && __has_include(<rom/miniz.h>) && !__has_include(<miniz.h>)
+#include <rom/miniz.h> // ESP-IDF 4, as in rg_storage.c
+#else
 #include <miniz.h>
+#endif
 #include "arcade.h"
 
 typedef struct
