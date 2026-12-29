@@ -1,0 +1,62 @@
+# Licences
+
+What the kit's image is made of, under which licence, and what has to come with a download. Read from the source
+files on 2026-12-29 (main `21dd438`) and from the image 1.46-lafvin.15. This is a maintainer's reading, not legal
+advice.
+
+**In short: free of charge only.** Four parts may not be used commercially, so nobody may sell this firmware or a
+device with it installed. There is no published release yet; the open points below come first.
+
+## What is in each app
+
+Every app also holds Retro-Go's own library (GPL-2.0), LodePNG (zlib), cJSON (MIT), DejaVu Sans and Bitstream Vera
+letters (Bitstream's font licence, `tools/fonts/COPYRIGHT.TXT`) and ESP-IDF 5.3.2 (Apache-2.0, with BSD and MIT
+parts). Every app but the updater holds the Bluetooth pad support: Apache NimBLE (Apache-2.0) and Espressif's
+Bluetooth controller, which comes as a compiled library without source.
+
+| App | Part | Licence | Read in |
+|---|---|---|---|
+| launcher | Retro-Go launcher | GPL-2.0 | `launcher/main/COPYING` |
+| | TinyUSB and Espressif's wrapper | MIT, Apache-2.0 | downloaded by the build; read there |
+| | Music tab: minimp3 | CC0 | `launcher/main/minimp3.h` |
+| | Icons and backgrounds from Retro-Go | mixed, see "Pictures" | `docs/RETRO-GO-README.md` |
+| retro-core | NES: Nofrendo | GNU Library GPL, version 2 | file headers, `nofrendo/nes/nes.c` |
+| | Game Boy: gnuboy. PC Engine: PCE-GO | GPL-2.0 | their `COPYING`; the files carry no notice |
+| | SNES: Snes9x 2005 | **non-commercial**, with GPL-2.0-or-later parts | `snes9x/src/LICENSE` |
+| | Master System, Game Gear, Coleco: SMS Plus | GPL-2.0-or-later | file headers |
+| | its Z80 processor | **non-commercial** | `smsplus/cpu/z80.c` |
+| | Lynx: Handy | zlib | `handy/license.txt` |
+| | Game & Watch | GPL-3.0-or-later; processors BSD-3-Clause | `gw_sys/gw_system.c`, `cpus/sm510base.c` |
+| | Arcade boards, Ultimate Pinball player | GPL-2.0, this project's own | `arcade/README.md`; `winpin` has no notice yet |
+| | Space Cadet and Full Tilt! pinball | MIT | `pinball/LICENSE` |
+| prboom-go | Doom: PrBoom, with DOSBox's sound chip | GPL-2.0-or-later | file headers |
+| | Tyrian: OpenTyrian | GPL-2.0-or-later; one file BSD-3-Clause | file headers, `mtrand.c` |
+| gwenesis | Mega Drive: Gwenesis | GPL-3.0-or-later in the files, AGPL-3.0 in its `LICENSE` | `bus/gwenesis_bus.c` |
+| | its 68000 (Musashi 3.32) and Z80 (Marat Fayzullin) | **non-commercial** | `m68k.h`, `Z80.c` |
+| fmsx | MSX: fMSX 6.0 | **non-commercial** | file headers |
+| gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
+| | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
+| updater | this project's own | GPL-2.0 | |
+
+Still in pull requests: the C64's Frodo and the native Quake (both GPL-2.0-or-later).
+
+## Open points before a release
+
+1. **ColecoVision BIOS.** `smsplus/coleco_bios.h`, inherited from Retro-Go, is a modified copy of Coleco's 1982 BIOS,
+   and it is in the image. No permission for it was found.
+2. **Mixed licences inside one app.** The GPL allows no further restrictions (version 2, section 6), so its code and
+   non-commercial code do not go together in one program. That is the case in retro-core, gwenesis and fmsx. GPL-3.0
+   code also does not go with code that is GPL-2.0 only. All of these mixes are Retro-Go's; its README names fMSX as
+   an exception, and does not mention the others.
+3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
+4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
+   backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,
+   Pinball and Tyrian are drawn by `tools/lafvin/make_icons.py` and use no maker's artwork.
+
+## What a download has to come with
+
+- `LICENCES.txt`, made by `tools/lafvin/make_notices.py`: every notice the parts ask for, copied from their files.
+  The CI job "lafvin" puts it beside the image.
+- The source, from the same page: tag the exact commit the image was built from, and name ESP-IDF v5.3.2.
+- In the release text: free of charge, not for sale, no warranty; no games included; not connected with LAFVIN,
+  Retro-Go or any console or game maker.
