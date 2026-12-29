@@ -72,6 +72,7 @@ looks in its parent's zip for files it lacks.
 | `tactcian.zip` | Tactician (Konami, Sega licence, set 1) | | |
 | `commsega.zip` | Commando (Sega; not Capcom's game of that name) | | |
 | `invaders.zip` | Space Invaders (Midway) | | `m_invaders.c` |
+| `higemaru.zip` | Pirate Ship Higemaru (Capcom) | | `m_higemaru.c` |
 
 Game files are not included and never will be. Use dumps of boards you own.
 
@@ -119,6 +120,8 @@ sets (`pengoa`, `pengob`, `pengoc`, `pengoja`, `pengojb` and the copies of them)
 its one button. **Tactician**: left and right, A fires, B is the second button. **Commando (Sega)**: the stick
 walks, A and B are its two buttons.
 
+**Pirate Ship Higemaru**: the stick walks, A picks up a barrel and throws it.
+
 **Space Invaders**: left, right and A to fire. Its black and white picture is shown through the coloured film the
 cabinet had on the glass (green for the bases and the bottom line, red for the saucer's row); the *Colour film*
 switch takes it off. The game's seven sounds come from circuits, not a sound chip, and are worked out part by
@@ -130,7 +133,7 @@ A game reads its switches when it starts: after changing one, use MENU > Reset.
 screen, which shrinks it to about 187 x 240 and drops one line in six. *Sideways* shows all 288 x 224 pixels one for
 one; turn the kit a quarter turn clockwise (counter-clockwise for 1942 and Donkey Kong, whose monitors lay the other way) and the D-pad
 turns with the picture. Menus stay the normal way up. Ponpoko, Rally-X and New Rally-X had their monitors the
-normal way round: their 288 x 224 picture is shown as it is. Jungler and Tactician are 224 x 288 upright, Loco-Motion
+normal way round: their 288 x 224 picture is shown as it is (Pirate Ship Higemaru: 256 x 224, the same way). Jungler and Tactician are 224 x 288 upright, Loco-Motion
 and Commando (Sega) 224 x 256.
 
 ## Known gaps
@@ -215,6 +218,8 @@ and Commando (Sega) 224 x 256.
   For Konami's four games on the Rally-X video board: the memory map with the picture interrupt on NMI, the
   switches and sticks spread over four ports, both character and sprite numbering schemes, the blips, the stars,
   the narrower picture of two of them, flipped and not, and the sound board's tone and level.
+  For Pirate Ship Higemaru: the memory map, the interrupts its PROM times, characters, sprites that come back
+  in at the left edge, colours, and the sound chips' tone and level.
   It does not cover what only a real game does.
 - A real set can be run on the PC with `run_board SET ZIPFOLDER OUT FRAMES` and `ARC_PRESS` for a coin and a start;
   the sixteen games on the Pac-Man and Scramble boards, and Galaxian, Moon Cresta and Jump Bug, were started that
