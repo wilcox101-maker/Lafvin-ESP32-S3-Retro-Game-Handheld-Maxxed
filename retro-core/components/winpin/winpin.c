@@ -23,7 +23,7 @@ bool winpin_native = true;
 #define KEYQ 64
 
 typedef struct { x86_t cpu; bool used, sleeping; } thread_t;
-typedef struct { uint32_t data, len, loop_start, loop_end, rate; int format; double pos; int volume, pan; bool used, playing; } voice_t;
+typedef struct { uint32_t data, len, loop_start, loop_end, rate; int format; uint64_t pos; int volume, pan; bool used, playing; } voice_t;
 
 static struct
 {
@@ -244,6 +244,7 @@ bool winpin_settings_save(const char *file)
 
 typedef uint32_t (*hle_fn)(void);
 typedef struct import { const char *name; int args; hle_fn fn; uint32_t value; } import_t;
+#define HOOK -2                 // args of a native part inside a routine; value is where the program goes on
 
 static void switch_to(int t) { W.cur = t; }
 
@@ -465,7 +466,7 @@ static uint32_t a_stop(void) { voice_t *v = V(A(0)); if (v) v->playing = false; 
 static uint32_t a_rate(void) { voice_t *v = V(A(0)); if (v) v->rate = A(1); return 0; }
 static uint32_t a_vol(void) { voice_t *v = V(A(0)); if (v) v->volume = A(1); return 0; }
 static uint32_t a_pan(void) { voice_t *v = V(A(0)); if (v) v->pan = A(1) & 255; return 0; }
-static uint32_t a_pos(void) { voice_t *v = V(A(0)); x86_w32(A(1), v ? (uint32_t)v->pos : 0); return 0; }
+static uint32_t a_pos(void) { voice_t *v = V(A(0)); x86_w32(A(1), v ? (uint32_t)(v->pos >> 32) : 0); return 0; }
 static uint32_t a_getpan(void) { voice_t *v = V(A(0)); if (v) x86_w32(A(1), v->pan); return 0; }
 static uint32_t a_status(void) { voice_t *v = V(A(0)); x86_w32(A(1), !v || !v->playing); return 0; }
 static uint32_t a_caps(void) { x86_copy_in(A(1), 0, 48); return 0; }
@@ -477,21 +478,25 @@ void winpin_audio(int16_t *out, int n)
     {
         voice_t *v = &W.voice[k];
         if (!v->playing) continue;
-        double step = v->rate / (double)WINPIN_RATE;
-        int l = v->volume * (255 - v->pan), r = v->volume * v->pan;
+        // Positions and steps are samples in 32.32 bits, rounded up so that whole samples are reached on time
+        const uint64_t step = (((uint64_t)v->rate << 32) + WINPIN_RATE - 1) / WINPIN_RATE;
+        const int shift = v->format & 1, l = v->volume * (255 - v->pan), r = v->volume * v->pan;
+        const bool loops = (v->format & 0x10) && v->loop_end > v->loop_start;
+        int16_t piece[128];
+        uint32_t from = 0, have = 0;
         for (int i = 0; i < n; i++)
         {
-            uint32_t p = (uint32_t)v->pos;
-            if ((v->format & 0x10) && v->loop_end > v->loop_start)
-            {
-                if (p >= v->loop_end) { v->pos -= v->loop_end - v->loop_start; p = (uint32_t)v->pos; }
-            }
-            else if (p >= v->len) { v->playing = false; break; }
+            uint32_t p = v->pos >> 32;
+            if (loops && p >= v->loop_end) { v->pos -= (uint64_t)(v->loop_end - v->loop_start) << 32; p = v->pos >> 32; }
             if (p >= v->len) { v->playing = false; break; }
-            int16_t s16 = 0;
-            int8_t s8 = 0;
-            if (v->format & 1) x86_copy_out(&s16, v->data + p * 2, 2); else x86_copy_out(&s8, v->data + p, 1);
-            int s = v->format & 1 ? s16 : s8 << 8;
+            if (p - from >= have)
+            {
+                from = p;
+                have = sizeof piece >> shift;
+                if (have > v->len - p) have = v->len - p;
+                if (!x86_copy_out(piece, v->data + (p << shift), have << shift)) { v->playing = false; break; }
+            }
+            int s = shift ? piece[p - from] : ((int8_t *)piece)[p - from] * 256;
             int a = out[i * 2] + s * l / (64 * 256), b = out[i * 2 + 1] + s * r / (64 * 256);
             out[i * 2] = a > 32767 ? 32767 : a < -32768 ? -32768 : a;
             out[i * 2 + 1] = b > 32767 ? 32767 : b < -32768 ? -32768 : b;
@@ -763,6 +768,7 @@ void x86_hle(x86_t *c, uint32_t n)
     static const import_t *last;
     if (winpin_trace && i != last && i->fn != f_time) printf("[%s(%x, %x, %x) from %x]\n", i->name, (unsigned)A(0), (unsigned)A(1), (unsigned)A(2), (unsigned)x86_r32(c->r[ESP]));
     last = i;
+    if (i->args == HOOK) { i->fn(); c->eip = i->value; return; }      // the program goes on behind the replaced part
     uint32_t v = i->fn ? i->fn() : i->value;
     c->r[EAX] = v;
     c->eip = x86_r32(c->r[ESP]);
@@ -933,51 +939,134 @@ static uint32_t n_shadowsprite(void)
     }
 }
 
-static const struct { import_t call; uint32_t len, hash; uint8_t skip[6]; } natives[] = {
-    {{"drawsprite", 0, n_drawsprite, 0}, 76, 0xa3bc738e, {0}},
-    {{"DrawPanel800", 0, n_drawpanel, 0}, 147, 0x8a25ff7d, {33, 51, 71, 94, 115}},
-    {{"erasesprite", 0, n_erasesprite, 0}, 92, 0x2c0dc1a6, {0}},
-    {{"erasespritedelta", 0, n_erasespritedelta, 0}, 92, 0x709634ec, {0}},
-    {{"masksprite", 0, n_masksprite, 0}, 140, 0x5ef0738c, {0}},
-    {{"shadowsprite", 0, n_shadowsprite, 0}, 80, 0x351d09d0, {0}},
+// ---- and for its loading: 94% of the work of loading a table is in three routines of file.CPP and pixmap.CPP. They
+// take their arguments in registers. The first two are replaced in part, so that reading the file, the end of the
+// file and errors stay with the original.
+
+static uint8_t scratch[4096 + 1024];
+
+// file::lzssnextblock(), at the head of its loop: unpacks into the 4 KB ring of the file object (ESI) while less
+// than 2 KB is waiting there and the input buffer holds a whole step (3 bytes at most). The original does the rest.
+static uint32_t n_unpack(void)
+{
+    uint32_t obj = CPU->r[ESI], f[9];                    // 0x38 input, 0x40 next, 0x44 end, 0x48 ring, 0x50 flags, 0x54 in, 0x58 out
+    uint8_t *ring = scratch, *in = scratch + 4096;
+    if (!x86_copy_out(f, obj + 0x38, sizeof f)) return 0;
+    uint32_t pos = f[2], end = f[3], flags = f[6], to = f[7], from = f[8], start = to, made = 0;
+    if (end <= 1024 && pos < end && end - pos >= 3 && to < 4096 && ((to - from) & 4095) < 2048
+        && x86_copy_out(ring, f[4], 4096) && x86_copy_out(in + pos, f[0] + pos, end - pos))
+    {
+        while (((to - from) & 4095) < 2048 && end - pos >= 3)
+        {
+            flags >>= 1;
+            if (!(flags & 0x100)) flags = 0xFF00 | in[pos++];
+            if (flags & 1) { ring[to] = in[pos++]; to = (to + 1) & 4095; made++; continue; }
+            uint32_t at = in[pos] | (in[pos + 1] & 0xF0) << 4, n = (in[pos + 1] & 15) + 3;
+            pos += 2;
+            made += n;
+            for (; n; n--, at++) { ring[to] = ring[at & 4095]; to = (to + 1) & 4095; }
+        }
+        uint32_t first = made < 4096 - start ? made : 4096 - start;
+        x86_copy_in(f[4] + start, ring + start, first);
+        if (made > first) x86_copy_in(f[4], ring, made - first);
+        f[2] = pos; f[6] = flags; f[7] = to;
+        x86_copy_in(obj + 0x40, &f[2], 4);
+        x86_copy_in(obj + 0x50, &f[6], 8);
+    }
+    CPU->r[EDI] = to - from;                             // the two instructions the jump stands on
+    return 0;
+}
+
+// file::readblock(to, size), its copy loop: EAX bytes (1 to 4095) from the ring to EDI
+static uint32_t n_takeblock(void)
+{
+    uint32_t obj = CPU->r[ESI], n = CPU->r[EAX], ring = x86_r32(CPU->r[ECX]), from = x86_r32(obj + 0x58);
+    while (n && !x86m.error)
+    {
+        uint32_t k = from < 4096 ? 4096 - from : 1;
+        if (k > n) k = n;
+        if (!x86_copy_out(scratch, ring + from, k) || !x86_copy_in(CPU->r[EDI], scratch, k)) { werror("bad address while loading"); return 0; }
+        CPU->r[EDI] += k;
+        from = (from + k) & 4095;
+        n -= k;
+    }
+    x86_w32(obj + 0x58, from);
+    CPU->r[EAX] = 0;
+    CPU->r[EBX] = ring;
+    CPU->r[EDX] = from;
+    return 0;
+}
+
+// palette::findcolour(red, green, blue): the nearest of 256 colours, the first of equals
+static uint32_t n_findcolour(void)
+{
+    uint32_t colours = x86_r32(CPU->r[EAX]), found = 0;
+    int32_t r = CPU->r[EDX], g = CPU->r[EBX], b = CPU->r[ECX], d = 0;
+    float best = 268435440.0f;
+    if (!x86_copy_out(scratch, colours, 1024)) { werror("bad address of a palette"); return 0; }
+    for (int i = 0; i < 256; i++)
+    {
+        int32_t dr = scratch[i * 4] - r, dg = scratch[i * 4 + 1] - g, db = scratch[i * 4 + 2] - b;
+        d = (int32_t)((uint32_t)dr * dr + (uint32_t)dg * dg + (uint32_t)db * db);
+        if (d < best) { best = d; found = i; }
+    }
+    CPU->r[EBX] = 256;
+    CPU->r[ECX] = d;
+    CPU->r[EDX] = colours + 1024;
+    return found;
+}
+
+#define CDECL_0 {0xC8, 0, 0, 0, 0x56, 0x57, 0x53, 0x8B}          // enter 0,0; push esi, edi, ebx; mov
+#define CDECL_4 {0xC8, 4, 0, 0, 0x56, 0x57, 0x53, 0x8B}          // enter 4,0; ...
+// len, hash: of the whole routine, with the 4 bytes at each `skip` left out (addresses the loader adjusts, calls).
+// at, on: for a part of a routine, where the jump goes and where the program goes on (0, 0: the whole routine)
+static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; uint8_t start[8]; uint16_t skip[6], at, on; } natives[] = {
+    {"drawsprite", n_drawsprite, 76, 0xa3bc738e, CDECL_0, {0}, 0, 0},
+    {"DrawPanel800", n_drawpanel, 147, 0x8a25ff7d, CDECL_0, {33, 51, 71, 94, 115}, 0, 0},
+    {"erasesprite", n_erasesprite, 92, 0x2c0dc1a6, CDECL_4, {0}, 0, 0},
+    {"erasespritedelta", n_erasespritedelta, 92, 0x709634ec, CDECL_4, {0}, 0, 0},
+    {"masksprite", n_masksprite, 140, 0x5ef0738c, CDECL_0, {0}, 0, 0},
+    {"shadowsprite", n_shadowsprite, 80, 0x351d09d0, CDECL_0, {0}, 0, 0},
+    {"lzssnextblock", n_unpack, 651, 0x73d505f2, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x83, 0xEC}, {0x7B, 0xFE, 0x18C, 0x202}, 0x0E, 0x14},
+    {"readblock", n_takeblock, 270, 0x414287a3, {0x51, 0x56, 0x57, 0x55, 0x83, 0xEC, 0x0C, 0x89}, {0x4D, 0xCF, 0xF5, 0x100}, 0x8A, 0xA5},
+    {"findcolour", n_findcolour, 149, 0xdef5ffb7, {0x56, 0x57, 0x55, 0x83, 0xEC, 0x18, 0x89, 0x54}, {0}, 0, 0},
 };
+#define NATIVES (sizeof natives / sizeof natives[0])
+static import_t native_call[NATIVES];
 
 static void natives_install(void)
 {
-    static uint8_t code[4096 + 256];
-    const uint8_t start[] = {0, 0, 0x56, 0x57, 0x53};     // after C8 nn: enter nn,0; push esi; push edi; push ebx
+    uint8_t *code = scratch;
     for (uint32_t at = 0; at < W.code_len; at += 4096)
     {
-        uint32_t have = W.code_len - at < sizeof code ? W.code_len - at : sizeof code;
+        uint32_t have = W.code_len - at < sizeof scratch ? W.code_len - at : sizeof scratch;
         if (!x86_copy_out(code, W.code + at, have)) return;
-        for (uint32_t i = 0; i < 4096 && i + 2 + sizeof start <= have; i++)
-        {
-            if (code[i] != 0xC8 || memcmp(code + i + 2, start, sizeof start)) continue;
-            for (unsigned n = 0; n < sizeof natives / sizeof natives[0]; n++)
+        for (uint32_t i = 0; i < 4096 && i < have; i++)
+            for (unsigned n = 0; n < NATIVES; n++)
             {
-                if (i + natives[n].len > have) continue;
+                if (code[i] != natives[n].start[0] || i + natives[n].len > have || memcmp(code + i, natives[n].start, 8)) continue;
                 uint32_t h = 2166136261u;
                 for (uint32_t k = 0, s = 0; k < natives[n].len; k++)
                 {
-                    while (natives[n].skip[s] && k >= natives[n].skip[s] + 4u) s++;
-                    bool skip = natives[n].skip[s] && k >= natives[n].skip[s];
+                    while (s < 6 && natives[n].skip[s] && k >= natives[n].skip[s] + 4u) s++;
+                    bool skip = s < 6 && natives[n].skip[s] && k >= natives[n].skip[s];
                     h = (h ^ (skip ? 0 : code[i + k])) * 16777619u;
                 }
                 if (h != natives[n].hash) continue;
-                uint32_t fn = W.code + at + i;
-                if (natives[n].call.fn == n_drawpanel)
+                uint32_t fn = W.code + at + i, from = fn + natives[n].at;
+                if (natives[n].fn == n_drawpanel)
                 {
                     W.panel_height = rd(code + i + 33, 4);
                     W.panel_table = rd(code + i + 51, 4);
                 }
+                native_call[n] = (import_t){natives[n].name, natives[n].on ? HOOK : 0, natives[n].fn, fn + natives[n].on};
                 uint8_t jump[5] = {0xE9};                           // jmp to the stand-in's call number
-                uint32_t rel = hle_add(&natives[n].call) - (fn + 5);
+                uint32_t rel = hle_add(&native_call[n]) - (from + 5);
                 memcpy(jump + 1, &rel, 4);
-                x86_copy_in(fn, jump, 5);
+                x86_copy_in(from, jump, 5);
                 W.natives++;
-                if (winpin_trace) printf("[native %s at %x]\n", natives[n].call.name, (unsigned)fn);
+                if (winpin_trace) printf("[native %s at %x]\n", natives[n].name, (unsigned)from);
             }
-        }
     }
 }
 
@@ -1049,6 +1138,7 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     snprintf(W.folder, sizeof W.folder, "%s", folder);
     bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
     W.page_map = calloc(1, mem_size / PAGE);
+    if (!got && x86m.no_swap) { werror("no room for the working file (%u MB) on the card", (unsigned)(mem_size >> 20)); return false; }
     if (!got || !W.page_map) { werror("not enough memory"); return false; }
     uint32_t entry, end;
     if (!load_exe(exe, &entry, &end)) return false;

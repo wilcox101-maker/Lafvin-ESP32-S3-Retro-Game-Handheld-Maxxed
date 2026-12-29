@@ -17,7 +17,7 @@ typedef struct
     uint32_t eip;
     // Flags are worked out only when something reads them
     uint32_t fa, fb, fr;           // operands and result of the last flag-setting operation
-    uint8_t fop, fsize;            // which operation, operand size in bytes
+    union { struct { uint8_t fop, fsize; }; uint16_t fkind; };    // which operation, operand size in bytes; both
     uint8_t cf, of, df;            // carry and overflow when fop says they are explicit
     double st[8];
     uint8_t top;
@@ -28,14 +28,16 @@ typedef struct
 
 typedef struct
 {
-    uint8_t *mem;                  // the page frames held in memory
+    uint8_t *mem, *block;          // the page frames held in memory, and the allocation they lie in
     uint32_t size;                 // size of the program's address space, from X86_BASE
     uint32_t frames, frames_used, hand;
     bool flat;                     // every page has its frame: nothing swaps
-    uint8_t **map;                 // page -> where it is in memory, or 0
-    uint8_t *state;                // page -> swapped / dirty / used lately
+    uintptr_t *map;                // page -> where it is in memory, or 0, with two marks in the low bits (x86.c)
+    uint8_t *state;                // page -> swapped / changed since
+    uint32_t code_page;            // the page the program runs in, which stays in memory
     uint32_t *frame_page;
     FILE *swap;
+    bool no_swap;                  // the swap file could not be made
     uint32_t page_reads, page_writes;
     bool stop;                     // set by the host to leave x86_run
     const char *error;
