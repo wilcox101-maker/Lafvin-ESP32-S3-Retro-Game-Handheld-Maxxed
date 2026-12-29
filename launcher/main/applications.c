@@ -707,7 +707,7 @@ void applications_init(void)
     application("Coleco ColecoVision", "col", "col rom zip", "retro-core", 0);
     application("NEC PC Engine", "pce", "pce zip", "retro-core", 0);
     application("Arcade", "arc", "zip", "retro-core", 0);
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(RG_TARGET_SDL2) // the PC preview lists it too
     // Space Cadet: the folder holds the game's own files; PINBALL.DAT is the one to pick
     application("Pinball", "pin", "dat", "retro-core", 0);
 #endif

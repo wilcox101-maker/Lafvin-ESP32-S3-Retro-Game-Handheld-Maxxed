@@ -389,6 +389,41 @@ static const char *item_text(const listbox_t *list, int idx)
     return (idx >= 0 && idx < list->length) ? list->items[idx].text : "";
 }
 
+// The system's own icon, shown by every look; NULL when memory is short or the tab has none
+static rg_image_t *tab_logo(tab_t *tab)
+{
+    if (!tab->logo)
+        tab->logo = gui_get_image("logo", tab->name);
+    return tab->logo;
+}
+
+// The icon reduced to the bulletin board's eight colours
+static void draw_logo_8_colours(int x, int y, const rg_image_t *logo)
+{
+    static const uint8_t pal[8][3] = {{0, 0, 0}, {120, 120, 120}, {255, 255, 255}, {255, 85, 255},
+                                      {85, 255, 255}, {255, 255, 85}, {85, 255, 85}, {85, 85, 255}};
+    uint16_t line[LOGO_WIDTH];
+    const int w = RG_MIN(logo->width, LOGO_WIDTH), h = RG_MIN(logo->height, HEADER_HEIGHT);
+    for (int row = 0; row < h; row++)
+    {
+        const uint16_t *src = (const uint16_t *)((const uint8_t *)logo->data + row * logo->stride);
+        for (int col = 0; col < w; col++)
+        {
+            const int r = ((src[col] >> 11) & 0x1F) << 3, g = ((src[col] >> 5) & 0x3F) << 2, b = (src[col] & 0x1F) << 3;
+            int best = 0, best_d = INT32_MAX;
+            for (int i = 0; i < 8; i++)
+            {
+                const int dr = r - pal[i][0], dg = g - pal[i][1], db = b - pal[i][2];
+                const int d = dr * dr + dg * dg + db * db;
+                if (d < best_d)
+                    best_d = d, best = i;
+            }
+            line[col] = RGB565(pal[best][0], pal[best][1], pal[best][2]);
+        }
+        rg_gui_copy_buffer(x, y + row, w, 1, w * 2, line, false);
+    }
+}
+
 // Side wheel: titles turn on a dark panel on the left, the chosen game's picture sits on the right
 static void draw_wheel(tab_t *tab)
 {
@@ -403,11 +438,17 @@ static void draw_wheel(tab_t *tab)
 
     rg_gui_draw_rect(0, 0, split, gui.height, 0, 0, dark);
     rg_gui_draw_rect(split, 0, gui.width - split, gui.height, 0, 0, paper);
-    rg_gui_draw_text(8, 6, split - 10, tab->name, yellow, dark, 0);
+    const rg_image_t *logo = tab_logo(tab);
+    const int name_x = logo ? 6 + LOGO_WIDTH + 6 : 8;
+    if (logo)
+        rg_gui_draw_image(6, 4, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
+    rg_gui_draw_text(name_x, 6, split - name_x - 2, tab->name, yellow, dark, 0);
 
     // Rows above and below the chosen one fade with distance
     int above = (centre - bar_height / 2 - line - 12) / step, below = (gui.height - line - 8 - centre - bar_height / 2) / step;
     above = RG_MIN(above, 3);
+    if (logo) // the rows above start below the icon
+        above = RG_MIN(above, (centre - bar_height / 2 - (4 + HEADER_HEIGHT + 2)) / step);
     below = RG_MIN(below, 3);
     for (int k = 1; k <= above; k++)
         rg_gui_draw_text(8, centre - bar_height / 2 - k * step, split - 10, item_text(list, list->cursor - k), greys[k], dark, 0);
@@ -506,6 +547,7 @@ static void draw_terminal(tab_t *tab)
     int rows = (gui.height - y - ch * 2 - 2) / ch;
     rows = RG_MAX(rows, 1);
     gui.layout_lines = rows;
+    const int list_top = y;
     int first = list->cursor - rows / 2;
     first = RG_MIN(first, list->length - rows);
     first = RG_MAX(first, 0);
@@ -532,6 +574,15 @@ static void draw_terminal(tab_t *tab)
     }
     if (list->length == 0)
         term_text(cw * 2, y - rows * ch, tab->desc, white, black);
+
+    // The system's icon in the list's top right corner, in the eight colours
+    const rg_image_t *logo = tab_logo(tab);
+    if (logo && gui.width >= LOGO_WIDTH * 4)
+    {
+        const int lx = gui.width - LOGO_WIDTH - 4;
+        rg_gui_draw_rect(lx - 4, list_top - 1, LOGO_WIDTH + 8, HEADER_HEIGHT + 4, 0, 0, black);
+        draw_logo_8_colours(lx, list_top, logo);
+    }
 
     y = gui.height - ch * 2;
     term_text(0, y, rule, grey, black);
@@ -648,12 +699,22 @@ static void draw_neon(tab_t *tab)
     neon_backdrop(0, H - foot);
 
     // System name with a pink shadow, then its description and the count
-    rg_gui_draw_text(9, 5, W - 12, tab->name, pink, C_TRANSPARENT, RG_TEXT_BIGGER);
-    rg_gui_draw_text(8, 4, W - 12, tab->name, cyan, C_TRANSPARENT, RG_TEXT_BIGGER);
+    const rg_image_t *logo = tab_logo(tab);
+    const int tx = logo ? 8 + LOGO_WIDTH + 8 : 8;
+    if (logo) // the system's icon in a cyan frame with a pink shadow
+    {
+        rg_gui_draw_rect(9, 7, LOGO_WIDTH + 2, HEADER_HEIGHT + 2, 0, 0, pink);
+        rg_gui_draw_rect(6, 4, LOGO_WIDTH + 2, HEADER_HEIGHT + 2, 1, cyan, C_NONE);
+        rg_gui_draw_image(7, 5, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
+    }
+    rg_gui_draw_text(tx + 1, 5, W - tx - 4, tab->name, pink, C_TRANSPARENT, RG_TEXT_BIGGER);
+    rg_gui_draw_text(tx, 4, W - tx - 4, tab->name, cyan, C_TRANSPARENT, RG_TEXT_BIGGER);
     int y = 4 + line * 2 + 2;
     snprintf(buffer, sizeof(buffer), "%.40s  %d/%d", tab->desc, list->length ? list->cursor + 1 : 0, list->length);
-    rg_gui_draw_text(10, y, W - 20, buffer, rose, C_TRANSPARENT, 0);
+    rg_gui_draw_text(tx + 2, y, W - tx - 12, buffer, rose, C_TRANSPARENT, 0);
     y += line + 6;
+    if (logo)
+        y = RG_MAX(y, 5 + HEADER_HEIGHT + 8);
 
     // Titles on the left; the chosen one on a pink bar
     const int list_w = W * 196 / 320, step = line + 2;
