@@ -27,6 +27,12 @@ Sonic Advance, Metal Slug Advance and a Turtles game; Mario Kart Super Circuit 4
 Underground fell back to the slow mode, 13. A second report (Circuit Digest, a hand-built S3 console with the same
 translator) gives Pokemon Emerald 56 to 62 and Golden Sun 35 to 50.
 
+**Measured on the kit by the owner, 2026-12-29** (the firmware's own speed test, MENU > Bench, screen kept at
+80 MHz, card in SPI mode): a full 320x240 picture in 16.5 ms; card reads 1,020 KB/s, writes 479 KB/s. From those:
+a fitted GBA picture (320x213) is about 14.6 ms, inside the 16.7 ms a 60 Hz game allows, and one 32 KB piece of
+a large game is about 31 ms of reading, so roughly two pictures lost each time play reaches new ground. No GBA
+game has been run on the kit yet.
+
 **Estimated for this kit, not measured.** Two things differ from those boards:
 
 - *The screen link.* ST7789 on SPI at 40 MHz carries 5 MB a second. A 240x160 picture is 76.8 KB, so 15.4 ms: about
