@@ -14,8 +14,15 @@
 #define RG_PROJECT_NAME            "Retro-Go (LAFVIN kit)"
 #define RG_PROJECT_CREDITS         "Retro-Go: ducalex\nLAFVIN kit build: wilcox101-maker\n"
 
-// This build is not an upstream release, so the upstream release check would only mislead
-#define RG_UPDATER_ENABLE           0
+// Updates come from this fork's own releases, never upstream's (those are not built for this kit).
+// The launcher downloads a .img to the card, or takes one already there, and the "updater" app
+// installs it (rg_update.c). mkfw.py stamps the target's folder name into the image footer.
+#define RG_UPDATER_ENABLE           1
+#define RG_UPDATER_GITHUB_RELEASES  "https://api.github.com/repos/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/releases?per_page=10"
+#define RG_UPDATER_APPLICATION      "updater"
+#define RG_UPDATER_DOWNLOAD_LOCATION RG_STORAGE_ROOT "/retro-go/firmware"
+#define RG_UPDATER_TARGET           "lafvin-retro-game"
+#define RG_PROJECT_WEBSITE          "github.com/wilcox101-maker"
 
 // Storage [S][G]
 #define RG_STORAGE_ROOT             "/sd"
@@ -23,6 +30,7 @@
 #define RG_STORAGE_SDSPI_SPEED      SDMMC_FREQ_DEFAULT
 // The second USB-C port (ESP32-S3 native USB, GPIO19/20) can present the TF card to a PC
 #define RG_STORAGE_USB_MSC          1
+#define RG_STORAGE_SDMMC_TRIAL       1   // bench option: SD 1-bit mode on the same wires (launcher MENU > Bench)
 
 // Audio [S]: MAX98357, its SD (shutdown) pin is tied to VCC on the hub, so there is no mute pin [G]
 #define RG_AUDIO_USE_INT_DAC        0   // 0 = Disable, 1 = GPIO25, 2 = GPIO26, 3 = Both
@@ -32,6 +40,7 @@
 #define RG_SCREEN_DRIVER            0   // 0 = ILI9341 (the same driver runs the ST7789)
 #define RG_SCREEN_HOST              SPI2_HOST
 #define RG_SCREEN_SPEED             SPI_MASTER_FREQ_40M
+#define RG_SCREEN_SPEED_SELECTABLE   1   // bench option: try 80 MHz (launcher MENU > Bench)
 #define RG_SCREEN_BACKLIGHT         1
 #define RG_SCREEN_WIDTH             320
 #define RG_SCREEN_HEIGHT            240
@@ -113,3 +122,7 @@
 #define RG_GPIO_SND_I2S_BCK         9
 #define RG_GPIO_SND_I2S_WS          10
 #define RG_GPIO_SND_I2S_DATA        3
+
+// Bluetooth LE game controllers (HID over GATT). Off until switched on in Options.
+// The ESP32-S3 radio has no Bluetooth Classic (Espressif ESP32-S3 datasheet, section 1.1).
+#define RG_BLE_GAMEPAD              1

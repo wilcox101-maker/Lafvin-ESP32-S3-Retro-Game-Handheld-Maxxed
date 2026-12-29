@@ -19,10 +19,13 @@ retro_gui_t gui;
 #define SETTING_COLOR_THEME     "ColorTheme"
 #define SETTING_SHOW_PREVIEW    "ShowPreview"
 #define SETTING_SCROLL_MODE     "ScrollMode"
+#define SETTING_LAYOUT          "Layout"
 #define SETTING_HIDE_TAB(name)  strcat((char[99]){"HideTab."}, (name))
 
 static int max_visible_lines(const tab_t *tab, int *_line_height)
 {
+    if (gui.layout != LAYOUT_CLASSIC && gui.layout_lines > 0 && !_line_height)
+        return gui.layout_lines;
     int line_height = TEXT_RECT("ABC123", 0).height;
     if (_line_height) *_line_height = line_height;
     return (gui.height - (HEADER_HEIGHT + 6) - (tab->navpath ? line_height : 0)) / line_height;
@@ -38,11 +41,15 @@ void gui_init(bool cold_boot)
         .start_screen = rg_settings_get_number(NS_APP, SETTING_START_SCREEN, START_SCREEN_AUTO),
         .show_preview = rg_settings_get_number(NS_APP, SETTING_SHOW_PREVIEW, PREVIEW_MODE_SAVE_COVER),
         .scroll_mode  = rg_settings_get_number(NS_APP, SETTING_SCROLL_MODE, SCROLL_MODE_CENTER),
+        .layout       = rg_gui_get_look(), // kept by rg_gui so every app's menus match
         .width        = rg_display_get_width(),
         .height       = rg_display_get_height(),
     };
     // Auto: Show carousel on cold boot, browser on warm boot (after cleanly exiting an emulator)
     gui.browse = gui.start_screen == START_SCREEN_BROWSER || (gui.start_screen == START_SCREEN_AUTO && !cold_boot);
+    // The side wheel and the terminal have no separate system picker: SELECT and START change system
+    if (gui.layout != LAYOUT_CLASSIC)
+        gui.browse = true;
     gui.theme = &gui.themes[gui.color_theme % RG_COUNT(gui.themes)];
     gui.http_lock = false;
     gui.low_memory_mode = rg_system_get_app()->lowMemoryMode;
@@ -370,6 +377,178 @@ void gui_scroll_list(tab_t *tab, scroll_whence_t mode, int arg)
     }
 }
 
+// ---- Extra layouts. Both draw the whole page into gui.surface, which gui_redraw sends in one go. ----
+
+#define RGB565(r, g, b) ((rg_color_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+
+static const char *item_text(const listbox_t *list, int idx)
+{
+    return (idx >= 0 && idx < list->length) ? list->items[idx].text : "";
+}
+
+// Side wheel: titles turn on a dark panel on the left, the chosen game's picture sits on the right
+static void draw_wheel(tab_t *tab)
+{
+    const rg_color_t dark = RGB565(28, 28, 28), paper = RGB565(244, 241, 234), yellow = RGB565(255, 204, 51);
+    const rg_color_t greys[4] = {0, RGB565(160, 160, 160), RGB565(110, 110, 110), RGB565(72, 72, 72)};
+    const listbox_t *list = &tab->listbox;
+    const int split = gui.width * 150 / 320;
+    const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+    const int bar_height = line * 2 + 4, step = line + 5;
+    const int centre = gui.height * 100 / 240;
+    char buffer[96];
+
+    rg_gui_draw_rect(0, 0, split, gui.height, 0, 0, dark);
+    rg_gui_draw_rect(split, 0, gui.width - split, gui.height, 0, 0, paper);
+    rg_gui_draw_text(8, 6, split - 10, tab->name, yellow, dark, 0);
+
+    // Rows above and below the chosen one fade with distance
+    int above = (centre - bar_height / 2 - line - 12) / step, below = (gui.height - line - 8 - centre - bar_height / 2) / step;
+    above = RG_MIN(above, 3);
+    below = RG_MIN(below, 3);
+    for (int k = 1; k <= above; k++)
+        rg_gui_draw_text(8, centre - bar_height / 2 - k * step, split - 10, item_text(list, list->cursor - k), greys[k], dark, 0);
+    for (int k = 1; k <= below; k++)
+        rg_gui_draw_text(8, centre + bar_height / 2 + 5 + (k - 1) * step, split - 10, item_text(list, list->cursor + k), greys[k], dark, 0);
+    gui.layout_lines = above + below + 1;
+
+    rg_gui_draw_rect(0, centre - bar_height / 2, split + 8, bar_height, 0, 0, yellow);
+    rg_gui_draw_text(8, centre - line, split - 4, list->length ? item_text(list, list->cursor) : tab->desc, C_BLACK, yellow, RG_TEXT_BIGGER);
+
+    snprintf(buffer, sizeof(buffer), "%d / %d", list->length ? list->cursor + 1 : 0, list->length);
+    rg_gui_draw_text(8, gui.height - line - 4, split - 10, buffer, greys[2], dark, 0);
+
+    // Picture box on the paper side: the game's cover or save picture, kept in proportion
+    const int box_x = split + 20, box_y = 22, box_w = gui.width - split - 34, box_h = gui.height - box_y - line * 2 - 22;
+    if (tab->preview && tab->preview->width > 0 && tab->preview->height > 0)
+    {
+        int w = box_w, h = tab->preview->height * box_w / tab->preview->width;
+        if (h > box_h)
+        {
+            h = box_h;
+            w = tab->preview->width * box_h / tab->preview->height;
+        }
+        int x = box_x + (box_w - w) / 2, y = box_y + (box_h - h) / 2;
+        rg_gui_draw_rect(x + 3, y + 3, w, h, 0, 0, dark);
+        rg_gui_draw_image(x, y, w, h, true, tab->preview);
+    }
+    else
+    {
+        rg_gui_draw_rect(box_x + 3, box_y + 3, box_w, box_h, 0, 0, dark);
+        rg_gui_draw_rect(box_x, box_y, box_w, box_h, 0, 0, greys[2]);
+        rg_gui_draw_text(box_x + 4, box_y + box_h / 2 - line, box_w - 8, list->length ? item_text(list, list->cursor) : tab->desc,
+                         C_WHITE, greys[2], RG_TEXT_MULTILINE | RG_TEXT_ALIGN_CENTER);
+    }
+    const char *status = tab->status[1].left; // the count is on the left already
+    rg_gui_draw_text(split + 2, gui.height - line * 2 - 12, gui.width - split - 4, status, greys[3], paper, RG_TEXT_ALIGN_CENTER);
+    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  SEL/START system", greys[2], paper, RG_TEXT_ALIGN_CENTER);
+    rg_gui_draw_icons();
+}
+
+// Draws one run of fixed-width text and returns the x position after it
+static int term_text(int x, int y, const char *text, rg_color_t fg, rg_color_t bg)
+{
+    return x + rg_gui_draw_text(x, y, 0, text, fg, bg, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING).width;
+}
+
+// Bulletin board: fixed-width text in eight colours on black
+static void draw_terminal(tab_t *tab)
+{
+    const rg_color_t black = C_BLACK, grey = RGB565(120, 120, 120), white = C_WHITE, magenta = RGB565(255, 85, 255);
+    const rg_color_t cyan = RGB565(85, 255, 255), yellow = RGB565(255, 255, 85), green = RGB565(85, 255, 85);
+    static const char *const banner[3] = { // 39 columns, every letter 4 wide with a 1 column gap
+        " __   __  ___   __   __        __   __ ",
+        "|__) |_    |   |__) /  \\  --  / _  /  \\",
+        "|  \\ |__   |   |  \\ \\__/      \\__| \\__/",
+    };
+    const listbox_t *list = &tab->listbox;
+    // The fixed 8 pixel wide font gives 40 columns on a 320 pixel screen whatever font the user picked
+    const int user_font = rg_gui_use_font(1);
+    const rg_rect_t cell = rg_gui_draw_text(0, 0, 0, "M", 0, 0, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING | RG_TEXT_DUMMY_DRAW);
+    const int cw = RG_MAX(cell.width, 1), ch = cell.height + 1;
+    const int cols = RG_MIN(gui.width / cw, 90);
+    char buffer[128], rule[96];
+    int y = 2, x;
+
+    rg_gui_draw_rect(0, 0, gui.width, gui.height, 0, 0, black);
+
+    if (cols >= 39 && gui.height >= ch * 15) // the banner needs 39 columns and leaves 10 rows for games
+    {
+        for (int i = 0; i < 3; i++, y += ch)
+            term_text(0, y, banner[i], i < 1 ? magenta : cyan, black);
+    }
+    else
+    {
+        term_text(cw, y, "RETRO-GO", magenta, black);
+        y += ch;
+    }
+
+    memset(rule, '=', cols);
+    rule[cols] = 0;
+    term_text(0, y, rule, grey, black);
+    y += ch;
+
+    // Systems as a row of tabs, the open one in brackets
+    x = cw;
+    for (int i = RG_MAX(0, gui.selected_tab - 2); i < (int)gui.tabs_count && x < gui.width - cw * 6; i++)
+    {
+        if (!gui.tabs[i]->enabled)
+            continue;
+        snprintf(buffer, sizeof(buffer), i == gui.selected_tab ? "[%s]" : "%s", gui.tabs[i]->name);
+        x = term_text(x, y, buffer, i == gui.selected_tab ? yellow : grey, black) + cw;
+    }
+    y += ch + 4;
+    memset(rule, '-', cols);
+
+    int rows = (gui.height - y - ch * 2 - 2) / ch;
+    rows = RG_MAX(rows, 1);
+    gui.layout_lines = rows;
+    int first = list->cursor - rows / 2;
+    first = RG_MIN(first, list->length - rows);
+    first = RG_MAX(first, 0);
+    for (int i = 0; i < rows; i++, y += ch)
+    {
+        int idx = first + i;
+        if (idx >= list->length)
+            continue;
+        if (idx == list->cursor)
+        {
+            rg_gui_draw_rect(0, y - 1, gui.width, ch, 0, 0, magenta);
+            snprintf(buffer, sizeof(buffer), " >%02d %s", idx + 1, list->items[idx].text);
+            buffer[cols] = 0;
+            term_text(0, y, buffer, black, magenta);
+        }
+        else
+        {
+            snprintf(buffer, sizeof(buffer), "  %02d ", idx + 1);
+            x = term_text(0, y, buffer, grey, black);
+            snprintf(buffer, sizeof(buffer), "%s", list->items[idx].text);
+            buffer[RG_MAX(cols - 5, 0)] = 0;
+            term_text(x, y, buffer, white, black);
+        }
+    }
+    if (list->length == 0)
+        term_text(cw * 2, y - rows * ch, tab->desc, white, black);
+
+    y = gui.height - ch * 2;
+    term_text(0, y, rule, grey, black);
+    y += ch;
+    x = term_text(cw, y, "A", cyan, black);
+    x = term_text(x, y, ":play ", grey, black);
+    x = term_text(x, y, "B", cyan, black);
+    x = term_text(x, y, ":back ", grey, black);
+    x = term_text(x, y, "SEL", cyan, black);
+    x = term_text(x, y, ":sys ", grey, black);
+    x = term_text(x, y, "MENU", cyan, black);
+    term_text(x, y, ":opts", grey, black);
+    snprintf(buffer, sizeof(buffer), "%02d/%d", list->length ? list->cursor + 1 : 0, list->length);
+    term_text(gui.width - ((int)strlen(buffer) + 1) * cw, y, buffer, yellow, black);
+    // Free memory indicator for the eight-colour count: green dot when a save picture or cover is loaded
+    if (tab->preview)
+        term_text(gui.width - cw * 2, 2, "*", green, black);
+    rg_gui_use_font(user_font);
+}
+
 void gui_redraw(void)
 {
     rg_display_sync(true);
@@ -379,6 +558,14 @@ void gui_redraw(void)
     if (!tab)
     {
         RG_LOGW("No tab to redraw...");
+    }
+    else if (gui.browse && gui.layout == LAYOUT_WHEEL)
+    {
+        draw_wheel(tab);
+    }
+    else if (gui.browse && gui.layout == LAYOUT_TERMINAL)
+    {
+        draw_terminal(tab);
     }
     else if (gui.browse)
     {
@@ -396,6 +583,28 @@ void gui_redraw(void)
     }
 
     rg_gui_set_surface(NULL);
+#ifdef RG_GUI_DUMP_FRAMES // development aid for the SDL2 build: every page also goes to a .ppm file
+    static int frame_number = 0;
+    char dump_name[64];
+    snprintf(dump_name, sizeof(dump_name), "frame-%03d.ppm", frame_number++);
+    FILE *dump = fopen(dump_name, "wb");
+    if (dump)
+    {
+        fprintf(dump, "P6 %d %d 255\n", gui.surface->width, gui.surface->height);
+        for (int y = 0; y < gui.surface->height; y++)
+        {
+            const uint16_t *line = (const uint16_t *)((const uint8_t *)gui.surface->data + y * gui.surface->stride);
+            for (int x = 0; x < gui.surface->width; x++)
+            {
+                uint16_t c = line[x];
+                fputc((c >> 11) << 3, dump);
+                fputc(((c >> 5) & 0x3F) << 2, dump);
+                fputc((c & 0x1F) << 3, dump);
+            }
+        }
+        fclose(dump);
+    }
+#endif
     rg_display_submit(gui.surface, 0);
 }
 

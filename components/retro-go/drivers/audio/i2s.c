@@ -129,7 +129,10 @@ static bool driver_deinit(void)
 
 static bool driver_submit(const rg_audio_frame_t *frames, size_t count)
 {
-    float volume = state.muted ? 0.f : (state.volume * 0.01f);
+    // Squared taper: loudness follows the logarithm of amplitude, so a straight line puts nearly
+    // all of the audible change in the bottom fifth of the scale. With the square, 50% is -12 dB,
+    // 25% is -24 dB, 10% is -40 dB (20 * log10 of the factor).
+    float volume = state.muted ? 0.f : (state.volume * state.volume * 0.0001f);
     bool use_internal_dac = state.device == 0;
     rg_audio_frame_t buffer[DMA_BUFFER_LEN];
     size_t pos = 0;

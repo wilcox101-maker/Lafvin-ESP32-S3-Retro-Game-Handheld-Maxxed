@@ -22,11 +22,11 @@ So the stock firmware is plain Retro-Go, and this target starts from the same pi
 | Battery gauge, off by default | For a LiPo pack; needs two resistors | Retro-Go's ADC battery driver; ESP32-S3 datasheet pin table | builds with it off |
 | Instruction cache 32 KB, data cache 64 KB | Fewer cache misses on PSRAM and flash; costs 32 KB of internal RAM | ESP-IDF iperf example for the S3; ESP-IDF `Kconfig.cache` | builds, speed not measured |
 | ESP-IDF's own code built for speed (`-O2`) instead of size | 16 MB of flash, image is 8 MB with room to spare. The emulators were already `-O2`/`-O3`, so expect a small gain at best | build flags in each `CMakeLists.txt` | builds, speed not measured |
-| App partitions 1-2 MB each instead of 0.6-1 MB | Room for the launcher's USB code and later features | `tools/mkfw.py` | emulator: boot loader accepts the table |
-| Upstream release check removed | It would report ducalex's releases, which are not builds for this kit | `launcher/main/updater.c` | builds |
+| App partitions 2 MB each (updater 1 MB) instead of 0.6-1 MB | Room for USB, Bluetooth and later features; the layout should not change again, because card updates refuse a different layout | `tools/mkfw.py` | emulator: boot loader accepts the table |
+| Update check points at this repository, and updates install through a checked two-step write | Upstream's would list ducalex's releases, which are not builds for this kit | `launcher/main/updater.c`, `rg_update.c` | host test passes, not on hardware |
 
-Unchanged from stock on purpose: every pin, the screen start-up bytes, screen clock (40 MHz), TF card clock (20 MHz).
-Raising either clock needs a bench test first.
+Unchanged from stock unless a bench option is switched on: every pin, the screen start-up bytes, screen clock
+(40 MHz), TF card on SPI at 20 MHz.
 
 ## Pins
 
@@ -70,6 +70,67 @@ Off by default. To use it: two 100 k resistors in series from the battery's + to
 100 nF from GPIO8 to GND; then uncomment `RG_LAFVIN_BATTERY` in `config.h` and rebuild. Only valid if GPIO8 is free
 (see Pins). The percentage scale is 3.3 V empty to 4.2 V full and has not been calibrated.
 
+## Updates
+
+MENU > Install update from card lists the `.img` files in `retro-go/firmware`. MENU > Check for updates
+fetches the release list of this repository over Wi-Fi and downloads into the same folder.
+
+Before anything is written the image must pass four checks: Retro-Go footer, target name
+`lafvin-retro-game`, CRC32 of the whole image, and a partition table identical to the one in the
+console. Then the launcher refreshes the small `updater` app from the image and starts it; the updater
+writes the other apps and reads each block back. The boot loader, the partition table, `nvs` and
+`otadata` are never written, so a bad update cannot change how the kit starts. A layout change (new
+partition sizes) therefore needs a cable and `esptool`, and the updater says so.
+
+Limits: release downloads are not signed, and upstream's HTTPS client does not verify the server.
+Only install images you built or trust. Not run on hardware.
+
+## Bluetooth LE game controllers
+
+Options > Bluetooth pad. The ESP32-S3 has Bluetooth LE only, so controllers that speak only Bluetooth
+Classic cannot work; many current pads have an LE mode. One controller at a time. Pairing uses
+"just works" bonding (the console cannot show or take a passkey) and the bond is kept in flash.
+
+Directions come from the controller's hat switch, direction bits or left stick, read from its own
+HID report descriptor. Buttons differ from maker to maker, so after pairing the console asks you to
+press the pad button for A, B, SELECT, START, MENU and OPTION in turn. No table of products is built in.
+
+Off by default: with it on, the Bluetooth controller takes internal memory that the emulators and Wi-Fi
+also want, and the radio is shared with Wi-Fi. How much that costs is a bench question (rows 24, 25).
+Never run against a real controller.
+
+## A quieter speaker (hardware)
+
+The amplifier is a MAX98357A. Its gain is set by the GAIN pin, read once at power-up (Analog Devices
+MAX98357A datasheet, "Gain Selection"; the same table is on Adafruit's pinout page for its breakout):
+
+| GAIN pin | Gain |
+|---|---|
+| 100 k to GND | 15 dB |
+| GND | 12 dB |
+| open (how LAFVIN ships it) | 9 dB |
+| VDD | 6 dB |
+| 100 k to VDD | 3 dB |
+
+Bridging GAIN to the module's VCC pad takes 3 dB off; a 100 k resistor from GAIN to VCC takes 6 dB off.
+Software volume (Options > Volume) works on top of that and costs resolution at low settings, which
+is why the hardware change sounds cleaner for quiet play. The amplifier's shutdown pin (SD) is tied
+high on LAFVIN's board, so it cannot be muted from a GPIO without cutting that trace; sleep here
+does not power the amplifier down. Not measured on the kit: check with a meter that GAIN is really
+open on your module before soldering.
+
+## Bench options
+
+MENU > Bench holds two trials and a speed test; `docs/lafvin/bench-sheet.md` rows 26 to 31 say what to
+expect and what each rests on.
+
+- **Screen speed 80 MHz.** Halves the time a full frame spends on the wire (30.7 ms to 15.4 ms). It is
+  beyond the ST7789V datasheet (as is the stock 40 MHz). A trial lasts one start; you are asked whether
+  to keep it, and switching off and on undoes it.
+- **Card mode SD 1-bit.** Uses the same four wires with the SD protocol instead of SPI. If the card
+  does not answer, the console goes back to SPI by itself and remembers that. Whether LAFVIN's card
+  module allows it is not known from any document.
+
 ## Build and flash
 
     python rg_tool.py --target lafvin-retro-game release
@@ -84,21 +145,24 @@ To go back: `write-flash 0x0 lafvin-stock-backup.bin`. Games and saves are on th
 
 ## Checked without the board
 
-- All five apps compile and the image packs (8.1 MB of 16 MB).
+- All six apps compile and the image packs (11 MB of 16 MB).
+- Host tests pass: `tools/tests/test_update.c` (update checks and writes against a fake flash chip) and
+  `tools/tests/test_hidpad.c` (controller report reading).
 - In Espressif's QEMU (`esp32s3` machine) the boot loader starts, reads the partition table, verifies and loads the
   launcher. QEMU has no octal PSRAM, so it stops there; LAFVIN's stock build would stop at the same place.
+- Nothing has run on the kit. `docs/lafvin/bench-sheet.md` is the list of what to check, in order.
 
-## Possible features, ranked by value for effort
+## Feature list
 
-| # | Feature | Needs | Effort |
-|---|---|---|---|
-| 1 | Bench-test and tune: screen at 80 MHz, TF card as 1-bit SD instead of SPI (same four wires) for faster loading | the kit, an hour | small |
-| 2 | Status light on the dev board's RGB LED (card activity, low battery) | which GPIO the LED is on (48 or 38, varies by board) | small |
-| 3 | Sleep after idle, and sleep from inside a game with the game saved first | nothing | small |
-| 4 | Bluetooth LE game controllers (Xbox, 8BitDo in BLE mode). The S3 has no classic Bluetooth, so PlayStation and Switch pads will not pair | a BLE stack in every app, about 100 KB of RAM | large |
-| 5 | Second player, from a BLE pad or six more buttons on the free pins | #4 or wiring; per-emulator input work | medium |
-| 6 | Headphone jack: an I2S DAC board (PCM5102 type) on the same three sound wires, with a jack switch | hardware | small code |
-| 7 | Quieter speaker: the amplifier's GAIN pin is open (9 dB); tying it sets 3-15 dB. A cut trace on SD would allow a real mute | soldering on the hub | none |
-| 8 | Play the console as a USB gamepad on a PC | nothing | medium |
-| 9 | Over-the-air update of this build from its own releases | a public repo with releases | medium |
-| 10 | Two consoles linked over Wi-Fi (Retro-Go has an unfinished netplay layer) | two kits | large |
+| # | Feature | State |
+|---|---|---|
+| 1 | Bench trials: screen at 80 MHz, TF card as 1-bit SD | in, MENU > Bench |
+| 2 | Status light on the dev board's RGB LED | in, Options > LED options |
+| 3 | Sleep after idle, Save & Sleep inside a game | in |
+| 4 | Bluetooth LE game controllers | in, Options > Bluetooth pad |
+| 5 | Second player | not started (needs per-emulator input work) |
+| 6 | Headphone jack through an I2S DAC board | not started (hardware) |
+| 7 | Quieter speaker | wiring note above |
+| 8 | USB gamepad for a PC | in, MENU > USB gamepad |
+| 9 | Updates from the card or from releases | in |
+| 10 | Two consoles linked over Wi-Fi | not started |

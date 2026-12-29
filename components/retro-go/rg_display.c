@@ -36,6 +36,54 @@ static void lcd_set_window(int left, int top, int width, int height);
 static inline uint16_t *lcd_get_buffer(size_t length);
 static inline void lcd_send_buffer(uint16_t *buffer, size_t length);
 
+// Bench option: the SPI clock of the screen can be tried at another speed. A trial lasts for one
+// start only, so a speed the panel cannot follow is undone by switching off and on.
+#ifdef ESP_PLATFORM
+#include <driver/spi_master.h>
+#endif
+#define SETTING_BUS_SPEED     "DispMHz"
+#define SETTING_BUS_SPEED_TRY "DispMHzTry"
+static int bus_speed_mhz = 0;
+static bool bus_speed_trial = false;
+
+static int lcd_bus_speed_hz(void)
+{
+#ifdef RG_SCREEN_SPEED
+    bus_speed_mhz = RG_SCREEN_SPEED / 1000000;
+#endif
+#ifdef RG_SCREEN_SPEED_SELECTABLE
+    int mhz = rg_settings_get_number(NS_GLOBAL, SETTING_BUS_SPEED_TRY, 0);
+    if (mhz)
+    {
+        rg_settings_delete(NS_GLOBAL, SETTING_BUS_SPEED_TRY);
+        rg_settings_commit();
+        bus_speed_trial = true;
+    }
+    else
+        mhz = rg_settings_get_number(NS_GLOBAL, SETTING_BUS_SPEED, bus_speed_mhz);
+    if (mhz == 20 || mhz == 26 || mhz == 40 || mhz == 80)
+        bus_speed_mhz = mhz;
+    RG_LOGI("Screen SPI clock: %d MHz%s\n", bus_speed_mhz, bus_speed_trial ? " (trial)" : "");
+#endif
+    return bus_speed_mhz * 1000000;
+}
+
+int rg_display_get_bus_speed(bool *is_trial)
+{
+    if (is_trial)
+        *is_trial = bus_speed_trial;
+    return bus_speed_mhz;
+}
+
+// trial = for the next start only; otherwise kept
+void rg_display_set_bus_speed(int mhz, bool trial)
+{
+    rg_settings_set_number(NS_GLOBAL, trial ? SETTING_BUS_SPEED_TRY : SETTING_BUS_SPEED, mhz);
+    rg_settings_commit();
+    if (!trial)
+        bus_speed_trial = false;
+}
+
 #if RG_SCREEN_DRIVER == 0 || RG_SCREEN_DRIVER == 1 /* ILI9341/ST7789 */
 #include "drivers/display/ili9341.h"
 #elif RG_SCREEN_DRIVER == 99

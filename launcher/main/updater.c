@@ -4,6 +4,88 @@
 #include <cJSON.h>
 
 #include "gui.h"
+#include "updater.h"
+#include "webui.h"
+
+#if defined(RG_UPDATER_APPLICATION) && defined(RG_UPDATER_TARGET) && defined(RG_UPDATER_DOWNLOAD_LOCATION)
+#include <rg_update.h>
+
+static void install_progress(const char *label, int percent)
+{
+    static int last = -1;
+    if (percent / 5 == last / 5)
+        return;
+    last = percent;
+    rg_gui_draw_message("%s: %d%%", label, percent);
+    rg_system_tick(0);
+}
+
+bool updater_can_install(void)
+{
+    return rg_storage_ready() && rg_system_have_app(RG_UPDATER_APPLICATION);
+}
+
+// Checks the image, refreshes the installer app from it, then boots the installer.
+// Returns only if nothing was installed.
+void updater_install_image(const char *path)
+{
+    rg_update_info_t info = {0};
+#ifdef RG_ENABLE_NETWORKING
+    webui_stop(); // the file server must not use the card or the screen meanwhile
+#endif
+    const char *error = rg_update_check_image(path, RG_UPDATER_TARGET, &info, &install_progress);
+    gui_redraw();
+    if (error)
+    {
+        rg_gui_alert(_("Update"), error);
+        return;
+    }
+
+    char message[200];
+    snprintf(message, sizeof(message), "Installed: %s\nIn the file: %s\n\nInstall it? Keep the power on\nuntil it says it is done.",
+             rg_system_get_app()->version, info.version);
+    if (!rg_gui_confirm(_("Update"), message, false))
+        return;
+
+    error = rg_update_write_apps(path, RG_UPDATER_APPLICATION, NULL, &install_progress);
+    if (error)
+    {
+        gui_redraw();
+        rg_gui_alert("The installer could not be prepared", error);
+        return;
+    }
+    rg_system_switch_app(RG_UPDATER_APPLICATION, NULL, path, 0);
+}
+
+static bool image_validator(const char *path)
+{
+    return rg_extension_match(path, "img");
+}
+
+void updater_pick_image(void)
+{
+    rg_storage_mkdir(RG_UPDATER_DOWNLOAD_LOCATION);
+    char *path = rg_gui_file_picker("Install which file?", RG_UPDATER_DOWNLOAD_LOCATION, image_validator, false, false);
+    if (path && path[0])
+        updater_install_image(path);
+    else if (!path)
+        rg_gui_alert(_("Update"), "Put a firmware .img file in\n" RG_UPDATER_DOWNLOAD_LOCATION "\n(USB drive mode can do that).");
+    free(path);
+}
+#else
+bool updater_can_install(void)
+{
+    return false;
+}
+
+void updater_install_image(const char *path)
+{
+}
+
+void updater_pick_image(void)
+{
+}
+#endif
 
 #if defined(RG_ENABLE_NETWORKING) && RG_UPDATER_ENABLE
 typedef struct
@@ -146,10 +228,15 @@ static rg_gui_event_t view_release_cb(rg_gui_option_t *option, rg_gui_event_t ev
         {
             char dest_path[RG_PATH_MAX];
             snprintf(dest_path, RG_PATH_MAX, "%s/%s", RG_UPDATER_DOWNLOAD_LOCATION, release->assets[sel].name);
+            rg_storage_mkdir(RG_UPDATER_DOWNLOAD_LOCATION);
             if (download_file(release->assets[sel].url, dest_path))
             {
+            #ifdef RG_UPDATER_TARGET
+                updater_install_image(dest_path);
+            #else
                 if (rg_gui_confirm(_("Download complete!"), _("Reboot to flash?"), true))
                     rg_system_switch_app(RG_UPDATER_APPLICATION, NULL, dest_path, 0);
+            #endif
             }
         }
     #else

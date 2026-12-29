@@ -1,0 +1,331 @@
+#include "rg_update.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// The file layout below is fixed by tools/mkfw.py, create_image():
+//   0x8000  partition table, 32-byte entries, then an MD5 entry, padded with 0xFF to 0xC00 bytes
+//   ...     each partition's data at its flash offset
+//   end     256-byte footer: "RG_IMG_0", name[28], version[28], target[28], time, crc32, padding
+#define TABLE_OFFSET 0x8000
+#define TABLE_SIZE   0xC00
+#define FOOTER_SIZE  256
+#define BLOCK_SIZE   0x10000 // app partitions are 64 KB aligned (mkfw.py), so blocks never straddle one
+#define SECTOR_SIZE  0x1000
+
+typedef struct __attribute__((packed))
+{
+    uint8_t magic[2]; // AA 50
+    uint8_t type;
+    uint8_t subtype;
+    uint32_t offset;
+    uint32_t size;
+    char label[16];
+    uint32_t flags;
+} table_entry_t;
+
+#if defined(RG_UPDATE_HOST_TEST)
+// Host test: a fake flash chip in memory, see tools/tests/test_update.c
+extern uint8_t *fake_flash;
+extern size_t fake_flash_size;
+extern int fake_fail_after_writes; // < 0: never fail
+uint32_t rg_crc32(uint32_t crc, const uint8_t *buf, size_t len);
+static bool flash_read(uint32_t address, void *buffer, size_t size)
+{
+    if (address + size > fake_flash_size)
+        return false;
+    memcpy(buffer, fake_flash + address, size);
+    return true;
+}
+static bool flash_erase(uint32_t address, size_t size)
+{
+    if (address + size > fake_flash_size || address % SECTOR_SIZE || size % SECTOR_SIZE)
+        return false;
+    memset(fake_flash + address, 0xFF, size);
+    return true;
+}
+static bool flash_write(uint32_t address, const void *buffer, size_t size)
+{
+    if (address + size > fake_flash_size)
+        return false;
+    if (fake_fail_after_writes == 0)
+        return false;
+    if (fake_fail_after_writes > 0)
+        fake_fail_after_writes--;
+    for (size_t i = 0; i < size; ++i) // NOR flash can only clear bits
+        fake_flash[address + i] &= ((const uint8_t *)buffer)[i];
+    return true;
+}
+#define update_malloc malloc
+#elif defined(ESP_PLATFORM)
+#include <esp_flash.h>
+#include "rg_utils.h"
+static bool flash_read(uint32_t address, void *buffer, size_t size)
+{
+    return esp_flash_read(NULL, buffer, address, size) == ESP_OK;
+}
+static bool flash_erase(uint32_t address, size_t size)
+{
+    return esp_flash_erase_region(NULL, address, size) == ESP_OK;
+}
+static bool flash_write(uint32_t address, const void *buffer, size_t size)
+{
+    return esp_flash_write(NULL, buffer, address, size) == ESP_OK;
+}
+#define update_malloc malloc
+#else
+// No flash to write on this platform (SDL2 build)
+#include "rg_utils.h"
+static bool flash_read(uint32_t address, void *buffer, size_t size) { return false; }
+static bool flash_erase(uint32_t address, size_t size) { return false; }
+static bool flash_write(uint32_t address, const void *buffer, size_t size) { return false; }
+#define update_malloc malloc
+#endif
+
+static uint32_t get_u32(const uint8_t *p)
+{
+    return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static long file_size(FILE *fp)
+{
+    if (fseek(fp, 0, SEEK_END) != 0)
+        return -1;
+    return ftell(fp);
+}
+
+static bool read_at(FILE *fp, long offset, void *buffer, size_t size)
+{
+    return fseek(fp, offset, SEEK_SET) == 0 && fread(buffer, 1, size, fp) == size;
+}
+
+// An entry is usable only if it is an app that lies fully inside the image, on 64 KB bounds,
+// clear of the boot loader and the table itself.
+static bool entry_is_app(const table_entry_t *entry, long image_size)
+{
+    if (entry->magic[0] != 0xAA || entry->magic[1] != 0x50 || entry->type != 0)
+        return false;
+    if (entry->offset < 0x10000 || entry->offset % BLOCK_SIZE || entry->size % BLOCK_SIZE || entry->size == 0)
+        return false;
+    return (uint64_t)entry->offset + entry->size <= (uint64_t)image_size;
+}
+
+const char *rg_update_check_image(const char *path, const char *target, rg_update_info_t *info,
+                                  rg_update_progress_cb_t progress)
+{
+    const char *error = NULL;
+    uint8_t footer[FOOTER_SIZE];
+    uint8_t *buffer = NULL, *device_table = NULL;
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return "The image file could not be opened.";
+
+    long size = file_size(fp);
+    long body = size - FOOTER_SIZE;
+    if (size < TABLE_OFFSET + TABLE_SIZE + FOOTER_SIZE || !read_at(fp, body, footer, FOOTER_SIZE))
+    {
+        error = "The file is too small to be a firmware image.";
+        goto done;
+    }
+    if (memcmp(footer, "RG_IMG_0", 8) != 0)
+    {
+        error = "This is not a Retro-Go firmware image.";
+        goto done;
+    }
+
+    rg_update_info_t temp = {0};
+    memcpy(temp.name, footer + 8, 28);
+    memcpy(temp.version, footer + 36, 28);
+    memcpy(temp.target, footer + 64, 28);
+    temp.timestamp = get_u32(footer + 92);
+    temp.crc32 = get_u32(footer + 96);
+    if (info)
+        *info = temp;
+
+    if (!target || strcmp(temp.target, target) != 0)
+    {
+        error = "This image was built for a different device.";
+        goto done;
+    }
+
+    buffer = update_malloc(BLOCK_SIZE);
+    device_table = update_malloc(TABLE_SIZE);
+    if (!buffer || !device_table)
+    {
+        error = "Out of memory.";
+        goto done;
+    }
+
+    uint32_t crc = 0;
+    if (fseek(fp, 0, SEEK_SET) != 0)
+    {
+        error = "The image file could not be read.";
+        goto done;
+    }
+    for (long done = 0; done < body;)
+    {
+        size_t chunk = (body - done) < BLOCK_SIZE ? (size_t)(body - done) : BLOCK_SIZE;
+        if (fread(buffer, 1, chunk, fp) != chunk)
+        {
+            error = "The image file could not be read.";
+            goto done;
+        }
+        crc = rg_crc32(crc, buffer, chunk);
+        done += chunk;
+        if (progress)
+            progress("Checking", (int)((int64_t)done * 100 / body));
+    }
+    if (crc != temp.crc32)
+    {
+        error = "The image is damaged (checksum mismatch).";
+        goto done;
+    }
+
+    // The partitions must sit exactly where they already are in flash: this code never
+    // rewrites the table or the boot loader, so a different layout needs a USB flash.
+    if (!read_at(fp, TABLE_OFFSET, buffer, TABLE_SIZE) || !flash_read(TABLE_OFFSET, device_table, TABLE_SIZE))
+    {
+        error = "The partition table could not be read.";
+        goto done;
+    }
+    if (memcmp(buffer, device_table, TABLE_SIZE) != 0)
+    {
+        error = "The image has a different flash layout.\nIt must be flashed over USB.";
+        goto done;
+    }
+
+    int apps = 0;
+    for (size_t pos = 0; pos + sizeof(table_entry_t) <= TABLE_SIZE; pos += sizeof(table_entry_t))
+    {
+        table_entry_t entry;
+        memcpy(&entry, buffer + pos, sizeof(entry));
+        if (entry.magic[0] != 0xAA || entry.magic[1] != 0x50)
+            break;
+        if (entry.type == 0)
+        {
+            if (!entry_is_app(&entry, body))
+            {
+                error = "The image's partition table is not valid.";
+                goto done;
+            }
+            apps++;
+        }
+    }
+    if (apps == 0)
+        error = "The image holds no apps.";
+
+done:
+    free(buffer);
+    free(device_table);
+    fclose(fp);
+    return error;
+}
+
+static bool is_blank(const uint8_t *data, size_t size)
+{
+    for (size_t i = 0; i < size; ++i)
+        if (data[i] != 0xFF)
+            return false;
+    return true;
+}
+
+const char *rg_update_write_apps(const char *path, const char *only_label, const char *skip_label,
+                                 rg_update_progress_cb_t progress)
+{
+    const char *error = NULL;
+    uint8_t *table = NULL, *wanted = NULL, *actual = NULL;
+    int written_partitions = 0;
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return "The image file could not be opened.";
+
+    long body = file_size(fp) - FOOTER_SIZE;
+    table = update_malloc(TABLE_SIZE);
+    wanted = update_malloc(BLOCK_SIZE);
+    actual = update_malloc(BLOCK_SIZE);
+    if (!table || !wanted || !actual)
+    {
+        error = "Out of memory.";
+        goto done;
+    }
+    if (body < TABLE_OFFSET + TABLE_SIZE || !read_at(fp, TABLE_OFFSET, table, TABLE_SIZE))
+    {
+        error = "The image file could not be read.";
+        goto done;
+    }
+
+    for (size_t pos = 0; pos + sizeof(table_entry_t) <= TABLE_SIZE; pos += sizeof(table_entry_t))
+    {
+        table_entry_t entry;
+        char label[17] = {0};
+        memcpy(&entry, table + pos, sizeof(entry));
+        if (entry.magic[0] != 0xAA || entry.magic[1] != 0x50)
+            break;
+        if (entry.type != 0)
+            continue;
+        memcpy(label, entry.label, 16);
+        if (only_label && strcmp(label, only_label) != 0)
+            continue;
+        if (skip_label && strcmp(label, skip_label) == 0)
+            continue;
+        if (!entry_is_app(&entry, body))
+        {
+            error = "The image's partition table is not valid.";
+            goto done;
+        }
+
+        for (uint32_t done = 0; done < entry.size; done += BLOCK_SIZE)
+        {
+            uint32_t address = entry.offset + done;
+            if (progress)
+                progress(label, (int)((uint64_t)done * 100 / entry.size));
+            if (!read_at(fp, address, wanted, BLOCK_SIZE))
+            {
+                error = "The image file could not be read.";
+                goto done;
+            }
+            if (!flash_read(address, actual, BLOCK_SIZE))
+            {
+                error = "Flash read failed.";
+                goto done;
+            }
+            if (memcmp(wanted, actual, BLOCK_SIZE) == 0)
+                continue; // already right: nothing to erase, nothing to wear
+            if (!flash_erase(address, BLOCK_SIZE))
+            {
+                error = "Flash erase failed.";
+                goto done;
+            }
+            // Write sector by sector and leave blank sectors erased
+            for (uint32_t sector = 0; sector < BLOCK_SIZE; sector += SECTOR_SIZE)
+            {
+                if (is_blank(wanted + sector, SECTOR_SIZE))
+                    continue;
+                if (!flash_write(address + sector, wanted + sector, SECTOR_SIZE))
+                {
+                    error = "Flash write failed.";
+                    goto done;
+                }
+            }
+            if (!flash_read(address, actual, BLOCK_SIZE) || memcmp(wanted, actual, BLOCK_SIZE) != 0)
+            {
+                error = "Flash verify failed.";
+                goto done;
+            }
+        }
+        if (progress)
+            progress(label, 100);
+        written_partitions++;
+    }
+
+    if (!error && written_partitions == 0)
+        error = "The image does not hold that app.";
+
+done:
+    free(table);
+    free(wanted);
+    free(actual);
+    fclose(fp);
+    return error;
+}

@@ -115,7 +115,8 @@ static void spi_init(void)
     };
 
     const spi_device_interface_config_t devcfg = {
-        .clock_speed_hz = RG_SCREEN_SPEED,   // Typically SPI_MASTER_FREQ_40M or SPI_MASTER_FREQ_80M
+        .clock_speed_hz = lcd_bus_speed_hz(), // RG_SCREEN_SPEED unless a bench setting says otherwise
+        //   // Typically SPI_MASTER_FREQ_40M or SPI_MASTER_FREQ_80M
         .mode = 0,                           // SPI mode 0
         .spics_io_num = RG_GPIO_LCD_CS,      // CS pin
         .queue_size = SPI_TRANSACTION_COUNT, // We want to be able to queue 5 transactions at a time

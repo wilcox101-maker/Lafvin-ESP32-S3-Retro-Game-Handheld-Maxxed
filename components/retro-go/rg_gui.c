@@ -1,5 +1,6 @@
 #include "rg_system.h"
 #include "rg_gui.h"
+#include "rg_btpad.h"
 
 #include <cJSON.h>
 #include <math.h>
@@ -27,7 +28,9 @@ static struct
         rg_color_t item_message;
         rg_color_t scrollbar;
         rg_color_t shadow;
+        rg_color_t item_highlight; // C_NONE: the chosen row is drawn in swapped colours
     } style;
+    int look;
     char theme_name[32];
     cJSON *theme_obj;
     const rg_font_t *font;
@@ -40,6 +43,7 @@ static struct
 #define SETTING_FONTTYPE    "FontType"
 #define SETTING_CLOCK       "Clock"
 #define SETTING_THEME       "Theme"
+#define SETTING_LOOK        "Look"
 #define SETTING_WIFI_ENABLE "Enable"
 #define SETTING_WIFI_SLOT   "Slot"
 #define SETTING_LANGUAGE    "Language"
@@ -118,6 +122,7 @@ void rg_gui_init(void)
         rg_gui_set_language_id(0);
     if (!rg_gui_set_font(rg_settings_get_number(NS_GLOBAL, SETTING_FONTTYPE, RG_FONT_DEFAULT)))
         rg_gui_set_font(0);
+    gui.look = (int)rg_settings_get_number(NS_GLOBAL, SETTING_LOOK, RG_LOOK_WHEEL) % RG_LOOK_COUNT;
     rg_gui_set_theme(rg_settings_get_string(NS_GLOBAL, SETTING_THEME, NULL));
     gui.initialized = true;
 }
@@ -138,6 +143,49 @@ bool rg_gui_set_language_id(int index)
     }
     RG_LOGE("Invalid language id %d!", index);
     return false;
+}
+
+#define LOOK_RGB(r, g, b) ((rg_color_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
+
+// The launcher's two extra layouts carry their colours and font into every menu of every app
+static void apply_look(void)
+{
+    if (gui.look == RG_LOOK_WHEEL)
+    {
+        gui.style.box_background = LOOK_RGB(28, 28, 28);
+        gui.style.box_header = LOOK_RGB(255, 204, 51);
+        gui.style.box_border = LOOK_RGB(255, 204, 51);
+        gui.style.item_standard = LOOK_RGB(244, 241, 234);
+        gui.style.item_disabled = LOOK_RGB(110, 110, 110);
+        gui.style.item_message = LOOK_RGB(160, 160, 160);
+        gui.style.scrollbar = LOOK_RGB(255, 204, 51);
+        gui.style.item_highlight = LOOK_RGB(255, 204, 51);
+    }
+    else if (gui.look == RG_LOOK_TERMINAL)
+    {
+        gui.style.box_background = C_BLACK;
+        gui.style.box_header = LOOK_RGB(255, 85, 255);
+        gui.style.box_border = LOOK_RGB(85, 255, 255);
+        gui.style.item_standard = C_WHITE;
+        gui.style.item_disabled = LOOK_RGB(120, 120, 120);
+        gui.style.item_message = LOOK_RGB(85, 255, 255);
+        gui.style.scrollbar = LOOK_RGB(255, 85, 255);
+        gui.style.item_highlight = LOOK_RGB(255, 85, 255);
+        rg_gui_use_font(1); // the fixed 8 pixel font, 12 pixels tall
+    }
+}
+
+int rg_gui_get_look(void)
+{
+    return gui.look;
+}
+
+void rg_gui_set_look(int look)
+{
+    gui.look = (look >= 0 && look < RG_LOOK_COUNT) ? look : RG_LOOK_WHEEL;
+    rg_settings_set_number(NS_GLOBAL, SETTING_LOOK, gui.look);
+    rg_gui_use_font(rg_settings_get_number(NS_GLOBAL, SETTING_FONTTYPE, RG_FONT_DEFAULT));
+    rg_gui_set_theme(rg_settings_get_string(NS_GLOBAL, SETTING_THEME, NULL));
 }
 
 bool rg_gui_set_theme(const char *theme_name)
@@ -190,6 +238,8 @@ bool rg_gui_set_theme(const char *theme_name)
     gui.style.item_message = rg_gui_get_theme_color("dialog", "item_message", C_SILVER);
     gui.style.scrollbar = rg_gui_get_theme_color("dialog", "scrollbar", C_WHITE);
     gui.style.shadow = rg_gui_get_theme_color("dialog", "shadow", C_NONE);
+    gui.style.item_highlight = C_NONE;
+    apply_look();
 
     return true;
 }
@@ -226,6 +276,19 @@ rg_image_t *rg_gui_get_theme_image(const char *name)
 const char *rg_gui_get_theme_name(void)
 {
     return gui.theme_name[0] ? gui.theme_name : NULL;
+}
+
+int rg_gui_use_font(int index)
+{
+    // Switches the drawing font without saving it as the user's choice. Returns the font that was in use.
+    int previous = gui.font_index;
+    if (index >= 0 && index < RG_FONT_MAX)
+    {
+        gui.font = fonts[index];
+        gui.font_index = index;
+        gui.font_height = (index < 3) ? (8 + index * 4) : gui.font->height;
+    }
+    return previous;
 }
 
 bool rg_gui_set_font(int index)
@@ -775,7 +838,7 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
 
         bool highlight = (options[i].flags & RG_DIALOG_FLAG_MODE_MASK) != RG_DIALOG_FLAG_SKIP && i == sel;
         fg = highlight ? gui.style.box_background : color;
-        bg = highlight ? color : gui.style.box_background;
+        bg = highlight ? (gui.style.item_highlight != C_NONE ? gui.style.item_highlight : color) : gui.style.box_background;
 
         if (y + row_height[i] >= box_y + box_height)
             break;
@@ -1416,12 +1479,11 @@ static rg_gui_event_t volume_update_cb(rg_gui_option_t *option, rg_gui_event_t e
     int level = rg_audio_get_volume();
     int prev_level = level;
 
+    // 1% steps (upstream: 5%). Holding the key repeats, so the whole range is still quick to cross.
     if (event == RG_DIALOG_PREV)
-        level -= 5;
+        level -= 1;
     if (event == RG_DIALOG_NEXT)
-        level += 5;
-
-    level -= (level % 5);
+        level += 1;
 
     if (level != prev_level)
         rg_audio_set_volume(level);
@@ -2015,6 +2077,137 @@ static rg_gui_event_t wifi_cb(rg_gui_option_t *option, rg_gui_event_t event)
 }
 #endif
 
+#ifdef RG_BTPAD_AVAILABLE
+static rg_gui_event_t btpad_enable_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_PREV || event == RG_DIALOG_NEXT || event == RG_DIALOG_ENTER)
+    {
+        rg_btpad_set_enabled(!rg_btpad_get_enabled());
+        rg_settings_commit();
+        return RG_DIALOG_REDRAW;
+    }
+    strcpy(option->value, rg_btpad_get_enabled() ? _("On") : _("Off"));
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_status_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    snprintf(option->value, 32, "%.31s", rg_btpad_get_status()); // option values hold 32 chars here
+    return RG_DIALOG_VOID;
+}
+
+// Asks for each key in turn and remembers which pad button was pressed for it
+static void btpad_learn_buttons(void)
+{
+    for (int key = 0; key < RG_BTPAD_NUM_KEYS; key++)
+    {
+        rg_gui_draw_message("On the pad, press the button for\n%s\n(B on the handheld skips it)", rg_btpad_key_names[key]);
+        while (rg_btpad_read_buttons() || (rg_input_read_gamepad() & RG_KEY_B))
+        {
+            rg_task_delay(20); // wait until everything is let go
+            rg_system_tick(0);
+        }
+        uint32_t buttons = 0;
+        while (rg_btpad_get_state() == RG_BTPAD_READY && !(buttons = rg_btpad_read_buttons()))
+        {
+            // The handheld's own B, not one coming from the pad through the old assignment
+            if ((rg_input_read_gamepad() & RG_KEY_B) && !rg_btpad_read())
+                break;
+            rg_task_delay(20);
+            rg_system_tick(0);
+        }
+        if (rg_btpad_get_state() != RG_BTPAD_READY)
+        {
+            rg_gui_alert(_("Bluetooth pad"), "The pad went away.");
+            return;
+        }
+        if (buttons)
+            rg_btpad_set_button(key, __builtin_ctz(buttons) + 1);
+    }
+    rg_settings_commit();
+    rg_gui_alert(_("Bluetooth pad"), "Buttons saved. The direction pad\nand left stick need no setting up.");
+}
+
+static rg_gui_event_t btpad_learn_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        if (rg_btpad_get_state() == RG_BTPAD_READY)
+            btpad_learn_buttons();
+        else
+            rg_gui_alert(_("Bluetooth pad"), "Connect a pad first.");
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_pair_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_btpad_device_t devices[8];
+        rg_gui_option_t options[9];
+        char labels[8][48];
+        rg_gui_draw_message("Put the pad in pairing mode.\nSearching for 8 seconds...");
+        int count = rg_btpad_scan(devices, 8, 8);
+        if (count < 0)
+            rg_gui_alert(_("Bluetooth pad"), "Switch Bluetooth pad on first.");
+        else if (count == 0)
+            rg_gui_alert(_("Bluetooth pad"), "No Bluetooth LE pad found.\nPads that only speak the older\nBluetooth Classic cannot work.");
+        else
+        {
+            for (int i = 0; i < count; i++)
+            {
+                snprintf(labels[i], sizeof(labels[i]), "%.31s (%d dBm)", devices[i].name, devices[i].rssi);
+                options[i] = (rg_gui_option_t){i, labels[i], NULL, RG_DIALOG_FLAG_NORMAL, NULL};
+            }
+            options[count] = (rg_gui_option_t)RG_DIALOG_END;
+            intptr_t sel = rg_gui_dialog("Pair which pad?", options, 0);
+            if (sel >= 0 && sel < count)
+            {
+                rg_gui_draw_message("Pairing with\n%s...", devices[sel].name);
+                if (rg_btpad_pair(&devices[sel], 30))
+                    btpad_learn_buttons();
+                else
+                    rg_gui_alert("Pairing failed", rg_btpad_get_status());
+            }
+        }
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_forget_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        if (rg_gui_confirm(_("Bluetooth pad"), "Forget the paired pad?", false))
+            rg_btpad_forget();
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+static rg_gui_event_t btpad_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        const rg_gui_option_t options[] = {
+            {0, _("Bluetooth pad"),  "-",  RG_DIALOG_FLAG_NORMAL,  &btpad_enable_cb},
+            {0, "Pair a pad",        NULL, RG_DIALOG_FLAG_NORMAL,  &btpad_pair_cb},
+            {0, "Set up buttons",    NULL, RG_DIALOG_FLAG_NORMAL,  &btpad_learn_cb},
+            {0, "Forget the pad",    NULL, RG_DIALOG_FLAG_NORMAL,  &btpad_forget_cb},
+            RG_DIALOG_SEPARATOR,
+            {0, "Status",            "-",  RG_DIALOG_FLAG_MESSAGE, &btpad_status_cb},
+            RG_DIALOG_END,
+        };
+        rg_gui_dialog(option->label, options, 0);
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+#endif
+
 static rg_gui_event_t app_options_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     if (event == RG_DIALOG_ENTER)
@@ -2057,6 +2250,9 @@ void rg_gui_options_menu(void)
         #endif
         #ifdef RG_ENABLE_NETWORKING
         {0, _("Wi-Fi options"), NULL, RG_DIALOG_FLAG_NORMAL, &wifi_cb},
+        #endif
+        #ifdef RG_BTPAD_AVAILABLE
+        {0, _("Bluetooth pad"), NULL, RG_DIALOG_FLAG_NORMAL, &btpad_cb},
         #endif
         {0, _("Launcher options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
         RG_DIALOG_END,
