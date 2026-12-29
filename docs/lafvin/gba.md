@@ -73,7 +73,8 @@ the slow window is card reads, because the 8 MB game has a 3 MB cache.
 
 What the two changes bring on the kit is not measured. Checked in the emulated chip with `GBATEST_SKIP=2`: checksums of all
 500 pictures drawn in 1,500 frames are the same before and after, in all three free games, with save, load and both
-resets; Varooom 3D and Butano Fighter also with no frames skipped. The same checksums came out with every line
+resets (Varooom 3D only showed its menus there; with `GBATEST_START=2` it races, and 2,500 pictures are the same as
+those of the one-core renderer); Varooom 3D and Butano Fighter also with no frames skipped. The same checksums came out with every line
 slowed by 0.3 ms, which makes the drawing run into the skipped frames every time.
 
 With `Debug log` on (game menu, About, Debug; it stays on for the next game too) the app prints every five
@@ -86,6 +87,29 @@ A `waits:` line after them divides the waits for the picture by what the game wa
 sprites, palette.
 
 `cpu` is what is left of the emulator's time after the waits for the picture and the card reads are taken off.
+
+### Card reads in games over 3 MB
+
+The kit keeps 96 pieces of 32 KB of a game in memory. One more piece from the card took about 40 ms in the windows
+of the .16 log with the most card time (1.1 s for 27 pieces), longer than two frames, so each is a visible hitch.
+
+gpSP drops the piece it loaded longest ago. It cannot tell that a piece is in use, because a loaded piece is read
+directly, without passing the cache code; so the pieces a game needs all the time went out with the rest and came
+back from the card. Now the older half stays in memory but is unmapped. A piece the game touches again is found
+there and put back without a read, and only pieces left alone go. VAX/VMS and Berkeley Unix did the same on a
+processor that could not tell them which pages were in use (Babaoglu and Joy, "Converting a swap-based system to do
+paging in an architecture lacking page-referenced bits", SOSP 1981).
+
+Same scripted run in the emulated chip, before and after (`gba_memory.c`, `gamepak_keep_page`):
+
+| Game | Frames | Card reads before | after | of these, read before in the same run |
+|---|---|---|---|---|
+| Varooom 3D, several races | 12,600 | 140 | 106 | 26, now 1 |
+| Butano Fighter | 3,600 | 23 | 16 | not counted |
+| Apotris | 3,600 | 0 | 0 | 0 |
+
+Every picture is the same (4,200 in Varooom 3D). What is left in Varooom 3D is parts of the game read for the first
+time. Not measured on the kit; there the `split:` line shows pieces read and pieces kept.
 
 ### A game that hangs: check the file first
 

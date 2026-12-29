@@ -391,6 +391,7 @@ bool gamepak_mini_materialized;
 u32 gamepak_size;           /* Size of the ROM in bytes */
 u32 gamepak_page_loads;     /* 32 KB ROM pages read from the SD card (diagnostics) */
 u32 gamepak_page_us;        /* time spent reading them, microseconds (diagnostics) */
+u32 gamepak_page_kept;      /* pages touched again while on the way out: no read (diagnostics) */
 // We allocate in 1MB chunks.
 #else /* GBSP_BACKEND_VARIANT */
 u32 gamepak_size;           /* Size of the ROM in bytes */
@@ -2787,6 +2788,49 @@ static u32 evict_gamepak_page(void)
   return ret;
 }
 
+#if defined(XTENSA_ARCH) /* GBSP_BACKEND_VARIANT */
+/* The queue alone is first in, first out: a mapped page is read without coming through here, so the queue
+ * never learns that a page is in use and drops the game's busiest pages with the rest, about 40 ms of card
+ * reading each on the kit. So the older half stays in memory but unmapped. A page the game still needs is
+ * asked for again, found here and put back at the young end without a read; what reaches the head of the
+ * queue has not been used for a while. VAX/VMS and Berkeley Unix did this on a processor without
+ * page-referenced bits (Babaoglu and Joy, SOSP 1981). Figures: docs/lafvin/gba.md. */
+static u8 *gamepak_keep_page(u32 physical_index)
+{
+  u32 slots = gamepak_buffer_count * 32, prev = gamepak_lru_head, e = gamepak_lru_head;
+  for (u32 i = 0; i < slots; i++, prev = e, e = gamepak_blk_queue[e].next_lru)
+  {
+    if (gamepak_blk_queue[e].phy_rom != (s16)physical_index)
+      continue;
+    if (e != gamepak_lru_tail)
+    {
+      if (e == gamepak_lru_head) gamepak_lru_head = gamepak_blk_queue[e].next_lru;
+      else gamepak_blk_queue[prev].next_lru = gamepak_blk_queue[e].next_lru;
+      gamepak_blk_queue[gamepak_lru_tail].next_lru = e;
+      gamepak_lru_tail = e;
+    }
+    u8 *page = &gamepak_buffers[e / 32][32 * 1024 * (e % 32)];
+    map_rom_entry(read, physical_index, page, gamepak_size >> 15);
+    if (physical_index == 0)
+      update_gpio_romregs();
+    return page;
+  }
+  return NULL;
+}
+
+/* after a page went to the young end: the oldest ones are unmapped */
+static void gamepak_unmap_oldest(void)
+{
+  u32 n = gamepak_buffer_count * 32 / 2, e = gamepak_lru_head;
+  for (u32 i = 0; i < n; i++, e = gamepak_blk_queue[e].next_lru)
+  {
+    s32 phy = gamepak_blk_queue[e].phy_rom;
+    if (phy >= 0 && memory_map_read[0x8000000 / (32 * 1024) + phy])
+      map_rom_entry(read, phy, NULL, gamepak_size >> 15);
+  }
+}
+#endif /* GBSP_BACKEND_VARIANT */
+
 u8 *load_gamepak_page(u32 physical_index)
 #if defined(RISCV_ARCH) /* GBSP_BACKEND_VARIANT */
 {
@@ -2805,6 +2849,13 @@ u8 *load_gamepak_page(u32 physical_index)
   if(physical_index >= (gamepak_size >> 15))
     return &gamepak_buffers[0][0];
 
+  u8 *kept = gamepak_keep_page(physical_index);
+  if (kept)
+  {
+    gamepak_page_kept++;
+    gamepak_unmap_oldest();
+    return kept;
+  }
   gamepak_page_loads++;
 
 #ifdef GBAPROF
@@ -2847,6 +2898,7 @@ u8 *load_gamepak_page(u32 physical_index)
 
   // Map it to the read handlers now
   map_rom_entry(read, physical_index, swap_location, gamepak_size >> 15);
+  gamepak_unmap_oldest();
 
 #else /* GBSP_BACKEND_VARIANT */
 
