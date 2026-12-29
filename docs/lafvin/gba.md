@@ -53,7 +53,8 @@ more PSRAM; two if that is not free). Same run before and after, 5,400 frames: u
 five seconds before, 6 in the whole run after, and all 18 picture checksums the same. How much of the 13 ms a
 drawn frame spent waiting comes back on the kit is not measured yet.
 
-With the log level at debug (game menu, About, Debug) the app prints every five seconds, in release builds too:
+With `Debug log` on (game menu, About, Debug; it stays on for the next game too) the app prints every five
+seconds, in release builds too:
 
     perf: emu 59.74 fps, draw 29.97 fps, exec D/S/max 9.50/6.26/45.29 ms, ...
     split: per frame cpu 8.06 ms, held up by picture 0.12 ms (3408 waits), card 0.49 ms (13 pages), ...
