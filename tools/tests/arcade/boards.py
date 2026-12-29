@@ -162,6 +162,40 @@ def galaga(rom, rng, flip):
         rom[cpu][:len(code)] = code
 
 
+@board("xevious")
+def xevious(rom, rng, flip):
+    # Regions: 0-2 programs, 3 letters, 4 sprites, 5 colour PROMs, 6 waveforms, 7 background tiles then the map ROMs
+    a = Asm()
+    namco(a, 0x7F00, 0xC210, 0x6820)         # C210 interrupts, C212 NMIs from the 06xx
+    a.copy(0x1000, 0xB000, 0x2000)           # Both layers and their colours
+    for n, base in enumerate((0x8780, 0x9780, 0xA780)):
+        a.copy(0x3000 + n * 0x80, base, 0x80)
+    a.clear(0xC210, 4)
+    for reg in range(4):                     # Scroll: nine bits each, the ninth in the address
+        a.poke(0xD000 + reg * 16 + rng.randrange(2), rng.randrange(256))
+    a.poke(0xD070, flip)
+    a.poke(0xF000, rng.randrange(256)), a.poke(0xF001, rng.randrange(256))   # A spot on the map and what is there
+    a.ld_a_mem(0xF000), a.ld_mem_a(0xC220), a.ld_a_mem(0xF001), a.ld_mem_a(0xC221)
+    for bit in range(8):                     # Switches
+        a.ld_a_mem(0x6800 + bit), a.ld_mem_a(0xC228 + bit)
+    for reg, v in ((0x05, 1), (0x11, 0), (0x12, 5), (0x13, 1), (0x14, 0), (0x15, 9)):
+        a.poke(0x6800 + reg, v)
+    a.poke(0x6822, 0), a.poke(0x6823, 1)
+    a.poke(0x7100, 0x71 if flip else 0xA8)   # 06xx: a read every 512 cycles, or a write every 2048
+    a.db(0xED, 0x56), a.poke(0x6820, 1), a.poke(0x6821, 1), a.db(0xFB)
+    a.label("loop"), a.ld_mem_a(0x6830), a.jr("loop")   # watchdog
+    code = a.done()
+    rom[0][:len(code)] = code
+    for cpu, stack, cell, irq in ((1, 0x7E00, 0xC211, 0x6821), (2, 0x7D00, 0xC211, 0)):
+        a = Asm()
+        namco(a, stack, cell, irq)   # C211 the second CPU's interrupts, C213 the third CPU's NMIs
+        a.db(0xED, 0x56, 0xFB)
+        a.label("loop"), a.jr("loop")
+        code = a.done()
+        rom[cpu][:len(code)] = code
+    rom[5][0x500:0x700] = bytes(v & 7 for v in rom[5][0x500:0x700])   # The palette has 128 colours
+
+
 def cross01(data):
     """What a ROM has to hold when its socket has data lines 0 and 1 crossed."""
     return bytes((v & 0xFC) | (v & 1) << 1 | (v >> 1 & 1) for v in data)
