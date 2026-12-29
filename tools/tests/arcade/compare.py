@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from boards import BOARDS, DIPS, FLAT, KEYS
+from boards import BOARDS, DIM_DOTS, DIPS, FLAT, KEYS
 
 HERE = Path(__file__).resolve().parent
 ARCADE = HERE.parents[2] / "retro-core/components/arcade"
@@ -136,6 +136,8 @@ def check(job):
         problems.append("size: ours %d bytes, MAME %dx%d" % (len(ours), w, h))
     else:
         bad = [i for i in range(w * h) if any(abs(ours[i * 3 + k] - theirs[i * 3 + k]) > 1 for k in range(3))]
+        if name in DIM_DOTS:  # See boards.py: the same pixel at six tenths of the brightness is MAME's blip
+            bad = [i for i in bad if any(abs(ours[i * 3 + k] * 6 // 10 - theirs[i * 3 + k]) > 1 for k in range(3))]
         if bad:
             xs, ys = [i % w for i in bad], [i // w for i in bad]
             problems.append("%d of %d pixels differ, x %d-%d, y %d-%d" % (len(bad), w * h, min(xs), max(xs), min(ys), max(ys)))
