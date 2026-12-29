@@ -3123,7 +3123,7 @@ void update_scanline(void)
 }
 #endif /* GPSP_VIDEO_SNAPSHOTS */
 
-#if !RG_BUILD_RELEASE
+// In release builds too: the frame-time log lines use it
 extern "C" int gbsp_render_stack_free(void)
 {
 #if defined(GPSP_VIDEO_SNAPSHOTS) && defined(ESP_PLATFORM)
@@ -3132,7 +3132,6 @@ extern "C" int gbsp_render_stack_free(void)
 #endif
   return -1;
 }
-#endif
 
 extern "C" void gbsp_video_set_framebuffer(uint16_t *pixels) { gba_screen_pixels = pixels; }
 
