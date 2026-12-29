@@ -143,7 +143,9 @@ void GroupData::SplitSplicedBitmap(const gdrv_bitmap8& srcBmp, gdrv_bitmap8& bmp
 
 void GroupData::SetBitmap(gdrv_bitmap8* bmp)
 {
-	assertm(Bitmaps[bmp->Resolution] == nullptr, "GroupData: bitmap override");
+	// Full Tilt's other tables give the ball a second picture of the same size; the first one is the ball
+	if (Bitmaps[bmp->Resolution] != nullptr)
+		return;
 	Bitmaps[bmp->Resolution] = bmp;
 
 	auto zMap = ZMaps[bmp->Resolution];

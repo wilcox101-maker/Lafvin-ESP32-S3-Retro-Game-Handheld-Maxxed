@@ -118,7 +118,8 @@ const char* pin_init(const char* folder, int sample_rate)
 			fclose(plain);
 		cadet = !plain;
 	}
-	if (cadet)
+	pb::FullTiltTable = strcasecmp(table.c_str(), "DRAGON.DAT") == 0 ? 1 : strcasecmp(table.c_str(), "PIRATES.DAT") == 0 ? 2 : 0;
+	if (cadet || pb::FullTiltTable)
 	{
 		winmain::DatFileName = table.empty() ? "CADET.DAT" : table;
 		pb::FullTiltMode = true;

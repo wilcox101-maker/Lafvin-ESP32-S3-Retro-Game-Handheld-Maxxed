@@ -571,6 +571,11 @@ component_tag_base* control::wormhole_tag_array3[3] =
 void control::make_links(TPinballTable* table)
 {
 	TableG = table;
+	if (pb::FullTiltTable)
+	{
+		ft_rules::make_links(table);
+		return;
+	}
 
 	for (int index = 0; index < 88; index++)
 	{
@@ -593,6 +598,7 @@ void control::make_links(TPinballTable* table)
 void control::ClearLinks()
 {
 	TableG = nullptr;
+	ft_rules::clear_links();
 	for (auto& component : score_components)
 		component.Tag->SetComponent(nullptr);
 	for (auto& component : simple_components)
@@ -621,6 +627,11 @@ TPinballComponent* control::make_component_link(component_tag_base* tag)
 
 void control::handler(int code, TPinballComponent* cmp)
 {
+	if (pb::FullTiltTable)
+	{
+		ft_rules::handler(code, cmp);
+		return;
+	}
 	component_control* control = cmp->Control;
 	
 	if (control)
@@ -639,6 +650,8 @@ void control::handler(int code, TPinballComponent* cmp)
 
 void control::pbctrl_bdoor_controller(char key)
 {
+	if (pb::FullTiltTable)
+		return;
 	// Buffer large enough for longest cheat + null
 	static char cheatBuffer[11 + 1]{};
 	static char* bufferEnd = &cheatBuffer[11];
@@ -2491,6 +2504,11 @@ void control::BallDrainControl(int code, TPinballComponent* caller)
 
 void control::table_control_handler(int code)
 {
+	if (pb::FullTiltTable)
+	{
+		ft_rules::table_event(code);
+		return;
+	}
 	if (code == 1011)
 	{
 		table_unlimited_balls = false;

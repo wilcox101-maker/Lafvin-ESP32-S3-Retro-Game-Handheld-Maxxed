@@ -42,6 +42,8 @@ public:
 
 	TFlipper* FlipperL;
 	TFlipper* FlipperR;
+	// Every flipper on each side (Full Tilt's other tables have three and four)
+	std::vector<TFlipper*> FlippersL, FlippersR;
 	scoreStruct* CurScoreStruct;
 	scoreStruct* ScoreBallcount;
 	scoreStruct* ScorePlayerNumber1;

@@ -65,8 +65,7 @@ Too many bumps tilt the table, as on the real thing.
 
 - High scores are forgotten at power-off, and there is no save state.
 - One player only (the game's two to four player mode has no menu here).
-- Full Tilt! Pinball's other two tables (the pirate and dragon ones) are not handled: their rules exist only inside
-  that game's own programs.
+- Full Tilt! Pinball's other two tables are not in the Pinball tab yet: see "Full Tilt!'s other two tables" below.
 
 ## The Full Tilt! Pinball version of the table
 
@@ -82,3 +81,19 @@ them than the code this port started from) have not been gone through, and it ha
 
 [`tools/tests/pinball`](../../tools/tests/pinball/README.md) runs the same engine with no screen, presses the
 buttons by script and writes pictures and the sound to files.
+
+## Full Tilt!'s other two tables
+
+Full Tilt! Pinball also has Dragon's Keep and Skulduggery. All three tables run on one engine, but these two use
+kinds of parts that Space Cadet does not have, and each has its own rules. Their files are not in this repository
+either: the engine reads your own `DRAGON.DAT` or `PIRATES.DAT`, and nothing from them was copied here.
+
+State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit, not yet offered in the Pinball tab:
+
+- Dragon's Keep loads and plays in "free play": the table draws, a ball is launched, flippers, bumpers, ramps and
+  the sword gate work, balls are counted, and every hit scores a flat 500. None of the table's own missions, lights
+  or scoring are there yet (`ft_rules.cpp`).
+- New part kinds (`TFullTilt.cpp`): the line that moves a ball between the table's levels, the accelerator, the
+  diverter, and the blocker with several shapes. Also: three or more flippers, throw directions given as two points,
+  ramps without an entrance line.
+- Still to build: the light sweep, Skulduggery's magnets, self-firing launcher and second ball, and both rule sets.

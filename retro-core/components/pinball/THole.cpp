@@ -44,7 +44,7 @@ THole::THole(TPinballTable* table, int groupIndex) : TCollisionComponent(table, 
 
 	/*Full tilt hack - FieldFlag should be on*/
 	if (pb::FullTiltMode)
-		FieldFlag = 1;
+		FieldFlag = pb::FullTiltTable ? 1 << FieldFlag : 1;
 
 	Circle.RadiusSq = visual.FloatArr[2] * visual.FloatArr[2];
 	circle.RadiusSq = Circle.RadiusSq;

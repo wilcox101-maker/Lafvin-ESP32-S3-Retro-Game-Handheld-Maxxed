@@ -36,6 +36,7 @@
 #include "TWall.h"
 #include "TPlunger.h"
 #include "TFlipper.h"
+#include "TFullTilt.h"
 #include "TDrain.h"
 
 int TPinballTable::score_multipliers[5] = {1, 2, 3, 5, 10};
@@ -102,9 +103,11 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				break;
 			case 1003:
 				FlipperL = new TFlipper(this, groupIndex);
+				FlippersL.push_back(FlipperL);
 				break;
 			case 1004:
 				FlipperR = new TFlipper(this, groupIndex);
+				FlippersR.push_back(FlipperR);
 				break;
 			case 1005:
 				new TBumper(this, groupIndex);
@@ -116,7 +119,10 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 				Drain = new TDrain(this, groupIndex);
 				break;
 			case 1011:
-				new TBlocker(this, groupIndex);
+				if (pb::FullTiltTable)
+					new TStateBlocker(this, groupIndex);
+				else
+					new TBlocker(this, groupIndex);
 				break;
 			case 1012:
 				new TKickout(this, groupIndex, true);
@@ -178,6 +184,15 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 			case 1033:
 				new TTextBox(this, groupIndex);
 				break;
+			case 1035:
+				new TLevelTrigger(this, groupIndex);
+				break;
+			case 1036:
+				new TAccelerator(this, groupIndex);
+				break;
+			case 1043:
+				new TDiverter(this, groupIndex);
+				break;
 			default:
 				continue;
 			}
@@ -186,7 +201,10 @@ TPinballTable::TPinballTable(): TPinballComponent(nullptr, -1, false)
 
 	render::build_occlude_list();
 	pinball::InfoTextBox = dynamic_cast<TTextBox*>(find_component("info_text_box"));
-	pinball::MissTextBox = dynamic_cast<TTextBox*>(find_component("mission_text_box"));
+	// Full Tilt's other tables have one text box; both names then mean the same box
+	pinball::MissTextBox = pb::FullTiltTable
+		                       ? pinball::InfoTextBox
+		                       : dynamic_cast<TTextBox*>(find_component("mission_text_box"));
 	control::make_links(this);
 }
 
@@ -321,25 +339,29 @@ int TPinballTable::Message(int code, float value)
 	case 1000:
 		if (!TiltLockFlag)
 		{
-			FlipperL->Message(1, value);
+			for (auto flipper : FlippersL)
+				flipper->Message(1, value);
 		}
 		break;
 	case 1001:
 		if (!TiltLockFlag)
 		{
-			FlipperL->Message(2, value);
+			for (auto flipper : FlippersL)
+				flipper->Message(2, value);
 		}
 		break;
 	case 1002:
 		if (!TiltLockFlag)
 		{
-			FlipperR->Message(1, value);
+			for (auto flipper : FlippersR)
+				flipper->Message(1, value);
 		}
 		break;
 	case 1003:
 		if (!TiltLockFlag)
 		{
-			FlipperR->Message(2, value);
+			for (auto flipper : FlippersR)
+				flipper->Message(2, value);
 		}
 		break;
 	case 1004:
@@ -460,7 +482,7 @@ int TPinballTable::Message(int code, float value)
 			if (PlayerCount <= 1)
 			{
 				char* textboxText;
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(30, 0);
 				else
 					textboxText = pinball::get_rc_string(26, 0);
@@ -504,25 +526,25 @@ int TPinballTable::Message(int code, float value)
 			switch (nextPlayer)
 			{
 			case 0:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(30, 0);
 				else
 					textboxText = pinball::get_rc_string(26, 0);
 				break;
 			case 1:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(31, 0);
 				else
 					textboxText = pinball::get_rc_string(27, 0);
 				break;
 			case 2:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(32, 0);
 				else
 					textboxText = pinball::get_rc_string(28, 0);
 				break;
 			case 3:
-				if (Demo->ActiveFlag)
+				if (Demo && Demo->ActiveFlag)
 					textboxText = pinball::get_rc_string(33, 0);
 				else
 					textboxText = pinball::get_rc_string(29, 0);
@@ -596,7 +618,8 @@ void TPinballTable::EndGame_timeout(int timerId, void* caller)
 	}
 	if (table->Demo)
 		table->Demo->Message(1022, 0.0);
-	control::handler(67, pinball::MissTextBox);
+	if (!pb::FullTiltTable)
+		control::handler(67, pinball::MissTextBox);
 	pinball::InfoTextBox->Display(pinball::get_rc_string(24, 0), -1.0);
 }
 

@@ -24,3 +24,6 @@ own `table.bmp` if in doubt.
 The script holds the plunger for a second every ten seconds and works the two flippers in turn, which is enough to
 launch a ball, score and lose it. Last run with the Windows XP files (PINBALL.DAT of 928,700 bytes): 1500 frames, the
 score reaches 5000, the ball drains and the next is served.
+
+Full Tilt!'s Dragon's Keep: give the table file itself, `/tmp/pinball-harness /path/to/DRAGON/DRAGON.DAT 3600`. Last
+run (2026-12-29, free-play rules): 3600 frames, sound files found, three balls served, score 13000.

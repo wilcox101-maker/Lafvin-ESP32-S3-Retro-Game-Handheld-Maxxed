@@ -23,10 +23,11 @@ TPlunger::TPlunger(TPinballTable* table, int groupIndex) : TCollisionComponent(t
 	SoundIndexP2 = visual.SoundIndex3;
 	HardHitSoundId = visual.Kicker.HardHitSoundId;
 	Threshold = 1000000000.0;
-	MaxPullback = 100;
+	// Full Tilt's other tables: half the pull, as in the original program
+	MaxPullback = pb::FullTiltTable ? 50 : 100;
 	Elasticity = 0.5f;
 	Smoothness = 0.5f;
-	PullbackIncrement = static_cast<int>(100.0 / (ListBitmap->size() * 8.0));
+	PullbackIncrement = std::max(1, static_cast<int>(MaxPullback / (ListBitmap->size() * 8.0)));
 	Unknown4F = 0.025f;
 	float* floatArr = loader::query_float_attribute(groupIndex, 0, 601);
 	table->PlungerPositionX = floatArr[0];
