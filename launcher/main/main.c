@@ -15,6 +15,7 @@
 #include "gui.h"
 #include "music.h"
 #include "pictures.h"
+#include "sysinfo.h"
 #include "webui.h"
 #include "usbdrive.h"
 #include "updater.h"
@@ -436,6 +437,54 @@ static rg_gui_event_t shutdown_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t restart_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+        if (rg_gui_confirm("Restart", "Restart the console now?", true))
+        {
+            gui_save_config();
+            rg_settings_commit();
+            rg_system_restart();
+        }
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
+// A on the System page. Every row is a setting or an action that also has its place in the other menus.
+static void system_controls(void)
+{
+    rg_gui_option_t options[20];
+    int count = rg_gui_get_quick_options(options, 10);
+#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
+    options[count++] = (rg_gui_option_t){0, "Screen speed", "-", RG_DIALOG_FLAG_NORMAL, &bench_screen_cb};
+    options[count++] = (rg_gui_option_t){0, "Run speed test", NULL, RG_DIALOG_FLAG_NORMAL, &bench_run_cb};
+#endif
+    options[count++] = (rg_gui_option_t)RG_DIALOG_SEPARATOR;
+#ifdef RG_SLEEP_WAKE_GPIO
+    options[count++] = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
+#endif
+    options[count++] = (rg_gui_option_t){0, "Restart", NULL, RG_DIALOG_FLAG_NORMAL, &restart_cb};
+    options[count++] = (rg_gui_option_t){0, "Shut down", NULL, RG_DIALOG_FLAG_NORMAL, &shutdown_cb};
+    options[count] = (rg_gui_option_t)RG_DIALOG_END;
+    rg_gui_dialog("Controls", options, 0);
+    gui_update_theme();
+    rg_settings_commit();
+}
+
+static rg_gui_event_t system_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event == RG_DIALOG_ENTER)
+    {
+        rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+        sysinfo_run(&system_controls);
+        return RG_DIALOG_REDRAW;
+    }
+    return RG_DIALOG_VOID;
+}
+
 static void retro_loop(void)
 {
     tab_t *tab = NULL;
@@ -715,6 +764,7 @@ static void options_handler(rg_gui_option_t *dest)
 
 static void about_handler(rg_gui_option_t *dest)
 {
+    *dest++ = (rg_gui_option_t){0, "System", NULL, RG_DIALOG_FLAG_NORMAL, &system_cb};
     *dest++ = (rg_gui_option_t){0, _("Build CRC cache"), NULL, RG_DIALOG_FLAG_NORMAL, &prebuild_cache_cb};
     #ifdef RG_SLEEP_WAKE_GPIO
     *dest++ = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
