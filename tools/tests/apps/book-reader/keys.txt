@@ -1,5 +1,9 @@
 wait 200
 shot shelf
+press OPTION
+wait 100
+shot shelf-light
+press OPTION
 press DOWN
 press A
 wait 1200
@@ -10,6 +14,15 @@ shot first
 press A
 wait 100
 shot second
+press OPTION
+wait 100
+shot second-light
+press MENU
+shot menu-light
+press B
+press OPTION
+wait 100
+shot second-dark
 press A
 press A
 wait 1500

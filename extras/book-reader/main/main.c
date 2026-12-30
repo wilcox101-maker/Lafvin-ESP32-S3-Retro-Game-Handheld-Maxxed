@@ -30,7 +30,7 @@ static const ui_font_t *const fonts[3][3] = {
 static const int line_heights[3] = {18, 22, 27};
 
 enum {COLOR_LOOK, COLOR_PAPER, COLOR_NIGHT, COLORS};
-static struct {int size, color; char last[300];} set = {1, COLOR_LOOK, ""};
+static struct {int size, color, dark; char last[300];} set = {1, COLOR_LOOK, COLOR_LOOK, ""}; // dark: where OPTION goes back to
 
 typedef struct {uint32_t start; uint8_t style, no_indent;} page_t; // what holds at the first character of a page
 
@@ -58,6 +58,7 @@ static void load_settings(void)
         set.size = 1;
     if (set.color < 0 || set.color >= COLORS)
         set.color = 0;
+    set.dark = cfg_int(cfg, "dark", 0) == COLOR_NIGHT ? COLOR_NIGHT : COLOR_LOOK;
     const char *last = cfg ? strstr(cfg, "last=") : NULL;
     if (last)
         snprintf(set.last, sizeof(set.last), "%.*s", (int)strcspn(last + 5, "\n"), last + 5);
@@ -67,7 +68,7 @@ static void load_settings(void)
 static bool save_settings(void)
 {
     char cfg[400];
-    const int size = snprintf(cfg, sizeof(cfg), "size=%d\ncolor=%d\nlast=%s\n", set.size, set.color, set.last);
+    const int size = snprintf(cfg, sizeof(cfg), "size=%d\ncolor=%d\ndark=%d\nlast=%s\n", set.size, set.color, set.dark, set.last);
     return card_save(SETTINGS, cfg, size);
 }
 
@@ -101,11 +102,28 @@ static bool save_place(void)
 
 static uint16_t ink, faint, paper;
 
-static void choose_colors(void)
+static void choose_colors(void) // lists and menus turn light with the page
 {
-    ink = set.color == COLOR_PAPER ? KIT_RGB(40, 30, 20) : set.color == COLOR_NIGHT ? KIT_RGB(190, 120, 50) : ui_color.text;
-    paper = set.color == COLOR_PAPER ? KIT_RGB(244, 236, 216) : set.color == COLOR_NIGHT ? KIT_RGB(0, 0, 0) : ui_color.back;
+    static const ui_colors_t light = {KIT_RGB(244, 236, 216), KIT_RGB(228, 217, 192), KIT_RGB(40, 30, 20), KIT_RGB(125, 112, 94),
+                                      KIT_RGB(122, 58, 16), KIT_RGB(122, 58, 16), KIT_RGB(122, 58, 16), KIT_RGB(255, 250, 240)};
+    static ui_colors_t look;
+    static bool kept;
+    if (!kept)
+        look = ui_color;
+    kept = true;
+    ui_color = set.color == COLOR_PAPER ? light : look;
+    if (set.color != COLOR_PAPER)
+        set.dark = set.color;
+    ink = set.color == COLOR_PAPER ? light.text : set.color == COLOR_NIGHT ? KIT_RGB(190, 120, 50) : ui_color.text;
+    paper = set.color == COLOR_PAPER ? light.back : set.color == COLOR_NIGHT ? KIT_RGB(0, 0, 0) : ui_color.back;
     faint = set.color == COLOR_LOOK ? ui_color.dim : ui_mix(paper, ink, 8);
+}
+
+static void light_or_dark(void)
+{
+    set.color = set.color == COLOR_PAPER ? set.dark : COLOR_PAPER;
+    choose_colors();
+    save_settings();
 }
 
 // Lays out one page, and draws it if asked. *page is where it begins; becomes where the next one does.
@@ -391,7 +409,7 @@ enum {STAY, LIBRARY, LEAVE};
 static int menu(void)
 {
     static const char *const sizes[] = {"Letters: small", "Letters: medium", "Letters: large"};
-    static const char *const color_names[] = {"Colours: as the launcher", "Colours: paper", "Colours: night"};
+    static const char *const color_names[] = {"Colours: as the launcher", "Colours: light", "Colours: night"};
     int row = 0;
     while (true)
     {
@@ -486,6 +504,11 @@ static bool read_book(const char *path) // true: leave the app
             }
             continue;
         }
+        if (keys & KIT_OPTION)
+        {
+            light_or_dark();
+            continue;
+        }
         unsaved = true;
         if (keys & (KIT_A | KIT_RIGHT | KIT_DOWN))
             turn(1);
@@ -495,7 +518,7 @@ static bool read_book(const char *path) // true: leave the app
             next_chapter();
         else if (keys & KIT_SELECT)
             chapter_before();
-        else if (keys & (KIT_MENU | KIT_OPTION))
+        else if (keys & KIT_MENU)
         {
             const int choice = menu();
             if (choice != STAY)
@@ -626,6 +649,7 @@ void kit_main(void)
     card_folders(BOOKS);
     card_folders(PLACES);
     load_settings();
+    choose_colors();
     scan();
 
     int row = 0;
@@ -637,7 +661,7 @@ void kit_main(void)
         snprintf(right, sizeof(right), shelf.cut ? "first %d" : "%d", shelf.count);
         uint32_t keys;
         if (rows)
-            keys = ui_list(top ? "Books" : strrchr(shelf.path, '/') + 1, right, top ? "A open   MENU leave" : "A open   B back   MENU leave", rows, &row, shelf_row, NULL);
+            keys = ui_list(top ? "Books" : strrchr(shelf.path, '/') + 1, right, top ? "A open   OPTION light/dark   MENU" : "A open   B back   OPTION light/dark", rows, &row, shelf_row, NULL);
         else
         {
             ui_page(top ? "Books" : strrchr(shelf.path, '/') + 1, NULL, top ? "MENU leave" : "B back   MENU leave");
@@ -647,7 +671,9 @@ void kit_main(void)
             ui_present();
             keys = ui_keys(-1);
         }
-        if (keys & KIT_MENU)
+        if (keys & KIT_OPTION)
+            light_or_dark();
+        else if (keys & KIT_MENU)
         {
             const char *const items[] = {"Back to the launcher"};
             if (ui_menu("Book reader", items, 1, 0) == 0)
