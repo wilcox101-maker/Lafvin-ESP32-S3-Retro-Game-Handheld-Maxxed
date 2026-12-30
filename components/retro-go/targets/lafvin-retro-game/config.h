@@ -22,6 +22,9 @@
 #define RG_UPDATER_APPLICATION      "updater"
 #define RG_UPDATER_DOWNLOAD_LOCATION RG_STORAGE_ROOT "/retro-go/firmware"
 #define RG_UPDATER_TARGET           "lafvin-retro-game"
+// Extra apps that are not part of this firmware (docs/lafvin/apps.md)
+#define RG_EXTRAS_LIST_URL          "https://benchtested.dev/lafvin/apps.json"
+#define RG_EXTRAS_LIST_URL_2        "https://raw.githubusercontent.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/main/store/apps.json" // when the first can't be read
 #define RG_PROJECT_WEBSITE          "github.com/wilcox101-maker"
 
 // Storage [S][G]

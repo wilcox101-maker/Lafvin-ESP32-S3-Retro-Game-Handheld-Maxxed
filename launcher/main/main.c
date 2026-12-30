@@ -16,6 +16,7 @@
 #include "music.h"
 #include "pictures.h"
 #include "radio.h"
+#include "store.h"
 #include "sysinfo.h"
 #include "video.h"
 #include "webui.h"
@@ -500,6 +501,7 @@ static void retro_loop(void)
     bool redraw_pending = true;
 
     gui_init(app->isColdBoot);
+    store_init();
     applications_init();
     bookmarks_init();
     music_init();

@@ -95,6 +95,7 @@ static const struct {const char *name; tab_group_t group;} tab_groups[] = {
     {"pictures", GROUP_MEDIA},
     {"radio",    GROUP_MEDIA},
     {"browser",  GROUP_MEDIA},
+    {"apps",     GROUP_EXTRAS},
 };
 
 static int tab_rank(const char *name)
@@ -120,6 +121,7 @@ const char *gui_get_group_name(tab_group_t group)
         case GROUP_COMPUTERS: return "Computers";
         case GROUP_PORTS:     return "Ports";
         case GROUP_MEDIA:     return "Media";
+        case GROUP_EXTRAS:    return "Extras";
         default:              return "";
     }
 }
