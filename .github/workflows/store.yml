@@ -11,6 +11,8 @@ on:
     - 'store/**'
     - 'tools/lafvin/store_list.py'
     - 'tools/lafvin/make_store_entry.py'
+    - 'tools/lafvin/store_signature.py'
+    - 'tools/lafvin/sign_store_list.py'
     - 'tools/tests/*store_list*'
     - 'launcher/main/extras.*'
     - '.github/workflows/store.yml'
@@ -38,3 +40,6 @@ jobs:
         gcc -g -fsanitize=address,undefined -fno-sanitize-recover=all -DEXTRAS_HOST_TEST -Ilauncher/main -Icomponents/retro-go/libs/cJSON \
           tools/tests/store_list_kit.c launcher/main/extras.c components/retro-go/libs/cJSON/cJSON.c -lm -o /tmp/store_list_kit
         python3 tools/tests/test_store_list.py /tmp/store_list_kit
+
+    - name: The signing command, with keys made for this run
+      run: python3 tools/tests/test_sign_store_list.py
