@@ -43,6 +43,7 @@ static void premount_cb(tinyusb_msc_event_t *event)
 // (--wrap in CMakeLists.txt). The card comes first, then the answer, and the answer is the truth.
 // Its version 3.0.0 can report failed writes too, but needs a different set-up.
 static sdmmc_card_t *usb_card;
+static uint8_t usb_failed; // additional sense code of the transfer that just failed, 0 = none
 
 static int card_move(bool write, uint32_t sector, void *data, size_t count)
 {
@@ -88,7 +89,10 @@ static int32_t usb_move(bool write, uint32_t lba, uint32_t offset, void *buffer,
 {
     if (!usb_card || offset % 512 || size % 512 || (write && !tinyusb_msc_storage_in_use_by_usb_host()))
         return TUD_MSC_RET_ERROR;
-    return usbcard_move(&card_ops, write, lba + offset / 512, buffer, size / 512) ? (int32_t)size : TUD_MSC_RET_ERROR;
+    if (usbcard_move(&card_ops, write, lba + offset / 512, buffer, size / 512))
+        return (int32_t)size;
+    usb_failed = write ? 0x0C : 0x11; // SPC: write error, unrecovered read error
+    return TUD_MSC_RET_ERROR;
 }
 
 int32_t __wrap_tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buffer, uint32_t size)
@@ -105,10 +109,11 @@ int32_t __wrap_tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, ui
 int32_t tud_msc_request_sense_cb(uint8_t lun, void *buffer, uint16_t size)
 {
     scsi_sense_fixed_resp_t *sense = buffer;
-    if (sense->sense_key == SCSI_SENSE_NOT_READY && sense->add_sense_code == 0x3A && usbcard_stats.lost)
+    if (sense->sense_key == SCSI_SENSE_NOT_READY && sense->add_sense_code == 0x3A && usb_failed)
     {
         sense->sense_key = SCSI_SENSE_MEDIUM_ERROR;
-        sense->add_sense_code = 0x0C;
+        sense->add_sense_code = usb_failed;
+        usb_failed = 0; // only once: an ejected card is a missing card again
     }
     return sizeof(*sense);
 }
