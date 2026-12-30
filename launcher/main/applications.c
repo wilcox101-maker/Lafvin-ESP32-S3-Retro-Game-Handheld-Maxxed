@@ -714,9 +714,7 @@ static void application(const char *name, const char *exts, const char *part, ui
 void applications_init(void)
 {
     application("nes", "nes fc fds nsf zip", "retro-core", 16);
-#ifndef RG_PUBLIC_BUILD // see docs/lafvin/licences.md
     application("snes", "smc sfc zip", "retro-core", 0);
-#endif
     application("gb", "gb gbc zip", "retro-core", 0);
     application("gbc", "gbc gb zip", "retro-core", 0);
     application("gba", "gba zip", "gbsp", 0);
@@ -742,7 +740,7 @@ void applications_init(void)
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     application("c64", "d64 prg t64 tap crt g64 x64", "prboom-go", 0); // shares Doom's app
 #endif
-#ifndef RG_PUBLIC_BUILD
+#ifndef RG_PUBLIC_BUILD // see docs/lafvin/licences.md
     application("msx", "rom mx1 mx2 dsk", "fmsx", 0);
 #endif
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)

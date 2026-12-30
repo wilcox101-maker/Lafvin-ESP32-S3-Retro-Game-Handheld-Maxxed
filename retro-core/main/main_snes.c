@@ -1,14 +1,18 @@
 #include "shared.h"
 
-#ifndef RG_PUBLIC_BUILD // Snes9x is not in public builds
-#include <snes9x.h>
+#ifndef SNES_OLD_CORE // see retro-core/CMakeLists.txt
+#include "borrow.h"
+#include <snes_core.h>
 #include <math.h>
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
 
 typedef struct
 {
 	char name[16];
 	struct {
-		uint16_t snes9x_mask;
+		uint16_t snes_mask;
 		uint16_t local_mask;
 		uint16_t mod_mask;
 	} keys[16];
@@ -16,61 +20,61 @@ typedef struct
 
 static const keymap_t KEYMAPS[] = {
 	{"Type A", {
-		{SNES_A_MASK, RG_KEY_A, 0},
-		{SNES_B_MASK, RG_KEY_B, 0},
-		{SNES_X_MASK, RG_KEY_START, 0},
-		{SNES_Y_MASK, RG_KEY_SELECT, 0},
-		{SNES_TL_MASK, RG_KEY_B, RG_KEY_MENU},
-		{SNES_TR_MASK, RG_KEY_A, RG_KEY_MENU},
-		{SNES_START_MASK, RG_KEY_START, RG_KEY_MENU},
-		{SNES_SELECT_MASK, RG_KEY_SELECT, RG_KEY_MENU},
-		{SNES_UP_MASK, RG_KEY_UP, 0},
-		{SNES_DOWN_MASK, RG_KEY_DOWN, 0},
-		{SNES_LEFT_MASK, RG_KEY_LEFT, 0},
-		{SNES_RIGHT_MASK, RG_KEY_RIGHT, 0},
+		{SNES_PAD_A, RG_KEY_A, 0},
+		{SNES_PAD_B, RG_KEY_B, 0},
+		{SNES_PAD_X, RG_KEY_START, 0},
+		{SNES_PAD_Y, RG_KEY_SELECT, 0},
+		{SNES_PAD_L, RG_KEY_B, RG_KEY_MENU},
+		{SNES_PAD_R, RG_KEY_A, RG_KEY_MENU},
+		{SNES_PAD_START, RG_KEY_START, RG_KEY_MENU},
+		{SNES_PAD_SELECT, RG_KEY_SELECT, RG_KEY_MENU},
+		{SNES_PAD_UP, RG_KEY_UP, 0},
+		{SNES_PAD_DOWN, RG_KEY_DOWN, 0},
+		{SNES_PAD_LEFT, RG_KEY_LEFT, 0},
+		{SNES_PAD_RIGHT, RG_KEY_RIGHT, 0},
 	}},
 	{"Type B", {
-		{SNES_A_MASK, RG_KEY_START, 0},
-		{SNES_B_MASK, RG_KEY_A, 0},
-		{SNES_X_MASK, RG_KEY_SELECT, 0},
-		{SNES_Y_MASK, RG_KEY_B, 0},
-		{SNES_TL_MASK, RG_KEY_B, RG_KEY_MENU},
-		{SNES_TR_MASK, RG_KEY_A, RG_KEY_MENU},
-		{SNES_START_MASK, RG_KEY_START, RG_KEY_MENU},
-		{SNES_SELECT_MASK, RG_KEY_SELECT, RG_KEY_MENU},
-		{SNES_UP_MASK, RG_KEY_UP, 0},
-		{SNES_DOWN_MASK, RG_KEY_DOWN, 0},
-		{SNES_LEFT_MASK, RG_KEY_LEFT, 0},
-		{SNES_RIGHT_MASK, RG_KEY_RIGHT, 0},
+		{SNES_PAD_A, RG_KEY_START, 0},
+		{SNES_PAD_B, RG_KEY_A, 0},
+		{SNES_PAD_X, RG_KEY_SELECT, 0},
+		{SNES_PAD_Y, RG_KEY_B, 0},
+		{SNES_PAD_L, RG_KEY_B, RG_KEY_MENU},
+		{SNES_PAD_R, RG_KEY_A, RG_KEY_MENU},
+		{SNES_PAD_START, RG_KEY_START, RG_KEY_MENU},
+		{SNES_PAD_SELECT, RG_KEY_SELECT, RG_KEY_MENU},
+		{SNES_PAD_UP, RG_KEY_UP, 0},
+		{SNES_PAD_DOWN, RG_KEY_DOWN, 0},
+		{SNES_PAD_LEFT, RG_KEY_LEFT, 0},
+		{SNES_PAD_RIGHT, RG_KEY_RIGHT, 0},
 	}},
 	{"Type C", {
-		{SNES_A_MASK, RG_KEY_A, 0},
-		{SNES_B_MASK, RG_KEY_B, 0},
-		{SNES_X_MASK, 0, 0},
-		{SNES_Y_MASK, 0, 0},
-		{SNES_TL_MASK, 0, 0},
-		{SNES_TR_MASK, 0, 0},
-		{SNES_START_MASK, RG_KEY_START, 0},
-		{SNES_SELECT_MASK, RG_KEY_SELECT, 0},
-		{SNES_UP_MASK, RG_KEY_UP, 0},
-		{SNES_DOWN_MASK, RG_KEY_DOWN, 0},
-		{SNES_LEFT_MASK, RG_KEY_LEFT, 0},
-		{SNES_RIGHT_MASK, RG_KEY_RIGHT, 0},
+		{SNES_PAD_A, RG_KEY_A, 0},
+		{SNES_PAD_B, RG_KEY_B, 0},
+		{SNES_PAD_X, 0, 0},
+		{SNES_PAD_Y, 0, 0},
+		{SNES_PAD_L, 0, 0},
+		{SNES_PAD_R, 0, 0},
+		{SNES_PAD_START, RG_KEY_START, 0},
+		{SNES_PAD_SELECT, RG_KEY_SELECT, 0},
+		{SNES_PAD_UP, RG_KEY_UP, 0},
+		{SNES_PAD_DOWN, RG_KEY_DOWN, 0},
+		{SNES_PAD_LEFT, RG_KEY_LEFT, 0},
+		{SNES_PAD_RIGHT, RG_KEY_RIGHT, 0},
 	}},
 };
 
 static const size_t KEYMAPS_COUNT = (sizeof(KEYMAPS) / sizeof(keymap_t));
 
+// In the order of the bits SNES_PAD_B to SNES_PAD_R
 static const char *SNES_BUTTONS[] = {
-	"None", "None", "None", "None", "R", "L", "X", "A", "Right", "Left", "Down", "Up", "Start", "Select", "Y", "B"
+	"B", "Y", "Select", "Start", "Up", "Down", "Left", "Right", "A", "X", "L", "R"
 };
 
-#define AUDIO_LOW_PASS_RANGE ((60 * 65536) / 100)
-
 static rg_app_t *app;
-static rg_surface_t *updates[2];
 static rg_surface_t *currentUpdate;
 static rg_audio_sample_t *audioBuffer;
+
+static rg_task_t *helper;
 
 static bool apu_enabled = true;
 static bool lowpass_filter = false;
@@ -78,6 +82,7 @@ static bool lowpass_filter = false;
 static int keymap_id = 0;
 static keymap_t keymap;
 
+#define OLD_STATE "SNES9X_"
 static const char *SETTING_KEYMAP = "keymap";
 static const char *SETTING_APU_EMULATION = "apu";
 // --- MAIN
@@ -93,19 +98,51 @@ static bool screenshot_handler(const char *filename, int width, int height)
     return rg_surface_save_image_file(currentUpdate, filename, width, height);
 }
 
+// Save states of Snes9x, which this app used before, start like this
+static bool is_snes9x_state(const char *filename)
+{
+    char start[8] = {0};
+    FILE *file = fopen(filename, "rb");
+    if (!file)
+        return false;
+    bool found = fread(start, sizeof(start), 1, file) == 1 && memcmp(start, OLD_STATE, strlen(OLD_STATE)) == 0;
+    fclose(file);
+    return found;
+}
+
+// A new save would take the old one's place: the old one stays on the card as <name>.snes9x
+static bool keep_snes9x_state(const char *filename)
+{
+    char old[RG_PATH_MAX + 8], kept[RG_PATH_MAX + 16];
+    snprintf(old, sizeof(old), "%s", filename); // This is <name>.new, see rg_emu_save_state
+    char *ext = strrchr(old, '.');
+    if (!ext || strcmp(ext, ".new"))
+        return true;
+    *ext = 0;
+    if (!is_snes9x_state(old))
+        return true;
+    snprintf(kept, sizeof(kept), "%s.snes9x", old);
+    return !rg_storage_exists(kept) && rename(old, kept) == 0;
+}
+
 static bool save_state_handler(const char *filename)
 {
-    return S9xSaveState(filename);
+    return keep_snes9x_state(filename) && snes_core_save(filename);
 }
 
 static bool load_state_handler(const char *filename)
 {
-    return S9xLoadState(filename);
+    if (snes_core_load(filename))
+        return true;
+    rg_gui_alert(_("Load failed"), is_snes9x_state(filename)
+        ? "This save is from the old SNES\nemulator (Snes9x). It stays on\nthe card."
+        : "This save comes from another\nversion of the SNES emulator.");
+    return false;
 }
 
 static bool reset_handler(bool hard)
 {
-    S9xReset();
+    snes_core_reset(hard);
     return true;
 }
 
@@ -166,9 +203,9 @@ static rg_gui_event_t change_keymap_cb(rg_gui_option_t *option, rg_gui_event_t e
     {
         int local_button = keymap.keys[option->arg].local_mask;
         int mod_button = keymap.keys[option->arg].mod_mask;
-        int snes9x_button = log2(keymap.keys[option->arg].snes9x_mask); // convert bitmask to bit number
+        int snes_button = log2(keymap.keys[option->arg].snes_mask); // convert bitmask to bit number
 
-        if (snes9x_button < 4 || (local_button & (RG_KEY_UP|RG_KEY_DOWN|RG_KEY_LEFT|RG_KEY_RIGHT)))
+        if (!local_button || (local_button & (RG_KEY_UP|RG_KEY_DOWN|RG_KEY_LEFT|RG_KEY_RIGHT)))
         {
             option->flags = RG_DIALOG_FLAG_HIDDEN;
             return RG_DIALOG_VOID;
@@ -179,7 +216,7 @@ static rg_gui_event_t change_keymap_cb(rg_gui_option_t *option, rg_gui_event_t e
         else
             sprintf(option->value, "%s", rg_input_get_key_name(local_button));
 
-        option->label = SNES_BUTTONS[snes9x_button];
+        option->label = SNES_BUTTONS[snes_button];
         option->flags = RG_DIALOG_FLAG_NORMAL;
     }
 
@@ -193,7 +230,7 @@ static rg_gui_event_t menu_keymap_cb(rg_gui_option_t *option, rg_gui_event_t eve
         const rg_gui_option_t options[] = {
             {-1, _("Profile"), "-", RG_DIALOG_FLAG_NORMAL, &change_keymap_cb},
             {-2, "", NULL, RG_DIALOG_FLAG_MESSAGE, NULL},
-            {-3, "snes9x  ", "handheld", RG_DIALOG_FLAG_MESSAGE, NULL},
+            {-3, "SNES  ", "handheld", RG_DIALOG_FLAG_MESSAGE, NULL},
             {0, "-", "-", RG_DIALOG_FLAG_HIDDEN, &change_keymap_cb},
             {1, "-", "-", RG_DIALOG_FLAG_HIDDEN, &change_keymap_cb},
             {2, "-", "-", RG_DIALOG_FLAG_HIDDEN, &change_keymap_cb},
@@ -220,70 +257,62 @@ static rg_gui_event_t menu_keymap_cb(rg_gui_option_t *option, rg_gui_event_t eve
     return RG_DIALOG_VOID;
 }
 
-bool S9xInitDisplay(void)
+static int read_buttons(uint32_t joystick)
 {
-    GFX.Pitch = SNES_WIDTH * 2;
-    GFX.ZPitch = SNES_WIDTH;
-    GFX.Screen = currentUpdate->data;
-    GFX.SubScreen = malloc(GFX.Pitch * SNES_HEIGHT_EXTENDED);
-    GFX.ZBuffer = malloc(GFX.ZPitch * SNES_HEIGHT_EXTENDED);
-    GFX.SubZBuffer = malloc(GFX.ZPitch * SNES_HEIGHT_EXTENDED);
-    return GFX.Screen && GFX.SubScreen && GFX.ZBuffer && GFX.SubZBuffer;
-}
-
-void S9xDeinitDisplay(void)
-{
-}
-
-uint32_t S9xReadJoypad(int32_t port)
-{
-    if (port != 0)
-        return 0;
-
-    uint32_t joystick = rg_input_read_gamepad();
-    uint32_t joypad = 0;
+    int buttons = 0;
 
     for (int i = 0; i < RG_COUNT(keymap.keys); ++i)
     {
         uint32_t bitmask = keymap.keys[i].local_mask | keymap.keys[i].mod_mask;
         if (bitmask && bitmask == (joystick & bitmask))
-        {
-            joypad |= keymap.keys[i].snes9x_mask;
-        }
+            buttons |= keymap.keys[i].snes_mask;
     }
 
-    return joypad;
+    return buttons;
 }
 
-bool S9xReadMousePosition(int32_t which1, int32_t *x, int32_t *y, uint32_t *buttons)
+void *snes_core_fast_memory(size_t size)
 {
-    return false;
-}
-
-bool S9xReadSuperScopePosition(int32_t *x, int32_t *y, uint32_t *buttons)
-{
-    return false;
-}
-
-bool JustifierOffscreen(void)
-{
-    return true;
-}
-
-void JustifierButtons(uint32_t *justifiers)
-{
-    (void)justifiers;
-}
-
-#ifdef USE_BLARGG_APU
-static void S9xAudioCallback(void)
-{
-    S9xFinalizeSamples();
-    size_t available_samples = S9xGetSampleCount();
-    S9xMixSamples((void *)audioBuffer, available_samples);
-    rg_audio_submit(audioBuffer, available_samples >> 1);
-}
+    void *memory = NULL;
+#ifdef ESP_PLATFORM
+    memory = heap_caps_calloc(1, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    RG_LOGI("Picture memory is %s", memory ? "internal" : "external");
 #endif
+    return memory ? memory : calloc(1, size);
+}
+
+static void wake_helper(void)
+{
+    if (rg_task_messages_waiting(helper) == 0)
+        rg_task_send(helper, &(rg_task_msg_t){0});
+}
+
+// The sound processor's work, on the chip's other core. The main core waits for nothing: what is not done in time
+// it does itself (snes_core.h).
+static void helper_task(void *arg)
+{
+    rg_task_msg_t msg;
+    helper = rg_task_current();
+    snes_core_set_helper(&wake_helper); // From here on, because the task's messages work only once it runs
+    while (rg_task_receive(&msg))
+    {
+        while (snes_core_help())
+            continue;
+    }
+}
+
+// A gentle low pass, a third of the way to each new sample
+static void filter_sound(rg_audio_sample_t *samples, int count)
+{
+    static int left, right;
+    for (int i = 0; i < count; ++i)
+    {
+        left += (samples[i].left * 256 - left) * 2 / 5;
+        right += (samples[i].right * 256 - right) * 2 / 5;
+        samples[i].left = left / 256;
+        samples[i].right = right / 256;
+    }
+}
 
 static void options_handler(rg_gui_option_t *dest)
 {
@@ -292,6 +321,10 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t){0, _("Controls"),     "-", RG_DIALOG_FLAG_NORMAL, &menu_keymap_cb};
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
+
+#ifdef SNESTEST
+#include "snes_selftest.h"
+#endif
 
 void snes_main(void)
 {
@@ -307,64 +340,40 @@ void snes_main(void)
 
     apu_enabled = rg_settings_get_number(NS_APP, SETTING_APU_EMULATION, 1);
 
-    updates[0] = rg_surface_create(SNES_WIDTH, SNES_HEIGHT_EXTENDED, RG_PIXEL_565_LE, 0);
-    updates[0]->height = SNES_HEIGHT;
-    currentUpdate = updates[0];
+    currentUpdate = rg_surface_create(SNES_CORE_WIDTH, SNES_CORE_ROWS, RG_PIXEL_565_LE, 0);
+    currentUpdate->height = SNES_CORE_HEIGHT;
 
-    audioBuffer = (rg_audio_sample_t *)malloc(AUDIO_BUFFER_LENGTH * 4);
+    audioBuffer = (rg_audio_sample_t *)malloc(AUDIO_BUFFER_LENGTH * sizeof(rg_audio_sample_t));
 
     update_keymap(rg_settings_get_number(NS_APP, SETTING_KEYMAP, 0));
 
-    Settings.CyclesPercentage = 100;
-    Settings.H_Max = SNES_CYCLES_PER_SCANLINE;
-    Settings.FrameTimePAL = 20000;
-    Settings.FrameTimeNTSC = 16667;
-    Settings.ControllerOption = SNES_JOYPAD;
-    Settings.HBlankStart = (256 * Settings.H_Max) / SNES_HCOUNTER_MAX;
-    Settings.SoundPlaybackRate = AUDIO_SAMPLE_RATE;
-    Settings.SoundInputRate = AUDIO_SAMPLE_RATE;
-    Settings.DisableSoundEcho = false;
-    Settings.InterpolatedSound = true;
-
-    if (!S9xInitDisplay())
-        RG_PANIC("Display init failed!");
-
-    if (!S9xInitMemory())
-        RG_PANIC("Memory init failed!");
-
-    if (!S9xInitAPU())
-        RG_PANIC("APU init failed!");
-
-    if (!S9xInitSound(0, 0))
-        RG_PANIC("Sound init failed!");
-
-    if (!S9xInitGFX())
-        RG_PANIC("Graphics init failed!");
-
-    const char *filename = app->romPath;
-
-    if (rg_extension_match(filename, "zip"))
-    {
-        if (!rg_storage_unzip_file(filename, NULL, (void **)&Memory.ROM, &Memory.ROM_AllocSize, RG_FILE_USER_BUFFER))
-            RG_PANIC("ROM file unzipping failed!");
-        filename = NULL;
-    }
-
-    if (!LoadROM(filename))
+    void *rom;
+    size_t romSize;
+    bool loaded = rg_extension_match(app->romPath, "zip")
+        ? rg_storage_unzip_file(app->romPath, NULL, &rom, &romSize, 0)
+        : rg_storage_read_file(app->romPath, &rom, &romSize, 0);
+    if (!loaded)
         RG_PANIC("ROM loading failed!");
 
-#ifdef USE_BLARGG_APU
-    S9xSetSamplesAvailableCallback(S9xAudioCallback);
-#else
-    S9xSetPlaybackRate(Settings.SoundPlaybackRate);
-#endif
+    borrow_emulator_memory("snes"); // The other emulators' data makes room for the picture memory, which is read most
+    const char *problem = snes_core_start(rom, romSize);
+    if (problem)
+    {
+        rg_gui_alert(_("SNES"), problem);
+        rg_system_exit();
+    }
+
+    // Without the helper the sound processor runs on this core too, only slower
+    rg_task_create("snes_sound", &helper_task, NULL, 3 * 1024, RG_TASK_PRIORITY_1, 1);
 
     if (app->bootFlags & RG_BOOT_RESUME)
     {
         rg_emu_load_state(app->saveSlot);
     }
 
-    rg_system_set_tick_rate(Memory.ROMFramesPerSecond);
+    const int tickRate = snes_core_is_pal() ? 50 : 60;
+    int soundLeft = 0; // what a whole number of samples per frame leaves over
+    rg_system_set_tick_rate(tickRate);
     app->frameskip = 3;
 
     bool menuCancelled = false;
@@ -400,10 +409,11 @@ void snes_main(void)
         bool drawFrame = (skipFrames == 0);
         bool slowFrame = false;
 
-        IPPU.RenderThisFrame = drawFrame;
-        GFX.Screen = currentUpdate->data;
+#ifdef SNESTEST
+        joystick = selftest_buttons();
+#endif
 
-        S9xMainLoop();
+        snes_core_frame(currentUpdate->data, read_buttons(joystick), drawFrame);
 
         if (drawFrame)
         {
@@ -411,19 +421,21 @@ void snes_main(void)
             rg_display_submit(currentUpdate, 0);
         }
 
-    #ifndef USE_BLARGG_APU
-        if (apu_enabled && lowpass_filter)
-            S9xMixSamplesLowPass((void *)audioBuffer, AUDIO_BUFFER_LENGTH << 1, AUDIO_LOW_PASS_RANGE);
-        else if (apu_enabled)
-            S9xMixSamples((void *)audioBuffer, AUDIO_BUFFER_LENGTH << 1);
-    #endif
+        int samples = (AUDIO_SAMPLE_RATE + soundLeft) / tickRate;
+        soundLeft = (AUDIO_SAMPLE_RATE + soundLeft) % tickRate;
+        snes_core_sound((int16_t *)audioBuffer, samples);
+        if (!apu_enabled)
+            memset(audioBuffer, 0, samples * sizeof(rg_audio_sample_t));
+        else if (lowpass_filter)
+            filter_sound(audioBuffer, samples);
 
         rg_system_tick(rg_system_timer() - startTime);
 
-    #ifndef USE_BLARGG_APU
-        if (apu_enabled)
-            rg_audio_submit(audioBuffer, AUDIO_BUFFER_LENGTH);
-    #endif
+#ifdef SNESTEST
+        selftest_frame(currentUpdate, drawFrame, rg_system_timer() - startTime);
+#endif
+
+        rg_audio_submit(audioBuffer, samples);
 
         if (skipFrames == 0)
         {

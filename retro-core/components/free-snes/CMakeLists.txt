@@ -1,0 +1,5 @@
+set(COMPONENT_SRCDIRS ". src")
+set(COMPONENT_ADD_INCLUDEDIRS ".")
+set(COMPONENT_REQUIRES "retro-go")
+register_component()
+rg_setup_compile_options(-O2 -w -include ${CMAKE_CURRENT_LIST_DIR}/src/kit.h)

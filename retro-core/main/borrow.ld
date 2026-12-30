@@ -1,6 +1,6 @@
 /* Build check for borrow.lf and borrow.c: the emulators' static data must lie in one piece, with nothing else in
    between, and be large enough for the largest drawing buffer (288 x 224 bytes) with the heap's own bookkeeping. */
-emulators_first = _emulator_gb_start;
+emulators_first = MIN(_emulator_snes_start, _emulator_gb_start);
 emulators_last = _emulator_winpin_end;
 ASSERT(emulators_last - emulators_first ==
        (_emulator_nes_end - _emulator_nes_start) + (_emulator_gb_end - _emulator_gb_start) +

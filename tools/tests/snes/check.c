@@ -1,0 +1,102 @@
+// Plays a SNES game without a screen and checks the save states: check <rom> [frames]
+// Prints one number made of every picture and sound, to compare two versions of the core with.
+#include <pthread.h>
+#include <semaphore.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "snes_core.h"
+
+static uint16_t picture[SNES_CORE_WIDTH * SNES_CORE_ROWS];
+static sem_t work;
+static int at;
+
+void *snes_core_fast_memory(size_t size) { return calloc(1, size); }
+
+static void wake(void) { sem_post(&work); }
+static void *helper(void *arg)
+{
+    for (;;)
+    {
+        sem_wait(&work);
+        while (snes_core_help()) continue;
+    }
+}
+
+static uint32_t play(int frames)
+{
+    uint32_t h = 2166136261u;
+    int16_t sound[2 * 533];
+    for (; frames--; at++)
+    {
+        int k = at / 20 % 12; // Start, B, then right for a while
+        snes_core_frame(picture, at <= 200 ? 0 : k == 0 ? SNES_PAD_START : k == 4 ? SNES_PAD_B : k > 6 ? SNES_PAD_RIGHT : 0, true);
+        snes_core_sound(sound, 266);
+        for (int i = 0; i < SNES_CORE_WIDTH * SNES_CORE_HEIGHT; i++) h = (h ^ picture[i]) * 16777619u;
+        for (int i = 0; i < 532; i++) h = (h ^ (uint16_t)sound[i]) * 16777619u;
+    }
+    return h;
+}
+
+static void copy(const char *from, const char *to, long size, int change)
+{
+    static char data[1 << 20];
+    FILE *f = fopen(from, "rb");
+    size_t n = fread(data, 1, sizeof(data), f);
+    fclose(f);
+    if (size < 0) size += n;
+    if (change >= 0) data[change] ^= 1;
+    f = fopen(to, "wb");
+    fwrite(data, 1, size, f);
+    fclose(f);
+}
+
+#define EXPECT(what) do { if (!(what)) { printf("FAILED: %s\n", #what); return 1; } } while (0)
+
+int main(int argc, char **argv)
+{
+    FILE *f = argc > 1 ? fopen(argv[1], "rb") : NULL;
+    if (!f) return puts("check <rom> [frames]"), 2;
+    fseek(f, 0, SEEK_END);
+    size_t size = ftell(f);
+    uint8_t *rom = malloc(size);
+    rewind(f);
+    EXPECT(fread(rom, size, 1, f) == 1);
+    const char *why = snes_core_start(rom, size);
+    if (why) return printf("not started: %s\n", why), 3;
+    if (!getenv("ALONE"))
+    {
+        pthread_t thread;
+        sem_init(&work, 0, 0);
+        snes_core_set_helper(&wake);
+        pthread_create(&thread, NULL, &helper, NULL);
+    }
+    printf("%08x ", play(argc > 2 ? atoi(argv[2]) : 3000));
+
+    char name[64], bad[64];
+    snprintf(name, sizeof(name), "/tmp/snes-check-%d.sav", getpid());
+    snprintf(bad, sizeof(bad), "%s.bad", name);
+    EXPECT(snes_core_save(name));
+    int start = at;
+    uint32_t first = play(200);
+    at = start;
+    EXPECT(snes_core_load(name));
+    EXPECT(play(200) == first);
+    // Files that must be refused, and leave the running game alone
+    EXPECT(snes_core_load(name));
+    copy(name, bad, -1, -1);
+    EXPECT(!snes_core_load(bad));
+    copy(name, bad, 0, -1);
+    EXPECT(!snes_core_load(bad));
+    copy(name, bad, 100, 0);
+    EXPECT(!snes_core_load(bad));
+    EXPECT(!snes_core_load("/nowhere"));
+    at = start;
+    EXPECT(play(200) == first);
+    snes_core_reset(true);
+    play(60);
+    remove(name), remove(bad);
+    puts("saves all right");
+    return 0;
+}

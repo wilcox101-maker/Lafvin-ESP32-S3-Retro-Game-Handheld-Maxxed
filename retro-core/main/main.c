@@ -21,10 +21,8 @@ void app_main(void)
         sms_main();
     else if (strcmp(app->configNs, "gw") == 0)
         gw_main();
-#ifndef RG_PUBLIC_BUILD
     else if (strcmp(app->configNs, "snes") == 0)
         snes_main();
-#endif
     else if (strcmp(app->configNs, "arc") == 0)
         arcade_main();
     else if (strcmp(app->configNs, "pin") == 0)
