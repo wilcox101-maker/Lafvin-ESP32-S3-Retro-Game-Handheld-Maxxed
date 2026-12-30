@@ -14,6 +14,8 @@ on:
     - 'tools/lafvin/store_signature.py'
     - 'tools/lafvin/sign_store_list.py'
     - 'tools/tests/*store_list*'
+    - 'tools/lafvin/station_list.py'
+    - 'tools/tests/*station*'
     - 'launcher/main/extras.*'
     - '.github/workflows/store.yml'
   push:
@@ -43,3 +45,8 @@ jobs:
 
     - name: The signing command, with keys made for this run
       run: python3 tools/tests/test_sign_store_list.py
+
+    - name: The list of radio stations, and hostile ones
+      run: |
+        python3 tools/lafvin/station_list.py store/stations.m3u
+        python3 tools/tests/test_station_list.py
