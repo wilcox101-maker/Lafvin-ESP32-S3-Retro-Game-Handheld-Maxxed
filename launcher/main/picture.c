@@ -230,7 +230,7 @@ static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
     }
 done:
     free(work);
-    return NULL;
+    return fit->cells[0].count ? NULL : DAMAGED; // nothing at all
 }
 
 static inline void fit_add_row(const fit_t *fit, int y, const uint8_t *rgba)
@@ -238,8 +238,8 @@ static inline void fit_add_row(const fit_t *fit, int y, const uint8_t *rgba)
     cell_t *row = fit_row(fit, y);
     for (int x = 0; x < fit->source_width; x++, rgba += 4)
     {
-        const int solid = rgba[3]; // see-through parts go to black
-        fit_add(&row[fit->columns[x]], rgba[0] * solid / 255, rgba[1] * solid / 255, rgba[2] * solid / 255);
+        const int solid = rgba[3], back = (255 - solid) * 96; // see-through parts go to grey: black drawings show on it too
+        fit_add(&row[fit->columns[x]], (rgba[0] * solid + back) / 255, (rgba[1] * solid + back) / 255, (rgba[2] * solid + back) / 255);
     }
 }
 
@@ -359,7 +359,7 @@ static const char *load_png(FILE *fp, fit_t *fit, int width, int height)
         goto done;
     }
 
-    reason = NULL; // from here on, show what there is
+    // From here on, show what there is: DAMAGED stays only when that is nothing
     uint8_t *line = lines, *above = lines + length + 1;
     size_t in_pos = 0, in_size = 0, dict_pos = 0, filled = 0;
     unsigned y = 0;
@@ -397,6 +397,7 @@ static const char *load_png(FILE *fp, fit_t *fit, int width, int height)
                 lodepng_convert(rgba, line + 1, &to, from, w, 1) != 0)
                 goto done;
             fit_add_row(fit, y++, rgba);
+            reason = NULL;
             uint8_t *temp = line;
             line = above;
             above = temp;

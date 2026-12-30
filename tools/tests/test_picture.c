@@ -1,6 +1,7 @@
 // Host test for launcher/main/picture.c: loads a picture as the launcher does and writes what the screen would show.
 //   L=components/retro-go/libs
-//   cc -O2 -Ilauncher/main -I$L/lodepng -I$L/miniz tools/tests/test_picture.c launcher/main/picture.c launcher/main/tjpgd.c $L/lodepng/lodepng.c $L/miniz/miniz.c -o /tmp/test_picture
+//   F="-DLODEPNG_NO_COMPILE_ANCILLARY_CHUNKS -DLODEPNG_NO_COMPILE_ERROR_TEXT" # as in the kit's build
+//   cc -O2 $F -Ilauncher/main -I$L/lodepng -I$L/miniz tools/tests/test_picture.c launcher/main/picture.c launcher/main/tjpgd.c $L/lodepng/lodepng.c $L/miniz/miniz.c -o /tmp/test_picture
 //   /tmp/test_picture photo.jpg screen.ppm
 #include <stdio.h>
 #include "picture.h"
