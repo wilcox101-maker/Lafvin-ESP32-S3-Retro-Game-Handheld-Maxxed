@@ -8,6 +8,7 @@
 #include "applications.h"
 #include "bookmarks.h"
 #include "gui.h"
+#include "store.h"
 
 #define CRC_CACHE_MAGIC 0x21112223
 #define CRC_CACHE_MAX_ENTRIES 8192
@@ -146,6 +147,12 @@ static const char *get_file_path(retro_file_t *file)
     return buffer;
 }
 
+// Games of an extra app (store.c) have "app:<id>" where the others name their partition
+static bool is_extra(const char *partition)
+{
+    return strncmp(partition, "app:", 4) == 0;
+}
+
 static void application_start(retro_file_t *file, int load_state)
 {
     RG_ASSERT_ARG(file);
@@ -159,6 +166,12 @@ static void application_start(retro_file_t *file, int load_state)
         flags |= (load_state << 4) & RG_BOOT_SLOT_MASK;
     }
     bookmark_add(BOOK_TYPE_RECENT, file); // This could relocate *file, but we no longer need it
+    if (is_extra(part))
+    {
+        store_start_app(part + 4, path);
+        free(part), free(name), free(path);
+        return;
+    }
     rg_system_switch_app(part, name, path, flags);
 }
 
@@ -617,7 +630,7 @@ void application_show_file_menu(retro_file_t *file, bool advanced)
     char *rom_path = strdup(get_file_path(file));
     char *sram_path = rg_emu_get_path(RG_PATH_SAVE_SRAM, rom_path);
     rg_emu_states_t *savestates = rg_emu_get_states(rom_path, 4);
-    bool has_save = savestates->used > 0; // Don't rely on file->saves just yet
+    bool has_save = savestates->used > 0 && !is_extra(file->app->partition); // Don't rely on file->saves just yet
     bool has_sram = rg_storage_exists(sram_path);
     bool is_fav = bookmark_exists(BOOK_TYPE_FAVORITE, file);
     int slot = -1;
@@ -686,7 +699,7 @@ static void application(const char *name, const char *exts, const char *part, ui
     RG_ASSERT_ARG(name && exts && part);
     const char *desc = rg_emu_get_system_name(name);
 
-    if (!rg_system_have_app(part))
+    if (!is_extra(part) && !rg_system_have_app(part))
     {
         RG_LOGI("Application '%s' (%s) not present, skipping", desc, part);
         return;
@@ -702,7 +715,7 @@ static void application(const char *name, const char *exts, const char *part, ui
     snprintf(app->paths.covers, RG_PATH_MAX, RG_BASE_PATH_COVERS "/%s", app->short_name);
     snprintf(app->paths.saves, RG_PATH_MAX, RG_BASE_PATH_SAVES "/%s", app->short_name);
     snprintf(app->paths.roms, RG_PATH_MAX, RG_BASE_PATH_ROMS "/%s", app->short_name);
-    app->available = rg_system_have_app(app->partition);
+    app->available = is_extra(part) || rg_system_have_app(part);
     app->files = calloc(100, sizeof(retro_file_t));
     app->files_capacity = 100;
     app->filenames = rg_bucket_create(4096);
@@ -750,6 +763,20 @@ void applications_init(void)
     application("tyrian", "hdt", "prboom-go", 0);
     application("pico8", "p8 png", "gwenesis", 0); // shares the Mega Drive's app; carts are game.p8 or game.p8.png
 #endif
+
+    // Installed extra apps that play games, unless this firmware plays them itself
+    const extra_t *extra;
+    for (int i = 0; (extra = store_get_installed(i)); ++i)
+    {
+        bool known = !extra->folder[0] || apps_count >= RG_COUNT(apps);
+        for (int j = 0; j < apps_count && !known; ++j)
+            known = strcmp(apps[j]->short_name, extra->folder) == 0;
+        if (known)
+            continue;
+        char part[24];
+        snprintf(part, sizeof(part), "app:%s", extra->id);
+        application(extra->folder, extra->extensions, part, 0);
+    }
 
     // Special app to bootstrap native esp32 binaries from the SD card
     // application("apps", "bin elf", "bootstrap", 0);

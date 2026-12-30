@@ -22,3 +22,4 @@ build/
 /gmon.out
 /*.exe
 /*/managed_components/
+/extras/*/sdkconfig*

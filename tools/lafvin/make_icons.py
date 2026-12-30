@@ -211,6 +211,17 @@ def logo_pictures():
     return im
 
 
+def logo_apps():
+    """Four tiles, one of them being added."""
+    im, d = card("APPS", (30, 120, 130), "MORE", "2026")
+    for x, y, c in [(8, 13, (240, 90, 80)), (24, 13, (250, 190, 50)), (8, 28, (60, 170, 90))]:
+        d.rounded_rectangle([x, y, x + 12, y + 11], radius=2, fill=c)
+    d.rounded_rectangle([24, 28, 36, 39], radius=2, outline=(90, 110, 130))
+    d.rectangle([29, 31, 31, 36], fill=(30, 120, 220))
+    d.rectangle([27, 33, 33, 34], fill=(30, 120, 220))
+    return im
+
+
 def logo_tyrian():
     """A small fighter of our own over a planet's edge: not the game's artwork."""
     im, d = card("TYRIAN", (200, 90, 30), "SHIP", "1995")
@@ -267,6 +278,7 @@ def background(kind):
                    "pico8": ((126, 37, 83), (104, 28, 68)),
                    "music": ((176, 58, 106), (150, 44, 88)),
                    "pictures": ((70, 90, 170), (54, 70, 142)),
+                   "apps": ((38, 120, 130), (28, 98, 108)),
                    "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
     d = ImageDraw.Draw(big)
@@ -302,6 +314,12 @@ def background(kind):
         d.ellipse([300, 146, 344, 190], fill=shade)
         d.polygon([(106, 324), (190, 200), (274, 324)], fill=shade)
         d.polygon([(230, 324), (302, 236), (374, 324)], fill=shade)
+    elif kind == "apps":
+        for x, y in [(110, 110), (260, 110), (110, 260)]:
+            d.rounded_rectangle([x, y, x + 120, y + 120], radius=18, fill=shade)
+        d.rounded_rectangle([260, 260, 380, 380], radius=18, outline=shade, width=14)
+        d.rectangle([310, 285, 330, 355], fill=shade)
+        d.rectangle([285, 310, 355, 330], fill=shade)
     elif kind == "tyrian":
         d.polygon([(232, 60), (248, 60), (290, 210), (290, 360), (190, 360), (190, 210)], fill=shade)
         d.polygon([(175, 220), (175, 360), (70, 390), (70, 340)], fill=shade)
@@ -350,6 +368,9 @@ if __name__ == "__main__":
     save(logo_pictures(), "logo_pictures.png")
     save(banner("PICTURES"), "banner_pictures.png")
     save(background("pictures"), "background_pictures.png")
+    save(logo_apps(), "logo_apps.png")
+    save(banner("APPS"), "banner_apps.png")
+    save(background("apps"), "background_apps.png")
     save(background("tyrian"), "background_tyrian.png")
     save(logo_pico8(), "logo_pico8.png")
     save(banner("PICO-8"), "banner_pico8.png")
