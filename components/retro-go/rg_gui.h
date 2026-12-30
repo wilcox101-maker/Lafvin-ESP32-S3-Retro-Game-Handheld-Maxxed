@@ -143,6 +143,7 @@ int rg_gui_input_char(const rg_keyboard_layout_t *map);
 
 int rg_gui_savestate_menu(const char *title, const char *rom_path);
 void rg_gui_options_menu(void);
+int rg_gui_get_quick_options(rg_gui_option_t *dest, int max); // rows from the Options menu, for a page of the app's own
 void rg_gui_game_menu(void);
 void rg_gui_about_menu(void);
 void rg_gui_debug_menu(void);

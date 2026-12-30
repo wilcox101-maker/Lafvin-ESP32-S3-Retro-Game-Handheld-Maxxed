@@ -163,6 +163,7 @@ typedef struct {
     bool http_lock; // FIXME: should be a mutex...
     bool low_memory_mode;
     rg_surface_t *surface;
+    void (*page)(void); // draws a page that covers the launcher (the System page), or NULL
 } retro_gui_t;
 
 typedef struct {
@@ -175,6 +176,23 @@ typedef struct {
     int volume;          // percent
     bool paused;
 } gui_player_t;
+
+// One page of figures: rows with a bar first, then short facts
+typedef struct {
+    char label[24];
+    char value[48];
+    int percent; // the bar's filled part, negative = unknown
+} gui_meter_t;
+
+typedef struct {
+    const char *title;
+    const char *hint;
+    int page, pages; // from 1
+    gui_meter_t meters[12];
+    int meters_count;
+    struct { char label[16], value[28]; } facts[8];
+    int facts_count;
+} gui_figures_t;
 
 extern retro_gui_t gui;
 extern const binfile_t *builtin_images[];
@@ -205,6 +223,11 @@ void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
 void gui_draw_player(const gui_player_t *player);
+void gui_draw_figures(const gui_figures_t *figures);
+#ifdef RG_GUI_DUMP_FRAMES
+void gui_dump_surface(const char *prefix, const rg_surface_t *surface);
+#endif
+void gui_draw_picture_bar(rg_surface_t *picture, const char *title, const char *note);
 void gui_set_preview(tab_t *tab, rg_image_t *preview);
 void gui_load_preview(tab_t *tab);
 void gui_draw_background(tab_t *tab, int shade);

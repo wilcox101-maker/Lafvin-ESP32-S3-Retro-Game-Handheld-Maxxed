@@ -1,7 +1,7 @@
 set(COMPONENT_SRCDIRS ". drivers/audio fonts libs/netplay libs/lodepng")
 set(COMPONENT_ADD_INCLUDEDIRS ". libs/netplay libs/lodepng")
 if((IDF_VERSION_MAJOR EQUAL 5) AND (IDF_VERSION_MINOR GREATER 2)) # esp-idf 5.3+
-    set(COMPONENT_REQUIRES "spi_flash fatfs app_update json nvs_flash esp_adc esp_timer esp_psram esp_wifi esp_http_client esp_driver_ledc driver bt")
+    set(COMPONENT_REQUIRES "spi_flash fatfs app_update json nvs_flash esp_adc esp_timer esp_psram esp_wifi esp_http_client esp_driver_ledc driver bt mbedtls")
 elseif(IDF_VERSION_MAJOR EQUAL 5) # esp-idf 5.0 - 5.2
     set(COMPONENT_REQUIRES "spi_flash fatfs app_update json nvs_flash esp_adc esp_timer esp_psram esp_wifi esp_http_client")
 else() # esp-idf 4.1 - 4.4
@@ -17,8 +17,6 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=app_main")
 # rg_display and rg_audio benefit from higher optimization (which of -O2 or -O3 is better depends...)
 
 component_compile_options(
-    -DLODEPNG_NO_COMPILE_ANCILLARY_CHUNKS
-    -DLODEPNG_NO_COMPILE_ERROR_TEXT
     -Os
     -Wno-unused-function
 )

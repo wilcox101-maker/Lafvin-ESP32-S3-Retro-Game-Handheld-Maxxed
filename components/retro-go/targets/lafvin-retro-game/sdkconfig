@@ -170,9 +170,10 @@ CONFIG_HTTPD_MAX_URI_LEN=1024
 #
 # TLS
 #
-# Not ideal but I don't want to deal with CAs right now :(
-CONFIG_ESP_TLS_INSECURE=y
-CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY=y
+# Updates are fetched over Wi-Fi, so the server has to prove it is GitHub: ESP-IDF's bundle of
+# root certificates (Mozilla's list). Dates are not checked, as the kit's clock may be wrong.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
 
 #
 # SPI Flash driver

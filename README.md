@@ -34,9 +34,12 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
 | Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Works: full speed, sound, music and saving |
 | Quake, run natively, from your own `pak0.pak` | No | Yes, Quake tab; an older install needs one USB flash first ([guide](docs/lafvin/quake.md)) | Two levels played at about 40 frames a second. Save, load, Save & Quit and Resume work. Quake's own save menu is not tried yet |
+| PICO-8 carts, from your own files | No | Yes, PICO-8 tab ([guide](docs/lafvin/pico8.md)) | Not tried on the kit yet; three carts play in the chip emulator |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Works |
+| Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
+| System page: memory, card space, chip temperature, app sizes | No | Yes, MENU > System ([guide](docs/lafvin/system.md)) | Not tried; works on a PC |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
 | Install an update from the card | No | Yes, MENU in the launcher | Works |
 | Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases (none published yet) | No result yet |
@@ -86,9 +89,10 @@ The kit runs 1.46-lafvin.18. This is the plan for the next build. **Nothing in t
 | Change | State |
 |---|---|
 | Doom: a fix for a crash when the music changes | In the code |
-| Doom: more stack memory left on large levels. On 1.46-lafvin.18 the margin was thin in a short play, without a crash | Written, not merged yet |
-| Quake: SELECT held with UP or DOWN looks up and down, a tap stays next weapon; time spent in the menu no longer counts in the Busy figure | Written, not merged yet |
-| Game list: systems in groups, such as Nintendo, Sega and Pinball | Draft |
+| Doom: more stack memory left on large levels. On 1.46-lafvin.18 the margin was thin in a short play, without a crash | In the code |
+| Quake: SELECT held with UP or DOWN looks up and down, a tap stays next weapon; time spent in the menu no longer counts in the Busy figure | In the code |
+| Waking into a long loading game such as Quake: pressing MENU while it loads no longer shows "App unresponsive" in red, and holding it no longer stops the game | In the code |
+| Game list: systems in groups, such as Nintendo, Sega and Pinball | In the code |
 | Pictures tab for JPG and PNG files on the card | Draft |
 | PICO-8 games | Just started; may come later |
 
@@ -110,7 +114,7 @@ These are PC and emulator pictures made with this firmware's own code, not photo
 
 ![Arcade games on the Scramble board](docs/lafvin/images/arcade-scramble-board.png)
 
-More: [looks and screen saver](docs/lafvin/looks.md), [arcade](docs/lafvin/arcade.md), [pinball](docs/lafvin/pinball.md),
+More: [looks and screen saver](docs/lafvin/looks.md), [System page](docs/lafvin/system.md), [arcade](docs/lafvin/arcade.md), [pinball](docs/lafvin/pinball.md),
 [Game Boy Advance](docs/lafvin/gba.md), [Tyrian](docs/lafvin/tyrian.md), [Commodore 64](docs/lafvin/c64.md). Games shown belong to their owners; none are included here.
 
 Everything about the board, the pins, the sources behind each change, and how to build and flash is in

@@ -37,7 +37,7 @@ sets it to always (Carousel) or never (Browser) open first.
 | My games | Favorites, Recently played |
 | Nintendo | NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Game & Watch |
 | Sega | Master System, Game Gear, Mega Drive |
-| Others | ColecoVision, PC Engine, Lynx |
+| Others | ColecoVision, PC Engine, Lynx, PICO-8 |
 | Arcade | Arcade |
 | Pinball | Pinball (Space Cadet, Full Tilt), Ultimate Pinball |
 | Computers | Commodore 64, MSX |
