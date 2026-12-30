@@ -1,4 +1,5 @@
 #include <rg_system.h>
+#include <rg_btpad.h>
 #include <malloc.h>
 #include <string.h>
 #include <cJSON.h>
@@ -121,6 +122,12 @@ static const char *http_error(const rg_http_req_t *req)
     return "The server answered with an error.";
 }
 
+// The Bluetooth pad takes 37 KB of the fast memory a secure connection wants, and gives it back at the next start only
+static const char *connection_error(void)
+{
+    return rg_btpad_get_enabled() ? "Connection failed!\nTurn the Bluetooth pad off, restart\nand try again." : _("Connection failed!");
+}
+
 static bool download_file(const char *url, const char *filename)
 {
     RG_ASSERT_ARG(url && filename);
@@ -137,7 +144,7 @@ static bool download_file(const char *url, const char *filename)
 
     if (!(req = rg_network_http_open(url, NULL)))
     {
-        rg_gui_alert("Download failed!", "Connection failed!");
+        rg_gui_alert("Download failed!", connection_error());
         return false;
     }
 
@@ -297,7 +304,7 @@ void updater_show_dialog(void)
 
     if (!releases_json)
     {
-        rg_gui_alert(dialog_title, error ?: _("Connection failed!"));
+        rg_gui_alert(dialog_title, error ?: connection_error());
         return;
     }
     if (!releases_count)
