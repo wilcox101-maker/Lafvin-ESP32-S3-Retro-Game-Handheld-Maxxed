@@ -80,7 +80,7 @@ The open system's icon shows in all four looks. They have not been seen on the k
 
 ## Switching on
 
-The name shows for 1.8 seconds in the chosen look, just for fun. Any button skips it and does nothing else. Then the
+The name shows for 3.5 seconds in the chosen look, just for fun. Any button skips it and does nothing else. Then the
 launcher opens at the top of the systems page. That is only for switching on and RESET: after a game its list opens as
 before, and waking from sleep has no boot screen. (Espressif's `reset_reason.c` reports RESET and power the same way.) A
 game that was running when the power went still starts again by itself; Launcher options > Startup app changes that.

@@ -1599,7 +1599,7 @@ void gui_screensaver(void)
     gui_redraw();
 }
 
-#define BOOT_SCREEN_MS 1800
+#define BOOT_SCREEN_MS 3500
 
 // One line of 8 big letters, made of squares. Only the first columns are drawn, 0 to 48.
 static void boot_word(int x, int y, int size, const char *word, int columns, rg_color_t color)
