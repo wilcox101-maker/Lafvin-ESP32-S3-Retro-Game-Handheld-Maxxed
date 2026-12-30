@@ -23,6 +23,8 @@
 #include <esp_http_client.h>
 #if defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE) && !defined(CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY)
 #include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
 #define HTTP_VERIFY_SERVER 1 // the target checks who it is talking to
 #endif
 #include <esp_system.h>
@@ -317,6 +319,36 @@ fail:
     return false;
 }
 
+#ifdef RG_ENABLE_NETWORKING
+static esp_err_t http_event_handler(esp_http_client_event_t *event)
+{
+    rg_http_req_t *req = event->user_data;
+    if (event->event_id != HTTP_EVENT_ON_HEADER || !event->header_key || !event->header_value)
+        return ESP_OK;
+    if (strcasecmp(event->header_key, "Content-Type") == 0)
+        snprintf(req->content_type, sizeof(req->content_type), "%s", event->header_value);
+    else if (strcasecmp(event->header_key, "icy-metaint") == 0)
+        req->icy_interval = atoi(event->header_value);
+    else if (strcasecmp(event->header_key, "icy-name") == 0)
+        snprintf(req->icy_name, sizeof(req->icy_name), "%s", event->header_value);
+    return ESP_OK;
+}
+
+#if defined(HTTP_VERIFY_SERVER) && defined(CONFIG_SPIRAM)
+// Memory for secure connections. One takes about 40 KB, and with Wi-Fi and Bluetooth on there isn't that much fast
+// memory left. So it comes from there as long as 20 KB stay free for the network and the card, then from PSRAM.
+// (ESP-IDF's own choice is all of one or all of the other. Its AES and SHA code takes either: esp_aes_dma_core.c, sha.c.)
+static void *tls_calloc(size_t count, size_t size)
+{
+    const uint32_t fast = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    void *ptr = NULL;
+    if (heap_caps_get_free_size(fast) >= count * size + 20 * 1024)
+        ptr = heap_caps_calloc(count, size, fast);
+    return ptr ? ptr : heap_caps_calloc_prefer(count, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, fast);
+}
+#endif
+#endif
+
 rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
 {
     RG_ASSERT_ARG(url != NULL);
@@ -327,6 +359,10 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
         RG_LOGE("Out of memory");
         return NULL;
     }
+
+#if defined(HTTP_VERIFY_SERVER) && defined(CONFIG_SPIRAM)
+    mbedtls_platform_set_calloc_free(&tls_calloc, &heap_caps_free);
+#endif
 
     req->config = cfg ? *cfg : (rg_http_cfg_t)RG_HTTP_DEFAULT_CONFIG();
     req->client = esp_http_client_init(&(esp_http_client_config_t){
@@ -340,6 +376,8 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
     #endif
         .method = req->config.post_data ? HTTP_METHOD_POST : HTTP_METHOD_GET,
         .timeout_ms = req->config.timeout_ms,
+        .event_handler = http_event_handler,
+        .user_data = req,
     });
 
     if (!req->client)
@@ -348,7 +386,14 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
         goto fail;
     }
 
+    if (req->config.icy_metadata)
+        esp_http_client_set_header(req->client, "Icy-MetaData", "1");
+
 try_again:
+    // Each answer counts by itself: a redirect's page is text/html, what it leads to is not
+    req->content_type[0] = req->icy_name[0] = 0;
+    req->icy_interval = 0;
+
     if (esp_http_client_open(req->client, req->config.post_len) != ESP_OK)
     {
         RG_LOGE("Error opening connection");
@@ -371,7 +416,7 @@ try_again:
     req->content_length = esp_http_client_get_content_length(req->client);
 
     // We must handle redirections manually because we're not using esp_http_client_perform
-    if (req->status_code == 301 || req->status_code == 302 || req->status_code == 307 || req->status_code == 308)
+    if (req->status_code == 301 || req->status_code == 302 || req->status_code == 303 || req->status_code == 307 || req->status_code == 308)
     {
         if (req->redirections < req->config.max_redirections)
         {

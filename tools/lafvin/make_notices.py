@@ -35,7 +35,6 @@ REPO = [
     ("Gwenesis: Musashi 68000, by Karl Stenerud: NOT FOR COMMERCIAL USE", "gwenesis/components/gwenesis/src/cpus/M68K/m68k.h", ("MUSASHI", "*/")),
     ("Gwenesis: Z80, by Marat Fayzullin: NOT FOR COMMERCIAL USE", "gwenesis/components/gwenesis/src/cpus/Z80/Z80.c", "head"),
     ("Gwenesis: YM2612, by Jarek Burczynski and Tatsuyuki Satoh", "gwenesis/components/gwenesis/src/sound/ym2612.c", "head"),
-    ("fMSX, by Marat Fayzullin: NOT FOR COMMERCIAL USE", "fmsx/components/fmsx/src/fMSX/MSX.c", "head"),
     ("PrBoom: authors (GPL version 2 or later)", "prboom-go/components/prboom/AUTHORS", "all"),
     ("PrBoom: getopt, by the University of California (BSD)", "prboom-go/components/prboom/d_server.c", ("Copyright (c) 1987", "*/")),
     ("OpenTyrian (GPL version 2 or later): notice", "prboom-go/components/opentyrian/src/opentyr.c", "head"),
@@ -138,9 +137,9 @@ def main():
     ap.add_argument("--no-idf", action="store_true", help="leave out ESP-IDF's and TinyUSB's texts (not enough for a release)")
     args = ap.parse_args()
 
-    public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES and no MSX in it
-    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith(("Snes9x", "fMSX")))]
-    limits = [] if public else ["Snes9x", "fMSX"]
+    public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES in it
+    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith("Snes9x"))]
+    limits = [] if public else ["Snes9x"]
     for switch, app, old, new in CORES:
         if os.environ.get(switch) == "1":
             limits.append(f"the {old[1]} inside {app}")

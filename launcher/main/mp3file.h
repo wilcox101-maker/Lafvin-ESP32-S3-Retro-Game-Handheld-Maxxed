@@ -30,3 +30,10 @@ int mp3file_read(mp3file_t *mp3, int16_t *stereo);
 // Jumps to about this second and returns the second it really chose
 int mp3file_seek(mp3file_t *mp3, int seconds);
 void mp3file_close(mp3file_t *mp3);
+
+// The same decoder for MP3 data that comes in pieces, like the sound of a film
+size_t mp3stream_size(void);
+void mp3stream_init(void *stream, void *scratch); // both are the caller's memory
+void mp3stream_reset(void *stream); // after a jump
+// Decodes one frame from data. used: how much of it to throw away (0 = more is needed). Returns stereo frames, may be 0.
+int mp3stream_decode(void *stream, const uint8_t *data, int size, int16_t *stereo, int *sample_rate, int *used);

@@ -36,7 +36,9 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Quake, run natively, from your own `pak0.pak` | No | Yes, Quake tab; an older install needs one USB flash first ([guide](docs/lafvin/quake.md)) | Two levels played at about 40 frames a second. Save, load, Save & Quit and Resume work. Quake's own save menu is not tried yet |
 | PICO-8 carts, from your own files | No | Yes, PICO-8 tab ([guide](docs/lafvin/pico8.md)) | Not tried on the kit yet; three carts play in the chip emulator |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Works |
+| Video tab: films made for it by a PC tool | No | Yes ([guide](docs/lafvin/video.md)) | Not tried; plays on a PC |
 | Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
+| Radio tab: MP3 internet radio over Wi-Fi | No | Yes ([guide](docs/lafvin/radio.md)) | Not tried; plays a test station on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
 | System page: memory, card space, chip temperature, app sizes | No | Yes, MENU > System ([guide](docs/lafvin/system.md)) | Not tried; works on a PC |
@@ -130,14 +132,14 @@ Needs ESP-IDF 5.3 (built with v5.3.2).
 ## Licence and credit
 
 **Free of charge only: do not sell this firmware, or a device with it installed.** This project's own code is GPL-2.0,
-the same as Retro-Go ([`COPYING`](COPYING)), but some emulators in the image do not allow commercial use: Snes9x (SNES)
-and fMSX (MSX). Every part, its licence and what is
+the same as Retro-Go ([`COPYING`](COPYING)), but Snes9x (SNES) and some of the launcher's pictures do not allow
+commercial use. Every part, its licence and what is
 still open: [`docs/lafvin/licences.md`](docs/lafvin/licences.md).
 
 Retro-Go is by ducalex and its contributors; each emulator keeps its own authors and licence. The LAFVIN board build is by
 `wilcox101-maker`. The arcade boards follow [MAME](https://github.com/mamedev/mame)'s drivers, Game Boy Advance is
 gpSP with pjcau's Xtensa translator, pinball is Andrey Muzychenko's Space Cadet decompilation, Tyrian is OpenTyrian,
-and MP3 decoding is lieff's minimp3; the guides give each source and licence.
+MP3 decoding is lieff's minimp3, and MSX is written for this project; the guides give each source and licence.
 
 No games are included and none will be. ColecoVision games need your own copy of the console's BIOS on the card, as
 `retro-go/bios/coleco.rom`. Console and game names are their owners' trademarks and only say what the
