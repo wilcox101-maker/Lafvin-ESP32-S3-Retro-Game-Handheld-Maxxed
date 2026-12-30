@@ -36,21 +36,23 @@ empties the slot, which does no harm: the next start fills it from the card.
 | Copying to the slot | Every block is read back. The first sector is erased first and written last, so a copy cut short is not an app |
 | Before the restart | ESP-IDF checks the slot once more (`esp_ota_set_boot_partition`) |
 
-The list and the apps are only as trustworthy as the GitHub repository they come from: there is no separate signature.
+The list and the apps are only as trustworthy as the site and the GitHub repository they come from: there is no separate signature.
 An app has the whole chip to itself, so it could write to the flash and the card. List only apps built from source
 that was read.
 
 **Why an app can't lock the kit up.** The chip's boot loader starts the app that a small table in flash names, and with
 a broken one it goes on to another slot, which need not be the launcher (`bootloader_utility.c` in ESP-IDF 5.3.2). So the
 launcher names the slot only after the checks, and the app's first act, before screen or card, is to name the launcher
-again. A crash, a hang or RESET then ends in the launcher. Espressif describes the same for a factory app in
+again. It does so even before the app's C++ constructors run, so an app that crashes there can't start for ever either.
+A crash, a hang or RESET then ends in the launcher. Espressif describes the same for a factory app in
 [Switching between firmware binaries](https://developer.espressif.com/blog/2024/07/switch-between-firmware-binaries/).
 That code is in `extras/kit/kit_boot.c`, and only apps that carry its mark are installed.
 
 ## The list
 
-`store/apps.json` on the main branch, read from the address in the target's `config.h` (`RG_EXTRAS_LIST_URL`, and `RG_EXTRAS_LIST_URL_2` if the first fails).
-A file `retro-go/apps/source.txt` on the card with one https address in it takes the place of both:
+The kit reads `https://benchtested.dev/lafvin/apps.json`, and if that fails `store/apps.json` on this repository's main
+branch (`RG_EXTRAS_LIST_URL` and `RG_EXTRAS_LIST_URL_2` in the target's `config.h`). Keep the two the same. The app files
+themselves stay on GitHub. A file `retro-go/apps/source.txt` on the card with one https address in it takes the place of both:
 
 ```json
 {
