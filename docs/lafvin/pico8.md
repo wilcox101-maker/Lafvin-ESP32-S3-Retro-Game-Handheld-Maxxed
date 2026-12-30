@@ -5,8 +5,10 @@ Lexaloffle's fantasy console: small games of 128x128 pixels and 16 colours. The 
 [femto8](https://github.com/benbaker76/femto8), an open-source one, with a sound part written for this firmware. It
 is not PICO-8 itself, has no editor, and is not connected with Lexaloffle.
 
-> **Status: not yet run on the kit.** It passes femto8's 34 test carts on a PC, and three carts played in the chip
-> emulator, which says nothing about speed. How fast heavy carts run, and how close the sound comes, is open.
+> **Status: no cart has played on the kit yet.** In 1.46-lafvin.19 every cart stops at the hourglass: the kit had no
+> free piece of fast memory large enough for the game's stack. The build after it has the fix, tested only in the chip
+> emulator with the kit's amount of free memory. It passes femto8's 34 test carts on a PC. How fast heavy carts run,
+> and how close the sound comes, is open.
 
 ![The PICO-8 tab in the launcher, and femto8's own "bricks" cart with PICO-8's pause menu, from the PC and chip emulator tests](images/pico8.png)
 
@@ -52,6 +54,7 @@ state at any moment as the emulators have, and the cart files are never changed.
 - **Flash:** it shares the `gwenesis` app with the Mega Drive, so it needs no partition of its own and can be installed
   with a normal update from the card. The app grows by about 200 KB, to 1.46 of its 2 MB.
 - **Fast memory:** about 0.1 KB more is always in use. A cart's data goes into fast memory first, as far as 44 KB stay free.
+  The game's stack is 24 KB in one piece. If that isn't there, a message says so and the launcher comes back.
 - **External memory:** 25 KB is always taken; the rest, with up to 2 MB for the cart's own data, only when PICO-8 starts.
 - **Picture:** a cart is drawn at its own 30 or 60 pictures a second. If the processor can't keep up, up to three
   drawings in a row are left out so that the game keeps its speed.
@@ -64,6 +67,8 @@ state at any moment as the emulators have, and the cart files are never changed.
   `run_regression.sh` runs femto8's test carts through it, and `test_synth.sh` checks the sound's pitch, length and loops.
 - Chip emulator: `tools/lafvin/pico8_qemu.sh` starts a cart or a Mega Drive game in Espressif's QEMU and presses
   buttons. It found a crash that a PC cannot show: very deeply nested calls ran past the end of the stack. Such
-  a cart now stops with a message.
+  a cart now stops with a message. The emulator starts with more free memory than the kit, so the script takes some
+  away first: 96 KB stay, as on the kit. `FREE=44` tries it with less, and
+  `PIECE=16 FREE=59` with the small pieces that a Bluetooth pad's radio can leave.
 
 Source, licence and the list of changes: [`gwenesis/components/femto8/README.md`](../../gwenesis/components/femto8/README.md).

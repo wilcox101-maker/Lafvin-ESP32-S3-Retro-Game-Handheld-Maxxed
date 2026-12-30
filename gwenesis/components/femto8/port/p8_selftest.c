@@ -63,8 +63,28 @@ static void report_task(void *arg)
     }
 }
 
+// The kit starts with less internal memory than QEMU does (96 KB free of 185, in small pieces), and
+// that once kept the game from starting. Takes away what QEMU has too much of; "TestFree" in the
+// app's settings is what to leave, in KB. "TestPiece" cuts what is left into pieces of that many KB
+// at most, as a Bluetooth pad's radio does by taking its share before the game starts
+static void take_memory(void)
+{
+    const size_t leave = rg_settings_get_number(NS_APP, "TestFree", 96) * 1024;
+    const size_t piece = rg_settings_get_number(NS_APP, "TestPiece", 64) * 1024;
+    size_t largest;
+    while ((largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)) > piece + 1024)
+        if (!heap_caps_malloc(RG_MAX(largest - piece - 512, 1024), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))
+            break;
+    while (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) > leave + 1024)
+        if (!heap_caps_malloc(1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT))
+            break;
+    printf("P8TEST start, internal %d (block %d)\n", (int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+           (int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
+
 void p8_selftest_start(void)
 {
+    take_memory();
     start_time = rg_system_timer();
     rg_task_create("selftest", &report_task, NULL, 4096, RG_TASK_PRIORITY_1, 1);
 }
