@@ -13,6 +13,7 @@ void kit_fill(uint16_t *screen, int x, int y, int width, int height, uint16_t co
             screen[row * KIT_WIDTH + col] = color;
 }
 
+#ifndef NO_MAIN
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -20,3 +21,4 @@ int main(void)
     puts("TEST end: kit_main returned");
     return 0;
 }
+#endif

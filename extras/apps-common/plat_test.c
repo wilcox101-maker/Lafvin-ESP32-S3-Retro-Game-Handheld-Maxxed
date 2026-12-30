@@ -1,6 +1,6 @@
 // Stand-in for plat_kit.c in the tests, on a PC and in QEMU alike: keys come from the file test/keys.txt on the card,
 // the time only moves when the app waits, and every picture gives a checksum, so both must print the same.
-// Lines of keys.txt: press A | hold A 900 | wait 1000 | shot name | dump name | time 1798650000 (at the top) | # comment
+// Lines of keys.txt: press A | press OPTION+A | hold A 900 | wait 1000 | shot name | dump name | time 1798650000 (at the top) | # comment
 // MIT licence, see extras/LICENCE.txt.
 #include "ui.h"
 
@@ -99,6 +99,13 @@ static void start(void)
 
 static uint32_t button(const char *name)
 {
+    const char *more = strchr(name, '+'); // held together
+    if (more)
+    {
+        char one[16];
+        snprintf(one, sizeof(one), "%.*s", (int)(more - name), name);
+        return button(one) | button(more + 1);
+    }
     static const char *const names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "START", "SELECT", "MENU", "OPTION"};
     for (int i = 0; i < 10; i++)
         if (strcmp(names[i], name) == 0)
