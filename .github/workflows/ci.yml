@@ -65,6 +65,17 @@ jobs:
     - name: Test the settings backup
       run: tools/tests/settings/run.sh
 
+    - name: Test the signature checks, and that the keys in the firmware are those in store/keys
+      run: |
+        if [ -f tools/tests/test_sign_store_list.py ]; then
+          apt-get update -qq && apt-get install -y -qq libmbedtls-dev openssl > /dev/null
+          tools/tests/signature/run.sh
+        fi
+        if [ -f tools/lafvin/sign_store_list.py ]; then
+          python3 tools/lafvin/sign_store_list.py header /tmp/rg_signature_keys.h
+          cmp /tmp/rg_signature_keys.h components/retro-go/rg_signature_keys.h
+        fi
+
     # Extra apps are not in the image (docs/lafvin/apps.md); this keeps the example building and fit to be installed
     - name: Build and check the example extra app
       shell: bash

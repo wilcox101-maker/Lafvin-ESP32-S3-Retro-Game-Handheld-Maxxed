@@ -43,6 +43,9 @@ void extras_sha256_end(extras_sha256_t *s, uint8_t digest[32]);
 // Reads a store list. Entries that break a rule are left out. Returns how many are good, or -1 with the reason.
 int extras_parse_list(const char *json, extra_t *out, int max, uint32_t slot_size, const char **error);
 
+// The number of a signed list, which goes up with every new one. 0 when it has none.
+uint32_t extras_list_number(const char *json);
+
 // The other way round, for the note that is kept beside an installed app. The result is freed by the caller.
 char *extras_make_list(const extra_t *app);
 

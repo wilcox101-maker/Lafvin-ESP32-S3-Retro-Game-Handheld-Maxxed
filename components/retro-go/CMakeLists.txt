@@ -48,6 +48,11 @@ set(RG_BUILD_INFO "${RG_BUILD_TARGET}-${RG_BUILD_RELEASE} ${PROJECT_VER} SDK:${I
 string(TIMESTAMP RG_BUILD_TIME "%s")
 
 component_compile_options(-D${RG_BUILD_TARGET}=1)
+# Keys made for one test run in the emulator, as sign_store_list.py header writes them
+if(NOT "$ENV{RG_TEST_KEYS}" STREQUAL "")
+    component_compile_options("-DRG_TEST_KEYS=\"$ENV{RG_TEST_KEYS}\"")
+endif()
+
 component_compile_options(-DRG_PROJECT_APP="${RG_PROJECT_APP}")
 component_compile_options(-DRG_BUILD_INFO="${RG_BUILD_INFO}")
 component_compile_options(-DRG_BUILD_TIME=${RG_BUILD_TIME})

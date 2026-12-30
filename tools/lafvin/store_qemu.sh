@@ -27,6 +27,17 @@ if [ -z "$RUN_ONLY" ]; then
         openssl req -x509 -newkey rsa:2048 -nodes -keyout bad.key -out bad.pem -days 30 -subj "/CN=10.0.2.2" \
             -addext "subjectAltName=IP:10.0.2.2" 2> /dev/null
     )
+    # The keys of the list, main and spare
+    for k in main spare; do openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$OUT/keys/$k.key" 2> /dev/null; done
+    python - "$OUT/keys" <<'PY'
+import subprocess, sys
+rows = []
+for name in ("main", "spare"):
+    der = subprocess.run(["openssl", "pkey", "-in", "%s/%s.key" % (sys.argv[1], name), "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout
+    assert len(der) == 91
+    rows.append("{" + ",".join(map(str, der)) + "}")
+open(sys.argv[1] + "/store_keys.h", "w").write("#include <stdint.h>\n#define STORE_KEYS_COUNT 2\nstatic const uint8_t store_keys[2][91] = {%s};\n" % ",".join(rows))
+PY
     # Kit test, and the same with a crash in a constructor, which runs before app_main()
     for id in kit-test kit-crash; do
         KIT_QEMU=1 KIT_CRASH=$([ $id = kit-crash ] && echo 1) idf.py -C extras/kit-test -B "$OUT/$id" -DKIT_APP_ID=$id \
@@ -48,7 +59,7 @@ CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE=y
 CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE_PATH="$OUT/keys/ca.pem"
 D
     } > launcher/sdkconfig
-    STORETEST=1 PROJECT_VER=qemu python rg_tool.py --target lafvin-qemu --fatsize 0x800000 build-img > "$OUT/build.log" 2>&1 \
+    RG_TEST_KEYS="$OUT/keys/store_keys.h" STORETEST=1 PROJECT_VER=qemu python rg_tool.py --target lafvin-qemu --fatsize 0x800000 build-img > "$OUT/build.log" 2>&1 \
         || { grep -E "error|undefined reference|overflow" "$OUT/build.log" | cut -c1-300 | head -20; exit 1; }
 fi
 
@@ -65,9 +76,15 @@ web = sys.argv[1] + "/web"
 data = json.load(open(web + "/apps.json"))
 data["apps"].append(json.load(open(sys.argv[1] + "/crash.json")))
 data["apps"].append(dict(data["apps"][0], id="other", size=100000, download="https://10.0.2.2:8443/dl/other.bin"))
-json.dump(data, open(web + "/apps.json", "w"))
-json.dump(dict(data, apps=[]), open(web + "/empty.json", "w"))
+json.dump(dict(data, number=5), open(web + "/apps.json", "w"))
+json.dump(dict(data, number=4, apps=[]), open(web + "/empty.json", "w"))
+json.dump(dict(data, number=6, apps=[]), open(web + "/changed.json", "w"))
+json.dump(dict(data, apps=[]), open(web + "/unnumbered.json", "w"))
+json.dump(dict(data, number=9, apps=[]), open(web + "/own.json", "w"))
 PY
+sign() { { printf 'lafvin-retro-game app list 1\n'; cat "$OUT/web/$2"; } | openssl dgst -sha256 -sign "$OUT/keys/$1.key" | base64 -w 0 > "$OUT/web/$2.sig"; }
+sign main apps.json; sign spare empty.json; sign main changed.json; sign main unnumbered.json
+echo >> "$OUT/web/changed.json"
 python tools/lafvin/store_server.py "$OUT/web" "$OUT/keys" > "$OUT/server.log" 2>&1 & SERVER=$!
 sleep 1; kill -0 $SERVER || { echo "The stand-in server did not start:"; tail -1 "$OUT/server.log"; exit 1; }
 trap 'kill $SERVER $QEMU 2>/dev/null || true' EXIT
@@ -121,6 +138,7 @@ BAD=0; [ $GAMES = 2 ] || BAD=1
 while read -r wanted; do
     grep -aqE "$wanted" "$OUT/serial.log" || { echo "Missing: $wanted"; BAD=1; }
 done <<'WANTED'
+signature alone: refused
 list, missing: There is no store list yet
 list, no server: The server could not be reached
 list, wrong certificate: The server could not be reached
@@ -130,6 +148,10 @@ list, empty: 0 apps
 list, own address: 0 apps
 list, own address without https: The address in
 list, second address: 3 apps
+list, older: The server has an older list
+list, without a signature: Not found on the server
+list, changed: The signature doesn't fit
+list, without a number: The server has an older list
 not the listed file: (The|This) file
 install 0: ok
 install 1: ok

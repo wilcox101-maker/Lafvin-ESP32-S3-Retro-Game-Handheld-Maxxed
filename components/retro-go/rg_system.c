@@ -92,9 +92,12 @@ static RTC_NOINIT_ATTR struct
     time_t rtcValue;
     panic_trace_t panicTrace;
     // Counts starts that crashed before rg_system_init() was done; see __wrap_app_main
-    struct {uint32_t magicWord, crashes, showInLauncher;} startGuard;
+    // launcherCrashes: how often in a row the launcher crashed soon after its start; launcherBroken tells the updater
+    struct {uint32_t magicWord, crashes, showInLauncher, launcherCrashes, launcherBroken;} startGuard;
 } rtcMemory;
 #define rtcValue   (rtcMemory.rtcValue)
+#define START_GUARD_MAGIC (RG_STRUCT_MAGIC + 1) // the older one had fewer fields
+#define LAUNCHER_PROVEN 30000000 // microseconds
 #define panicTrace (rtcMemory.panicTrace)
 #define startGuard (rtcMemory.startGuard)
 static bool panicTraceCleared = false;
@@ -147,22 +150,8 @@ IRAM_ATTR void esp_panic_putchar_hook(char c)
     logbuf_putc(&panicTrace, c);
 }
 
-static bool update_boot_config(const char *partition, const char *name, const char *args, uint32_t flags)
+static bool set_boot_partition(const char *partition)
 {
-    const bool safe_mode = rg_settings_is_safe_mode();
-    if (args || (app.initialized && !safe_mode))
-    {
-        rg_settings_set_string(NS_BOOT, SETTING_BOOT_NAME, name);
-        rg_settings_set_string(NS_BOOT, SETTING_BOOT_ARGS, args);
-        rg_settings_set_number(NS_BOOT, SETTING_BOOT_FLAGS, flags);
-        rg_settings_commit();
-        if (safe_mode && !rg_settings_commit_section(NS_BOOT))
-            return false;
-    }
-    else
-    {
-        rg_storage_delete(RG_BASE_PATH_CONFIG "/boot.json");
-    }
 #if defined(ESP_PLATFORM)
     // Check if the OTA settings are already correct, and if so do not call esp_ota_set_boot_partition
     // This is simply to avoid an unecessary flash write...
@@ -179,6 +168,31 @@ static bool update_boot_config(const char *partition, const char *name, const ch
     }
 #endif
     return true;
+}
+
+static bool update_boot_config(const char *partition, const char *name, const char *args, uint32_t flags)
+{
+    // An app needs its file named before it can be started. The launcher needs nothing, so on the way back it goes first:
+    // if it can't be started, or the power goes in between, the updater still knows its file.
+    const bool launcher = partition && strcmp(partition, RG_APP_LAUNCHER) == 0;
+    if (launcher && !set_boot_partition(partition))
+        return false;
+
+    const bool safe_mode = rg_settings_is_safe_mode();
+    if (args || (app.initialized && !safe_mode))
+    {
+        rg_settings_set_string(NS_BOOT, SETTING_BOOT_NAME, name);
+        rg_settings_set_string(NS_BOOT, SETTING_BOOT_ARGS, args);
+        rg_settings_set_number(NS_BOOT, SETTING_BOOT_FLAGS, flags);
+        rg_settings_commit();
+        if (safe_mode && !rg_settings_commit_section(NS_BOOT))
+            return false;
+    }
+    else
+    {
+        rg_storage_delete(RG_BASE_PATH_CONFIG "/boot.json");
+    }
+    return launcher || set_boot_partition(partition);
 }
 
 static void update_memory_statistics(void)
@@ -342,6 +356,10 @@ static void system_monitor_task(void *arg)
     {
         nextLoopTime = rg_system_timer() + 1000000;
         rtcValue = time(NULL);
+    #if defined(ESP_PLATFORM)
+        if (app.isLauncher && nextLoopTime > LAUNCHER_PROVEN)
+            startGuard.launcherCrashes = 0;
+    #endif
 
         update_statistics();
 
@@ -522,16 +540,17 @@ void __real_app_main(void);
 // next start of the same app: rg_system_init() shows it and goes back to the launcher. An app that crashes
 // before it gets that far would restart into itself for ever, with no button to leave it. So after two crashed
 // starts in a row the launcher is started instead, and shows the message.
+// The launcher itself has nothing to go back to. When it crashes three times in a row within LAUNCHER_PROVEN of its
+// start, the updater is started instead: it shows the recovery page (rg_system_init). RESET and power cuts don't count.
 void __wrap_app_main(void)
 {
     esp_reset_reason_t reason = esp_reset_reason();
     bool crashed = reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT;
 
-    if (startGuard.magicWord != RG_STRUCT_MAGIC) // power was off
+    if (startGuard.magicWord != START_GUARD_MAGIC) // power was off
     {
-        startGuard.magicWord = RG_STRUCT_MAGIC;
-        startGuard.showInLauncher = 0;
-        startGuard.crashes = 0;
+        memset(&startGuard, 0, sizeof(startGuard));
+        startGuard.magicWord = START_GUARD_MAGIC;
     }
     startGuard.crashes = crashed ? startGuard.crashes + 1 : 0;
 
@@ -546,6 +565,19 @@ void __wrap_app_main(void)
             esp_restart();
         }
     }
+#ifdef RG_UPDATER_APPLICATION
+    if (crashed && strcmp(RG_PROJECT_APP, RG_APP_LAUNCHER) == 0 && ++startGuard.launcherCrashes >= 3)
+    {
+        const esp_partition_t *updater = esp_partition_find_first(
+            ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, RG_UPDATER_APPLICATION);
+        startGuard.launcherCrashes = 0; // the next try has three again
+        if (updater && esp_ota_set_boot_partition(updater) == ESP_OK)
+        {
+            startGuard.launcherBroken = 1;
+            esp_restart();
+        }
+    }
+#endif
     __real_app_main();
 }
 #endif
@@ -555,6 +587,7 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     RG_ASSERT(app.initialized == false, "rg_system_init() was already called.");
     bool enterRecoveryMode = false;
     bool showCrashDialog = false;
+    bool launcherBroken = false;
 
     app = (rg_app_t){
         .name = RG_PROJECT_APP,
@@ -601,6 +634,7 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     if (startGuard.showInLauncher)
         showCrashDialog = true;
     startGuard.showInLauncher = 0;
+    launcherBroken = startGuard.launcherBroken; // until something is chosen there, also over a RESET
     app.isColdBoot = r_reason != ESP_RST_SW;
     tasks[0] = (rg_task_t){.handle = xTaskGetCurrentTaskHandle(), .name = "main"};
 #elif defined(RG_TARGET_SDL2)
@@ -636,7 +670,8 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     // The updater has no recovery page: a held button only makes it start without settings (they may be the trouble),
     // but it must still learn which file to install
     const bool isUpdater = strcmp(RG_PROJECT_APP, "updater") == 0;
-    rg_settings_init(enterRecoveryMode || showCrashDialog, isUpdater);
+    launcherBroken = launcherBroken && isUpdater;
+    rg_settings_init(enterRecoveryMode || showCrashDialog || launcherBroken, isUpdater && !launcherBroken);
     // Kept across app starts, or a log being recorded goes quiet when the next game is started
     rg_system_set_log_level(rg_settings_get_number(NS_GLOBAL, SETTING_LOG_LEVEL, app.logLevel));
     app.configNs = rg_settings_get_string(NS_BOOT, SETTING_BOOT_NAME, app.configNs);
@@ -654,7 +689,11 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
 
     if (enterRecoveryMode && !isUpdater)
     {
-        rg_recovery_run();
+        rg_recovery_run(false);
+    }
+    else if (launcherBroken)
+    {
+        rg_recovery_run(true);
     }
     else if (showCrashDialog)
     {
@@ -1205,6 +1244,11 @@ void rg_system_switch_app(const char *partition, const char *name, const char *a
 {
     RG_LOGI("Switching to app %s (%s)", partition ?: "-", name ?: "-");
 
+#if defined(ESP_PLATFORM)
+    startGuard.launcherBroken = 0;
+    if (app.isLauncher && partition && strcmp(partition, RG_APP_LAUNCHER) != 0)
+        startGuard.launcherCrashes = 0; // it was good enough to start something
+#endif
     if (update_boot_config(partition, name, args, flags))
         rg_system_restart();
 

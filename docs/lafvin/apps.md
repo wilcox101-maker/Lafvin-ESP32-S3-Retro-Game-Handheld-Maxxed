@@ -23,7 +23,7 @@ list says so for each app until it has.
    launcher has started again; put your own games in the folder it names.
 4. **Remove** deletes the app. Games and saves stay.
 
-RESET always leads back to the launcher while an extra app runs.
+Holding MENU for a moment leaves most apps; what the button does after that counts only once it was let go. RESET always leads back to the launcher while an extra app runs.
 
 ## Where an app lives
 
@@ -35,7 +35,7 @@ empties the slot, which does no harm: the next start fills it from the card.
 
 | When | Check |
 |---|---|
-| Reading the list | It is for this kit; every entry has a licence, a source and an https address; the app fits the slot. Other entries are left out |
+| Reading the list | It carries the owner's signature and is not older than the last one. It is for this kit; every entry has a licence, a source and an https address; the app fits the slot. Other entries are left out |
 | After the download, and at every start | Size and SHA-256 are those of the list; made for the ESP32-S3; built with `extras/kit`; it is the app it claims to be |
 | Copying to the slot | Every block is read back. The first sector is erased first and written last, so a copy cut short is not an app |
 | Before the restart | ESP-IDF checks the slot once more (`esp_ota_set_boot_partition`) |
@@ -56,12 +56,19 @@ That code is in `extras/kit/kit_boot.c`, and only apps that carry its mark are i
 
 The kit reads `https://benchtested.dev/lafvin/apps.json`, and if that fails `store/apps.json` on this repository's main
 branch (`RG_EXTRAS_LIST_URL` and `RG_EXTRAS_LIST_URL_2` in the target's `config.h`). Keep the two the same. The app files
-themselves stay on GitHub. A file `retro-go/apps/source.txt` on the card with one https address in it takes the place of both:
+themselves stay on GitHub. A file `retro-go/apps/source.txt` on the card with one https address in it takes the place of both.
+
+The list is signed ([how](signing.md)): `apps.json.sig` lies beside it, and the kit reads the list only after that signature
+fits one of the two public keys in the firmware. Each signed list has a `"number"`, and the kit refuses one that is lower than the
+highest it has taken (kept in `retro-go/apps/number.txt`). When a check fails, the list on the card stays. A list of your
+own from `source.txt` needs no signature and no number, and the page calls it "your own, unsigned list". All downloads, also where
+an address leads on to another, are https only.
 
 ```json
 {
   "format": 1,
   "kit": "lafvin-retro-game",
+  "number": 1,
   "apps": [
     {
       "id": "kit-test",
@@ -117,6 +124,7 @@ The project's name is the app's id. `kit_main()` is the app's own start, and ret
 - `tools/tests/test_extras.c`, on a PC: list rules, damaged files, and a power cut after every single write.
 - `tools/tests/test_store_list.py`, on a PC: over 60 hostile lists and 6,000 randomly changed ones. Each list that passes must
   mean the same to the kit's code, which runs beside it (`store_list_kit.c`).
+- `tools/tests/signature/run.sh`, on a PC: the kit's signature check with good and forged lists and firmware files.
 - `tools/lafvin/store_qemu.sh`, in the chip emulator: the list and an app over TLS from a stand-in for GitHub, with a wrong
-  server, a missing, an empty and a cut list, and a wrong file; then copy and start, start without a copy, a crashing app, a damaged
-  file. The emulator has no screen, sound, buttons, card or Wi-Fi.
+  server, a missing, an empty, a cut, a changed, an older and an unsigned list, and a wrong file; then copy and start, start without a copy, a crashing app, a damaged
+  file. Its keys are made new for each run. The emulator has no screen, sound, buttons, card or Wi-Fi.

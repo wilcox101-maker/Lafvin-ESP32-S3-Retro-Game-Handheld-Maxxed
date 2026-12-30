@@ -1,6 +1,7 @@
 #include "rg_system.h"
 #include "rg_backup.h"
 #include "rg_recovery.h"
+#include "rg_signature.h"
 #include "rg_update.h"
 
 #include <stdio.h>
@@ -182,6 +183,11 @@ void rg_recovery_reset_settings(void)
     rg_system_exit();
 }
 
+bool rg_recovery_allow_unsigned(void)
+{
+    return rg_gui_confirm("Not signed", "This file has no signature, so the\nkit can't tell who made it.\nInstall it only if you made it\nor trust where it comes from.\n\nGo on with it?", false);
+}
+
 #ifdef HAVE_INSTALLER
 #define PER_PAGE 6
 #define MAX_IMAGES 60
@@ -232,25 +238,31 @@ static void install_progress(const char *label, int percent)
 
 static void install(const image_t *image)
 {
-    const char *error = rg_update_check_image(image->path, RG_UPDATER_TARGET, NULL, &install_progress);
+    rg_update_info_t info = {0};
+    const char *error = rg_update_check_image(image->path, RG_UPDATER_TARGET, &info, &install_progress);
     rg_display_clear(C_BLACK);
     if (error)
     {
         rg_gui_alert("Restore firmware", error);
         return;
     }
-    char message[200];
-    snprintf(message, sizeof(message), "Install %s?\nThe file is complete.\nGames, saves and settings stay.\n\nKeep the power on until it\nsays it is done.", image->info.version);
+    if (info.signature == RG_UPDATE_NOT_SIGNED && !rg_recovery_allow_unsigned())
+        return;
+    char message[220];
+    snprintf(message, sizeof(message), "Install %s?\nThe file is complete%s.\n%sGames, saves and settings stay.\n\nKeep the power on until it\nsays it is done.",
+             info.version, info.signature == RG_UPDATE_SIGNED ? " and genuine" : "",
+             info.timestamp < RG_BUILD_TIME ? "It is older than the installed one.\n" : "");
     if (!rg_gui_confirm("Restore firmware", message, false))
         return;
-    // First the installer itself, then it does the rest. When this page runs in it, it is not written.
-    if (strcmp(RG_PROJECT_APP, RG_UPDATER_APPLICATION) != 0)
+    // First the installer itself, then it does the rest. When this page runs in it, it is not written. Nor when this app
+    // could not check the signature: the installer that is there will.
+    if (strcmp(RG_PROJECT_APP, RG_UPDATER_APPLICATION) != 0 && !(info.signature == RG_UPDATE_NOT_CHECKED && rg_signature_have_keys()))
         error = rg_update_write_apps(image->path, RG_UPDATER_APPLICATION, NULL, &install_progress);
     rg_display_clear(C_BLACK);
     if (error)
         rg_gui_alert("The installer could not be prepared", error);
     else
-        rg_system_switch_app(RG_UPDATER_APPLICATION, NULL, image->path, RG_BOOT_SAFE);
+        rg_system_switch_app(RG_UPDATER_APPLICATION, NULL, image->path, RG_BOOT_SAFE | (info.signature == RG_UPDATE_NOT_SIGNED ? RG_BOOT_UNSIGNED : 0));
 }
 
 void rg_recovery_restore_firmware(void)
@@ -306,12 +318,17 @@ void rg_recovery_restore_firmware(void)
 }
 #endif
 
-void rg_recovery_run(void)
+void rg_recovery_run(bool launcher_broken)
 {
     const char *factory = RG_APP_FACTORY; // most devices have none
     enum { FIRMWARE, RESTORE, RESET, FACTORY, LAUNCHER };
     RG_LOGW("Entering recovery mode...\n");
     rg_system_load_time();
+    if (launcher_broken)
+    {
+        rg_display_clear(C_BLACK);
+        rg_gui_alert("The launcher keeps crashing", "It crashed 3 times in a row, so the\nkit opened its recovery page.\nGames and saves are still there.\n\nTry a reset of the settings first,\nthen Restore firmware.");
+    }
 
     while (true)
     {
@@ -337,7 +354,7 @@ void rg_recovery_run(void)
             entries[count++] = (entry_t){"Reboot to factory", "Starts the firmware the device\ncame with.", "", false};
         }
         actions[count] = LAUNCHER;
-        entries[count++] = (entry_t){"Start the launcher", "Leaves this page.\nNothing is changed.", "", false};
+        entries[count++] = (entry_t){launcher_broken ? "Try the launcher again" : "Start the launcher", "Leaves this page.\nNothing is changed.", "", false};
 
         rg_display_clear(C_BLACK);
         int choice = menu("Recovery mode", entries, count, count - 1);

@@ -282,6 +282,15 @@ int extras_parse_list(const char *json, extra_t *out, int max, uint32_t slot_siz
     return count;
 }
 
+uint32_t extras_list_number(const char *json)
+{
+    cJSON *root = too_deep(json) ? NULL : cJSON_Parse(json);
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, "number");
+    const double number = cJSON_IsNumber(item) ? item->valuedouble : 0;
+    cJSON_Delete(root);
+    return number >= 1 && number <= INT32_MAX && number == (uint32_t)number ? (uint32_t)number : 0;
+}
+
 char *extras_make_list(const extra_t *app)
 {
     cJSON *root = cJSON_CreateObject();

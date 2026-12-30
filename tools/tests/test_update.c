@@ -1,5 +1,6 @@
 // Host test for components/retro-go/rg_update.c against a fake flash chip.
-//   cc -DRG_UPDATE_HOST_TEST -Icomponents/retro-go tools/tests/test_update.c components/retro-go/rg_update.c -o /tmp/test_update
+//   cc -DRG_UPDATE_HOST_TEST -DRG_SIGNATURE_HOST_TEST -Icomponents/retro-go tools/tests/test_update.c components/retro-go/rg_update.c \
+//      components/retro-go/rg_signature.c -lmbedcrypto -o /tmp/test_update     (signed images: tools/tests/signature/run.sh)
 //   /tmp/test_update retro-go_*.img <target-name>
 #include <stdio.h>
 #include <stdlib.h>

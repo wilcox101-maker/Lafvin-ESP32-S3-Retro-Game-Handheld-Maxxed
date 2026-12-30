@@ -609,6 +609,12 @@ static bool needs_name(const tab_t *tab)
     return tab->banner && strchr(tab->desc, ' ');
 }
 
+// What A does with the chosen line, for the hints at the bottom
+static const char *action_name(const tab_t *tab)
+{
+    return strcmp(tab->name, "apps") == 0 || strcmp(tab->name, "pictures") == 0 ? "open" : "play";
+}
+
 // The full name of the system that the chosen game in Favorites or Recently played belongs to, or NULL
 static const char *selected_system(const tab_t *tab)
 {
@@ -686,7 +692,9 @@ static void draw_wheel(tab_t *tab)
     const char *status = tab->status[1].left; // the count is on the left already
     draw_name(split + 2, note_y, gui.width - split - 4, gui.height - line - 4 - note_y, (*status || !system) ? status : system,
               greys[3], C_NONE, paper, false, RG_TEXT_ALIGN_CENTER);
-    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  B systems", greys[2], paper, RG_TEXT_ALIGN_CENTER);
+    char hints[50];
+    snprintf(hints, sizeof(hints), "A %s  B systems", action_name(tab));
+    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, hints, greys[2], paper, RG_TEXT_ALIGN_CENTER);
     rg_gui_draw_icons();
 }
 
@@ -797,7 +805,8 @@ static void draw_terminal(tab_t *tab)
     term_text(0, y, rule, grey, black);
     y += ch;
     x = term_text(cw, y, "A", cyan, black);
-    x = term_text(x, y, ":play ", grey, black);
+    snprintf(buffer, sizeof(buffer), ":%s ", action_name(tab));
+    x = term_text(x, y, buffer, grey, black);
     x = term_text(x, y, "B", cyan, black);
     x = term_text(x, y, ":systems ", grey, black);
     x = term_text(x, y, "MENU", cyan, black);
@@ -975,7 +984,9 @@ static void draw_neon(tab_t *tab)
 
     rg_gui_draw_rect(0, H - foot, W, foot, 0, 0, panel);
     rg_gui_draw_rect(0, H - foot, W, 1, 0, 0, cyan);
-    rg_gui_draw_text(6, H - foot + 3, W - 12, "A play  B systems  SEL/START next", rose, panel, 0);
+    char hints[50];
+    snprintf(hints, sizeof(hints), "A %s  B systems  SEL/START next", action_name(tab));
+    rg_gui_draw_text(6, H - foot + 3, W - 12, hints, rose, panel, 0);
     rg_gui_draw_icons();
 }
 

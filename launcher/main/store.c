@@ -3,6 +3,7 @@
 // On the card, in retro-go/apps:  list.json     the store list as it was last read, so the tab works without Wi-Fi
 //                                 <id>.bin      an installed app
 //                                 <id>.json     its entry in the list when it was installed
+//                                 number.txt    the highest number a signed list had so far, so that an older one is refused
 //                                 launch.txt    what the started app should open
 //                                 source.txt    optional: one https address, used for the list in place of the built-in ones
 #include <rg_system.h>
@@ -18,10 +19,13 @@
 
 #include "gui.h"
 #include "store.h"
+#include <rg_signature.h>
 
 #define APPS_PATH   RG_BASE_PATH "/apps"
 #define LIST_PATH   APPS_PATH "/list.json"
 #define SOURCE_PATH APPS_PATH "/source.txt"
+#define NUMBER_PATH APPS_PATH "/number.txt"
+#define SIGNATURE_FILE_MAX 128 // one line of Base64
 #define LAUNCH_PATH APPS_PATH "/launch.txt"
 
 #if defined(RG_EXTRAS_LIST_URL) && defined(RG_ENABLE_NETWORKING)
@@ -65,7 +69,51 @@ static void show_progress(const char *what, int percent)
     rg_system_tick(0);
 }
 
-static int read_list(const char *path, extra_t *out, int max, const char **error)
+#ifdef HAVE_STORE
+static uint32_t highest_number(void)
+{
+    char text[16] = "";
+    FILE *fp = fopen(NUMBER_PATH, "r");
+    if (fp)
+    {
+        if (!fgets(text, sizeof(text), fp))
+            text[0] = 0;
+        fclose(fp);
+    }
+    return strtoul(text, NULL, 10);
+}
+
+// Before anything in the list is looked at. NULL when it is the owner's and not an old one.
+static const char *check_signature(const char *list, size_t size, const char *signature_path)
+{
+    char text[SIGNATURE_FILE_MAX];
+    uint8_t der[RG_SIGNATURE_MAX];
+    FILE *fp = fopen(signature_path, "rb");
+    const size_t text_size = fp ? fread(text, 1, sizeof(text), fp) : 0;
+    if (fp)
+        fclose(fp);
+    rg_signature_t *check = rg_signature_begin(RG_SIGNATURE_LIST);
+    if (!check)
+        return "Out of memory.";
+    rg_signature_add(check, list, size);
+    if (!rg_signature_end(check, der, rg_signature_decode(der, sizeof(der), text, text_size)))
+        return "The signature doesn't fit the list,\nso it was not used.\nTry again in some minutes.";
+
+    const uint32_t number = extras_list_number(list), highest = highest_number();
+    if (number == 0 || number < highest)
+        return "The server has an older list than\nthis kit, so it was not used.\nTry again later.";
+    if (number > highest)
+    {
+        snprintf(text, sizeof(text), "%u\n", (unsigned)number);
+        if (!rg_storage_write_file(NUMBER_PATH, text, strlen(text), 0))
+            return "The card can't be written.\nIs it full?";
+    }
+    return NULL;
+}
+#endif
+
+// signature_path: NULL for a file that needs none
+static int read_list(const char *path, const char *signature_path, extra_t *out, int max, const char **error)
 {
     void *data = NULL;
     size_t size = 0;
@@ -83,7 +131,12 @@ static int read_list(const char *path, extra_t *out, int max, const char **error
         return -1;
     }
     text[size] = 0;
-    const int count = extras_parse_list(text, out, max, slot_size(), error);
+    int count = -1;
+#ifdef HAVE_STORE
+    *error = signature_path ? check_signature(text, size, signature_path) : NULL;
+    if (!*error)
+#endif
+        count = extras_parse_list(text, out, max, slot_size(), error);
     free(text);
     return count;
 }
@@ -97,7 +150,7 @@ static int scan_installed_cb(const rg_scandir_t *item, void *arg)
     if (store->installed_count >= EXTRAS_MAX)
         return RG_SCANDIR_STOP;
     extra_t *app = &store->installed[store->installed_count];
-    if (read_list(item->path, app, 1, &error) != 1)
+    if (read_list(item->path, NULL, app, 1, &error) != 1)
         return RG_SCANDIR_CONTINUE;
     app_path(path, app->id, "bin");
     if (rg_storage_stat(path).size == app->size) // the full check is made when it is copied to the slot
@@ -124,6 +177,23 @@ static bool has_update(const extra_t *listed, const extra_t *installed)
 {
     return listed && installed && strcmp(listed->sha256, installed->sha256) != 0;
 }
+
+#ifdef HAVE_STORE
+// The owner of the kit can name a list of their own, which is not signed. False when there is none.
+static bool own_source(char *out, size_t size)
+{
+    out[0] = 0;
+    FILE *fp = fopen(SOURCE_PATH, "r");
+    if (fp)
+    {
+        if (!fgets(out, size, fp))
+            out[0] = 0;
+        out[strcspn(out, " \r\n")] = 0;
+        fclose(fp);
+    }
+    return out[0] != 0;
+}
+#endif
 
 static void fill_tab(tab_t *tab)
 {
@@ -159,8 +229,13 @@ static void fill_tab(tab_t *tab)
         }
         else if (i == store->rows_count && store->rows_count == 0)
             strcpy(item->text, "No extra apps yet");
+#ifdef HAVE_STORE
         else
-            strcpy(item->text, "[Refresh the list]");
+        {
+            char own[256];
+            strcpy(item->text, own_source(own, sizeof(own)) ? "[Refresh your own, unsigned list]" : "[Refresh the list]");
+        }
+#endif
     }
     gui_scroll_list(tab, SCROLL_SET, RG_MIN(tab->listbox.cursor, tab->listbox.length - 1));
 }
@@ -223,43 +298,26 @@ static const char *download(const char *url, const char *path, uint32_t max, con
     return error;
 }
 
-const char *store_fetch_list(const char *url, int *count)
+static const char *fetch_list(const char *url, bool is_signed, int *count)
 {
-    static const char *const built_in[] = {
-        RG_EXTRAS_LIST_URL,
-#ifdef RG_EXTRAS_LIST_URL_2
-        RG_EXTRAS_LIST_URL_2, // when the first can't be read
-#endif
-    };
-    if (!url)
-    {
-        char own[256] = "";
-        FILE *fp = fopen(SOURCE_PATH, "r");
-        if (fp)
-        {
-            if (!fgets(own, sizeof(own), fp))
-                own[0] = 0;
-            own[strcspn(own, " \r\n")] = 0;
-            fclose(fp);
-        }
-        if (own[0])
-            return strncmp(own, "https://", 8) == 0 ? store_fetch_list(own, count) : "The address in apps/source.txt\nmust begin with https://";
-        const char *error = NULL;
-        for (size_t i = 0; i < RG_COUNT(built_in); i++)
-            if (!(error = store_fetch_list(built_in[i], count)))
-                break;
-        return error;
-    }
-
-    static const char *const temp = APPS_PATH "/list.tmp";
+    static const char *const temp = APPS_PATH "/list.tmp", *const temp_signature = APPS_PATH "/list.sig";
     extra_t *fresh = calloc(EXTRAS_MAX, sizeof(extra_t));
     const char *error;
 
     if (!fresh)
         return "Out of memory.";
     rg_storage_mkdir(APPS_PATH);
-    if (!(error = download(url, temp, EXTRAS_LIST_MAX, "Reading the list")))
-        *count = read_list(temp, fresh, EXTRAS_MAX, &error);
+    error = download(url, temp, EXTRAS_LIST_MAX, "Reading the list");
+    if (!error && is_signed)
+    {
+        char address[300];
+        snprintf(address, sizeof(address), "%s.sig", url);
+        error = download(address, temp_signature, SIGNATURE_FILE_MAX, "Reading the signature");
+    }
+    if (!error)
+        *count = read_list(temp, is_signed ? temp_signature : NULL, fresh, EXTRAS_MAX, &error);
+    if (is_signed)
+        remove(temp_signature);
     if (!error)
     {
         // Only a list that can be read replaces the old one
@@ -271,6 +329,26 @@ const char *store_fetch_list(const char *url, int *count)
     else
         remove(temp);
     free(fresh);
+    return error;
+}
+
+const char *store_fetch_list(const char *url, int *count)
+{
+    static const char *const built_in[] = {
+        RG_EXTRAS_LIST_URL,
+#ifdef RG_EXTRAS_LIST_URL_2
+        RG_EXTRAS_LIST_URL_2, // when the first can't be read
+#endif
+    };
+    char own[256];
+    if (url)
+        return fetch_list(url, rg_signature_have_keys(), count);
+    if (own_source(own, sizeof(own)))
+        return strncmp(own, "https://", 8) == 0 ? fetch_list(own, false, count) : "The address in apps/source.txt\nmust begin with https://";
+    const char *error = NULL;
+    for (size_t i = 0; i < RG_COUNT(built_in); i++)
+        if (!(error = fetch_list(built_in[i], rg_signature_have_keys(), count)))
+            break;
     return error;
 }
 
@@ -450,7 +528,7 @@ static void event_handler(gui_event_t event, tab_t *tab)
     if (event == TAB_INIT || event == TAB_REFRESH)
     {
         const char *error;
-        store->listed_count = RG_MAX(0, read_list(LIST_PATH, store->listed, EXTRAS_MAX, &error));
+        store->listed_count = RG_MAX(0, read_list(LIST_PATH, NULL, store->listed, EXTRAS_MAX, &error));
         find_installed();
         fill_tab(tab);
     }
