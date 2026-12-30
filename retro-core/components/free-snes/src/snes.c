@@ -475,6 +475,15 @@ void snes_set_region(Snes *snes, bool pal) {
  * with PSRAM with -mdisable-hardware-atomics, and GCC then turns the test and set
  * of an atomic_flag into a plain load and store, so both cores could hold it.
  * An exchange of 4 bytes calls ESP-IDF's __atomic_exchange_4, which locks. */
+#ifdef SNESSPEED /* what the main core loses to the sound: clocks spent waiting, and running it itself */
+#include <xtensa/hal.h>
+unsigned snes_speed_clocks[5];
+#define SPEED_CLOCK(name) unsigned name = xthal_get_ccount()
+#define SPEED_ADD(i, clocks) snes_speed_clocks[i] += (clocks)
+#else
+#define SPEED_CLOCK(name)
+#define SPEED_ADD(i, clocks)
+#endif
 static atomic_int apu_pending;
 static atomic_int apu_lock;
 void (*snes_apu_wake)(void);   /* set by the app when there is a helper */
@@ -494,9 +503,14 @@ void snes_catchupApu(Snes* snes) {
   if (snes->apu == NULL)
     return;
   int owed = snes_apuOwed(snes);
+  SPEED_CLOCK(start);
   while (atomic_exchange_explicit(&apu_lock, 1, memory_order_acquire)) {}
+  SPEED_CLOCK(locked);
   owed += atomic_exchange_explicit(&apu_pending, 0, memory_order_relaxed);
   apu_run(snes->apu, owed);
+  SPEED_CLOCK(done);
+  SPEED_ADD(0, locked - start);
+  SPEED_ADD(1, done - locked);
   atomic_store_explicit(&apu_lock, 0, memory_order_release);
 }
 
@@ -507,14 +521,15 @@ void snes_publishApu(Snes* snes) {
   snes_apu_wake();
 }
 
-/* The helper's work: small pieces, so that the main core never waits long */
+/* The helper's work: small pieces, so that the main core never waits long. Nothing that works for long may push the
+ * helper aside while it holds the lock, or the main core stands still all that time: see its priority in main_snes.c */
 bool snes_helpApu(Snes* snes) {
   if (atomic_load_explicit(&apu_pending, memory_order_acquire) <= 0)
     return false;
   if (atomic_exchange_explicit(&apu_lock, 1, memory_order_acquire))
     return false;
   int n = atomic_load_explicit(&apu_pending, memory_order_acquire);
-  if (n > 256) n = 256;
+  if (n > 64) n = 64;
   if (n > 0) {
     atomic_fetch_sub_explicit(&apu_pending, n, memory_order_relaxed);
     apu_run(snes->apu, n);

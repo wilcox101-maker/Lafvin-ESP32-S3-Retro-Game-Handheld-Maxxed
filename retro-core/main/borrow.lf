@@ -44,7 +44,9 @@ entries:
 archive: libfree-snes.a
 entries:
     * (default);
-        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_snes)
+        bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_snes),
+        text -> flash_text SURROUND(snes_code),
+        rodata -> flash_rodata SURROUND(snes_tables)
 
 [mapping:emulator_pinball]
 archive: libpinball.a
@@ -57,3 +59,10 @@ archive: libwinpin.a
 entries:
     * (default);
         bss -> dram0_bss ALIGN(4) ALIGN(4, post) SURROUND(emulator_winpin)
+
+# main_snes.c moves these to the PSRAM, see fast_code.h
+[mapping:screen]
+archive: libretro-go.a
+entries:
+    rg_display (default);
+        text -> flash_text SURROUND(screen_code)

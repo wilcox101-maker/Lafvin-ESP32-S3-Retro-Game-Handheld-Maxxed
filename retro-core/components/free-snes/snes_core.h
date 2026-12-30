@@ -35,7 +35,10 @@ void snes_core_reset(bool hard);
 
 // One frame. Without draw the picture stays as it is and only the time passes.
 void snes_core_frame(uint16_t *picture, int buttons, bool draw);
-// The frame's sound: call it once after every frame, also when it is not played
+// The frame's sound: call it once after every frame, also when it is not played. The sound chip makes this many samples
+// a frame; for another number some are left out or doubled, which is heard.
+#define SNES_CORE_SAMPLES_NTSC 534
+#define SNES_CORE_SAMPLES_PAL 640
 void snes_core_sound(int16_t *stereo, int samples);
 
 // The sound processor can run on another CPU core: wake is called every few lines, and the task it wakes calls

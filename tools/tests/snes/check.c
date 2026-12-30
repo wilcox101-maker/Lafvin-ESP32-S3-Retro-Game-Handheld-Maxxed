@@ -41,16 +41,17 @@ static void shot(int n)
 #define START 2166136261u
 static uint32_t play(int frames, uint32_t h)
 {
-    int16_t sound[2 * 533];
+    static int16_t sound[2 * SNES_CORE_SAMPLES_PAL];
+    int samples = snes_core_is_pal() ? SNES_CORE_SAMPLES_PAL : SNES_CORE_SAMPLES_NTSC;
     static uint16_t last[SNES_CORE_WIDTH * SNES_CORE_ROWS];
     for (; frames--; at++)
     {
         int k = at / 20 % 12; // Start, B, then right for a while
         snes_core_frame(picture, at <= 200 ? 0 : k == 0 ? SNES_PAD_START : k == 4 ? SNES_PAD_B : k > 6 ? SNES_PAD_RIGHT : 0, true);
-        snes_core_sound(sound, 266);
+        snes_core_sound(sound, samples);
         moving += memcmp(last, picture, sizeof(last)) != 0, memcpy(last, picture, sizeof(last));
         for (int i = 0; i < SNES_CORE_WIDTH * SNES_CORE_HEIGHT; i++) h = (h ^ picture[i]) * 16777619u;
-        for (int i = 0; i < 532; i++) h = (h ^ (uint16_t)sound[i]) * 16777619u;
+        for (int i = 0; i < samples * 2; i++) h = (h ^ (uint16_t)sound[i]) * 16777619u;
     }
     return h;
 }

@@ -2,6 +2,7 @@
 
 #ifndef SNES_OLD_CORE // see retro-core/CMakeLists.txt
 #include "borrow.h"
+#include "fast_code.h"
 #include <snes_core.h>
 #include <math.h>
 #ifdef ESP_PLATFORM
@@ -322,8 +323,24 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
+// The emulator is about 140 KB of code, over four times the instruction cache, and the second core draws the screen
+// through the same cache (names from borrow.lf)
+static void move_code(void)
+{
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    extern const char _snes_code_start[], _snes_code_end[], _snes_tables_start[], _snes_tables_end[];
+    extern const char _screen_code_start[], _screen_code_end[];
+    fast_code_add("the SNES core", _snes_code_start, _snes_code_end);
+    fast_code_add("the SNES core's tables", _snes_tables_start, _snes_tables_end);
+    fast_code_add("the screen's code", _screen_code_start, _screen_code_end);
+#endif
+}
+
 #ifdef SNESTEST
 #include "snes_selftest.h"
+#endif
+#ifdef SNESSPEED
+#include "snes_speedtest.h"
 #endif
 
 void snes_main(void)
@@ -362,19 +379,30 @@ void snes_main(void)
         rg_gui_alert(_("SNES"), problem);
         rg_system_exit();
     }
+    move_code();
 
-    // Without the helper the sound processor runs on this core too, only slower
-    rg_task_create("snes_sound", &helper_task, NULL, 3 * 1024, RG_TASK_PRIORITY_1, 1);
+    // Without the helper the sound processor runs on this core too, only slower. It goes before the screen's task
+    // (priority 6): that one works for milliseconds, and if it stopped the helper in the middle of a piece, this core
+    // would wait for both.
+    rg_task_create("snes_sound", &helper_task, NULL, 3 * 1024, RG_TASK_PRIORITY_7, 1);
 
     if (app->bootFlags & RG_BOOT_RESUME)
     {
         rg_emu_load_state(app->saveSlot);
     }
 
+    // The sound goes out at the rate the sound chip makes it: 534 samples a frame, 640 in PAL games. To fit it to
+    // 32000 a second one sample in 534 had to go, and that hole in every frame was heard as static under each tone.
     const int tickRate = snes_core_is_pal() ? 50 : 60;
-    int soundLeft = 0; // what a whole number of samples per frame leaves over
+    const int samples = snes_core_is_pal() ? SNES_CORE_SAMPLES_PAL : SNES_CORE_SAMPLES_NTSC;
     rg_system_set_tick_rate(tickRate);
+    app->sampleRate = samples * tickRate; // The menu's Speed goes by this
+    rg_audio_set_sample_rate(app->sampleRate);
     app->frameskip = 3;
+
+    // A drawn frame takes much longer than a skipped one. Two frames of sound carry the game over it; with less the
+    // sound runs dry, and that time is lost although the skipped frames after it have some to spare.
+    rg_audio_set_largest_submit(2 * samples);
 
     bool menuCancelled = false;
     bool menuPressed = false;
@@ -418,11 +446,15 @@ void snes_main(void)
         if (drawFrame)
         {
             slowFrame = !rg_display_sync(false);
+#ifdef SNESSPEED
+            int64_t submitTime = rg_system_timer();
+#endif
             rg_display_submit(currentUpdate, 0);
+#ifdef SNESSPEED
+            snes_speed_clocks[3] += (rg_system_timer() - submitTime) * 240;
+#endif
         }
 
-        int samples = (AUDIO_SAMPLE_RATE + soundLeft) / tickRate;
-        soundLeft = (AUDIO_SAMPLE_RATE + soundLeft) % tickRate;
         snes_core_sound((int16_t *)audioBuffer, samples);
         if (!apu_enabled)
             memset(audioBuffer, 0, samples * sizeof(rg_audio_sample_t));
@@ -433,6 +465,10 @@ void snes_main(void)
 
 #ifdef SNESTEST
         selftest_frame(currentUpdate, drawFrame, rg_system_timer() - startTime);
+#endif
+
+#ifdef SNESSPEED
+        speedtest_frame(drawFrame, rg_system_timer() - startTime, app->frameTime);
 #endif
 
         rg_audio_submit(audioBuffer, samples);

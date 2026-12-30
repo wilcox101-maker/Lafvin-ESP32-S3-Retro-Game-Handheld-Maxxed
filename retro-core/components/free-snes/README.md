@@ -20,7 +20,11 @@ No code was taken from Snes9x. The old app is `main/main_snes9x.c`, built only w
 - The chips' functions have no weak stand-ins any more (`cart.c`): with them the linker left the DSP-1 and others out of
   the kit's build, and Super Mario Kart stayed black.
 - The sound processor can run on the chip's second core (`snes.c`, `snes_publishApu`). Picture and sound stay the same to
-  the bit, because the main core waits wherever the two processors can see each other.
+  the bit, because the main core waits wherever the two processors can see each other. The helper goes before the task
+  that draws the screen; behind it, it was stopped for milliseconds with the lock in its hand.
+- The app plays all 534 samples a frame (640 in PAL games) at 32,040 a second. Taking 533 of them for 32,000 a second left
+  a hole in every frame, 19 dB under a tone of 2 kHz.
+- The kit's app runs the core from the PSRAM instead of the flash (`retro-core/main/fast_code.c`).
 - More than 10,000 cycles of sound processor time in one go are no longer dropped (`snes.c`).
 - The window calculation is our own (`ppu.c`, `PpuWindows_Calc`).
 - ExHiROM boards, over 4 MB (Trials of Mana, Tales of Phantasia), after LakeSnes's own later version (`cart.c`).
@@ -46,3 +50,4 @@ loaded: the app says so, and a new save renames the old file to `<name>.sav.snes
 `tools/tests/snes/build.sh` builds a PC program that plays a game without a window, prints one number for all its
 pictures and sound, and checks the save states; `all.sh` does that for a folder of games. 259 of 263 games ran that
 way for 3,000 pictures; the other four need the Super FX chip. `tools/lafvin/snes_qemu.py` runs the kit's app in Espressif's QEMU.
+On a console, a build with `SNESSPEED=1` prints where the time goes (`retro-core/main/snes_speedtest.h`).

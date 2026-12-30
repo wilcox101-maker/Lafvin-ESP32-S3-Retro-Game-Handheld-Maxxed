@@ -21,3 +21,7 @@ endif()
 if("$ENV{SNESTEST}" STREQUAL "1")
     component_compile_options(-DSNESTEST=1)
 endif()
+# SNESSPEED=1: for a real console, the serial port tells where the SNES's time goes, see snes_speedtest.h
+if("$ENV{SNESSPEED}" STREQUAL "1")
+    component_compile_options(-DSNESSPEED=1)
+endif()

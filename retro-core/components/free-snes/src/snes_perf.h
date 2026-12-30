@@ -14,6 +14,15 @@
  * Without SNES_PERF every macro compiles to nothing. */
 #pragma once
 
+#ifdef SNESSPEED /* LAFVIN kit: only the lines of the picture and the SA-1, for main/snes_speedtest.h */
+#include <xtensa/hal.h>
+extern unsigned snes_speed_clocks[5];
+#define snes_perf_ppu snes_speed_clocks[2]
+#define snes_perf_gsu snes_speed_clocks[4] /* the SA-1 */
+#define SNES_PERF_BEGIN(t)        unsigned t = xthal_get_ccount()
+#define SNES_PERF_END(acc, t)     ((acc) += xthal_get_ccount() - (t))
+#endif
+
 #ifdef SNES_PERF
 
 #include <stdint.h>
@@ -112,8 +121,10 @@ extern uint32_t snes_perf_spc_skips;
 
 #else
 
+#ifndef SNES_PERF_BEGIN
 #define SNES_PERF_BEGIN(t)        do { } while (0)
 #define SNES_PERF_END(acc, t)     do { } while (0)
+#endif
 #define SNES_PERF_DMA_BEGIN(t, a) do { } while (0)
 #define SNES_PERF_DMA_END(t, a)   do { } while (0)
 #define SNES_PERF_CPU_INC(c)      do { } while (0)
