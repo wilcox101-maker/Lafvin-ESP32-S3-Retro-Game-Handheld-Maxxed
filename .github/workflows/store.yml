@@ -1,0 +1,45 @@
+name: store
+
+# Checks the store list (store/apps.json) and the apps beside it whenever either changes, also in a pull request from
+# a stranger. "pull_request" gives such a run a token that can only read and no secrets; never make it
+# "pull_request_target". A pull request can change this check too, so read those files in it first. The site
+# checks the list again with a copy of its own (wilcox101-maker.github.io, tools/store.py).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+    - 'store/**'
+    - 'tools/lafvin/store_list.py'
+    - 'tools/lafvin/make_store_entry.py'
+    - 'tools/lafvin/store_signature.py'
+    - 'tools/lafvin/sign_store_list.py'
+    - 'tools/tests/*store_list*'
+    - 'launcher/main/extras.*'
+    - '.github/workflows/store.yml'
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
+
+    - name: Check the list and every app in it
+      run: python3 tools/lafvin/make_store_entry.py --check store/apps.json --official
+
+    - name: Hostile lists, also against the kit's own code
+      run: |
+        gcc -g -fsanitize=address,undefined -fno-sanitize-recover=all -DEXTRAS_HOST_TEST -Ilauncher/main -Icomponents/retro-go/libs/cJSON \
+          tools/tests/store_list_kit.c launcher/main/extras.c components/retro-go/libs/cJSON/cJSON.c -lm -o /tmp/store_list_kit
+        python3 tools/tests/test_store_list.py /tmp/store_list_kit
+
+    - name: The signing command, with keys made for this run
+      run: python3 tools/tests/test_sign_store_list.py
