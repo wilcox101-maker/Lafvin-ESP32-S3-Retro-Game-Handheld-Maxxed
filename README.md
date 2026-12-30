@@ -39,6 +39,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
+| System page: memory, card space, chip temperature, app sizes | No | Yes, MENU > System ([guide](docs/lafvin/system.md)) | Not tried; works on a PC |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
 | Install an update from the card | No | Yes, MENU in the launcher | Works |
 | Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases (none published yet) | No result yet |
@@ -113,7 +114,7 @@ These are PC and emulator pictures made with this firmware's own code, not photo
 
 ![Arcade games on the Scramble board](docs/lafvin/images/arcade-scramble-board.png)
 
-More: [looks and screen saver](docs/lafvin/looks.md), [arcade](docs/lafvin/arcade.md), [pinball](docs/lafvin/pinball.md),
+More: [looks and screen saver](docs/lafvin/looks.md), [System page](docs/lafvin/system.md), [arcade](docs/lafvin/arcade.md), [pinball](docs/lafvin/pinball.md),
 [Game Boy Advance](docs/lafvin/gba.md), [Tyrian](docs/lafvin/tyrian.md), [Commodore 64](docs/lafvin/c64.md). Games shown belong to their owners; none are included here.
 
 Everything about the board, the pins, the sources behind each change, and how to build and flash is in

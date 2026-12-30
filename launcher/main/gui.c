@@ -1090,14 +1090,20 @@ static void draw_systems(tab_t *current)
 
 void gui_redraw(void)
 {
-    rg_display_sync(true);
-    rg_gui_set_surface(gui.surface);
-
     if (gui.layout != rg_gui_get_look()) // Options > Theme changed the look
     {
         gui.layout = rg_gui_get_look();
         gui.layout_lines = 0;
     }
+
+    if (gui.page) // a page covers the launcher, also behind its own dialogs
+    {
+        gui.page();
+        return;
+    }
+
+    rg_display_sync(true);
+    rg_gui_set_surface(gui.surface);
 
     tab_t *tab = gui_get_current_tab();
     if (!tab)
@@ -1292,6 +1298,168 @@ void gui_draw_player(const gui_player_t *p)
 #ifdef RG_GUI_DUMP_FRAMES
     static int frame_number = 0;
     dump_frame("player", frame_number++);
+#endif
+    rg_display_submit(gui.surface, 0);
+}
+
+static void figures_terminal(const gui_figures_t *f)
+{
+    const rg_color_t black = C_BLACK, grey = RGB565(120, 120, 120), white = C_WHITE, magenta = RGB565(255, 85, 255);
+    const rg_color_t cyan = RGB565(85, 255, 255), yellow = RGB565(255, 255, 85);
+    const int user_font = rg_gui_use_font(1);
+    const rg_rect_t cell = rg_gui_draw_text(0, 0, 0, "M", 0, 0, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING | RG_TEXT_DUMMY_DRAW);
+    const int cw = RG_MAX(cell.width, 1), ch = cell.height + 1;
+    const int cols = RG_MIN(gui.width / cw, 90) - 2, right = cw * (cols + 1);
+    char buffer[128], rule[96];
+    int y = 4;
+
+    rg_gui_draw_rect(0, 0, gui.width, gui.height, 0, 0, black);
+    memset(rule, '-', cols);
+    rule[cols] = 0;
+    term_text(cw, y, f->title, magenta, black);
+    snprintf(buffer, sizeof(buffer), "%d/%d", f->page, f->pages);
+    term_text(right - (int)strlen(buffer) * cw, y, buffer, yellow, black);
+    y += ch;
+    term_text(cw, y, rule, grey, black);
+    y += ch;
+
+    // A blank line between the rows if there is room for it; one line a row if there isn't room for two
+    const int rows = (gui.height - y - ch * 2 - 4) / ch;
+    const int gap = f->meters_count * 3 + f->facts_count <= rows ? ch : 0;
+    const bool compact = f->meters_count * 2 + f->facts_count > rows;
+    for (int i = 0; i < f->meters_count; i++)
+    {
+        const gui_meter_t *m = &f->meters[i];
+        term_text(cw, y, m->label, white, black);
+        const int inner = compact ? RG_MAX(cols - 26, 4) : cols - 2, full = inner * RG_MAX(m->percent, 0) / 100;
+        if (!compact)
+        {
+            term_text(right - (int)strlen(m->value) * cw, y, m->value, cyan, black);
+            y += ch;
+        }
+        buffer[0] = '[';
+        for (int c = 0; c < inner; c++)
+            buffer[c + 1] = c < full ? '#' : '.';
+        strcpy(buffer + inner + 1, "]");
+        term_text(compact ? right - (inner + 7) * cw : cw, y, buffer, m->percent < 0 ? grey : magenta, black);
+        if (compact)
+        {
+            snprintf(buffer, sizeof(buffer), "%4d%%", m->percent);
+            term_text(right - cw * 5, y, m->percent < 0 ? "    -" : buffer, cyan, black);
+        }
+        y += ch + gap;
+    }
+    for (int i = 0; i < f->facts_count; i++, y += ch)
+    {
+        term_text(cw, y, f->facts[i].label, grey, black);
+        term_text(cw * 16, y, f->facts[i].value, white, black);
+    }
+
+    term_text(cw, gui.height - ch * 2 - 2, rule, grey, black);
+    term_text(cw, gui.height - ch - 2, f->hint, grey, black);
+    rg_gui_use_font(user_font);
+}
+
+#define FIGURES_BAR 5
+
+// Does everything fit a box of this size in the current font?
+static bool figures_fit(const gui_figures_t *f, int width, int height)
+{
+    #define WIDTH(text) (rg_gui_draw_text(0, 0, 0, (text), 0, 0, RG_TEXT_DUMMY_DRAW).width)
+    const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+    if (f->meters_count * (line + FIGURES_BAR + 2) + f->facts_count * line > height)
+        return false;
+    for (int i = 0; i < f->meters_count; i++)
+        if (WIDTH(f->meters[i].label) + WIDTH(f->meters[i].value) + 6 > width)
+            return false;
+    return true;
+    #undef WIDTH
+}
+
+// A page of figures, in the chosen look
+void gui_draw_figures(const gui_figures_t *f)
+{
+    rg_display_sync(true);
+    rg_gui_set_surface(gui.surface);
+    if (gui.layout == LAYOUT_TERMINAL)
+    {
+        figures_terminal(f);
+    }
+    else
+    {
+        const int W = gui.width, H = gui.height;
+        const int user_line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+        const int top = user_line * 2 + 8, foot = user_line + 7, box_x = 6, box_w = W - 12, box_h = H - foot - 5 - top;
+        const int x = box_x + 7, w = box_w - 14;
+        rg_color_t card, frame, ink, dim, accent, groove, head, hint;
+
+        if (gui.layout == LAYOUT_NEON)
+        {
+            card = RGB565(20, 8, 48), frame = head = RGB565(90, 250, 255), ink = C_WHITE, dim = hint = RGB565(214, 180, 255);
+            accent = RGB565(255, 40, 180), groove = RGB565(60, 30, 100);
+            neon_backdrop(0, H - foot);
+            rg_gui_draw_rect(0, H - foot, W, foot, 0, 0, card);
+            rg_gui_draw_rect(box_x + 3, top + 3, box_w, box_h, 0, 0, accent);
+        }
+        else if (gui.layout == LAYOUT_WHEEL)
+        {
+            card = frame = RGB565(244, 241, 234), ink = RGB565(28, 28, 28), dim = RGB565(110, 110, 110), hint = RGB565(160, 160, 160);
+            accent = head = RGB565(255, 204, 51), groove = RGB565(205, 200, 190);
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, RGB565(28, 28, 28));
+        }
+        else
+        {
+            card = C_BLACK, frame = groove = C_DIM_GRAY, ink = head = C_WHITE, dim = hint = C_DARK_GRAY, accent = C_FOREST_GREEN;
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, gui.theme->background);
+        }
+
+        char buffer[16];
+        snprintf(buffer, sizeof(buffer), "%d / %d", f->page, f->pages);
+        rg_gui_draw_text(box_x + 2, 4, 0, f->title, head, C_TRANSPARENT, RG_TEXT_BIGGER);
+        rg_gui_draw_text(W / 2, 4 + user_line / 2, W / 2 - box_x - 2, buffer, head, C_TRANSPARENT, RG_TEXT_ALIGN_RIGHT);
+        rg_gui_draw_text(box_x + 2, H - foot + 4, box_w, f->hint, hint, C_TRANSPARENT, 0);
+        rg_gui_draw_rect(box_x, top, box_w, box_h, 1, frame, card);
+
+        // The user's font, or the first smaller one that shows everything
+        static const int8_t fonts[] = {-1, 5, 3, 0}; // Vera 11, DejaVu 12, basic 8 (the lowest)
+        int user_font = -1;
+        for (size_t i = 0; i < RG_COUNT(fonts); i++)
+        {
+            const int previous = rg_gui_use_font(fonts[i]);
+            if (i == 0)
+                user_font = previous;
+            if (figures_fit(f, w, box_h - 8))
+                break;
+        }
+        const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+        const int rows = f->meters_count + f->facts_count;
+        const int spare = box_h - 8 - f->meters_count * (line + FIGURES_BAR + 2) - f->facts_count * line;
+        const int gap = rows > 0 ? RG_MAX(RG_MIN(spare / rows, 9), 0) : 0;
+        int y = top + 4;
+        for (int i = 0; i < f->meters_count; i++)
+        {
+            const gui_meter_t *m = &f->meters[i];
+            rg_gui_draw_text(x, y, w, m->label, ink, card, 0);
+            const int value_w = rg_gui_draw_text(0, 0, 0, m->value, 0, 0, RG_TEXT_DUMMY_DRAW).width;
+            rg_gui_draw_text(x + w - value_w, y, value_w, m->value, dim, card, 0);
+            y += line + 1;
+            rg_gui_draw_rect(x, y, w, FIGURES_BAR, 0, 0, groove);
+            const int full = w * RG_MIN(RG_MAX(m->percent, 0), 100) / 100;
+            if (full > 0)
+                rg_gui_draw_rect(x, y, full, FIGURES_BAR, 0, 0, accent);
+            y += FIGURES_BAR + 1 + gap;
+        }
+        for (int i = 0; i < f->facts_count; i++, y += line + gap)
+        {
+            rg_gui_draw_text(x, y, w / 3, f->facts[i].label, dim, card, 0);
+            rg_gui_draw_text(x + w / 3 + 4, y, w * 2 / 3 - 4, f->facts[i].value, ink, card, 0);
+        }
+        rg_gui_use_font(user_font);
+    }
+    rg_gui_set_surface(NULL);
+#ifdef RG_GUI_DUMP_FRAMES
+    static int frame_number = 0;
+    dump_frame("system", frame_number++);
 #endif
     rg_display_submit(gui.surface, 0);
 }
