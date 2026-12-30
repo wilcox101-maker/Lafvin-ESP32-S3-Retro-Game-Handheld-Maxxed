@@ -1,0 +1,15 @@
+# The player's variables go to the external memory, so that sharing an app costs the Mega Drive none
+# of its fast memory.
+[scheme:p8_extram]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+    data -> dram0_data
+
+[mapping:femto8]
+archive: libfemto8.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        * (p8_extram)
+    else:
+        * (default)

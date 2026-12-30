@@ -80,6 +80,7 @@ static const struct {const char *name; tab_group_t group;} tab_groups[] = {
     {"col",      GROUP_OTHERS},
     {"pce",      GROUP_OTHERS},
     {"lnx",      GROUP_OTHERS},
+    {"pico8",    GROUP_OTHERS},
     {"arc",      GROUP_ARCADE},
     {"pin",      GROUP_PINBALL},
     {"upb",      GROUP_PINBALL},
@@ -1604,6 +1605,12 @@ void gui_load_preview(tab_t *tab)
         {
             RG_LOGD("Looking for %s", path);
             gui_set_preview(tab, rg_surface_load_image_file(path, 0));
+            // A PICO-8 cart saved as a picture is its own cover
+            if (type == 0x3 && !tab->preview && strcmp(app->short_name, "pico8") == 0 && rg_extension_match(file->name, "png"))
+            {
+                snprintf(path, RG_PATH_MAX, "%s/%s", file->folder, file->name);
+                gui_set_preview(tab, rg_surface_load_image_file(path, 0));
+            }
             // if (!tab->preview && rg_storage_exists(path))
             //     errors++;
         }

@@ -1,8 +1,12 @@
 #include <rg_system.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <gwenesis.h>
+#ifdef RG_ENABLE_PICO8
+#include <pico8_app.h>
+#endif
 #include "mix.h"
 
 #define AUDIO_SAMPLE_RATE (53267)
@@ -213,6 +217,10 @@ void app_main(void)
     };
 
     app = rg_system_init(AUDIO_SAMPLE_RATE / 2, &handlers, NULL);
+#ifdef RG_ENABLE_PICO8
+    if (strcmp(app->configNs, "pico8") == 0)
+        pico8_main(); // never returns
+#endif
 
     yfm_enabled = rg_settings_get_number(NS_APP, SETTING_YFM_EMULATION, 1);
     sn76489_enabled = rg_settings_get_number(NS_APP, SETTING_SN76489_EMULATION, 1);
