@@ -18,7 +18,8 @@ The list is a file on the web, not part of the firmware, so it can grow without 
 `benchtested.dev/lafvin/stations.m3u`, and from `store/stations.m3u` in this repository when that can't be read. Each genre
 starts with a line `#EXTGRP:<genre>`, then two lines per station as below. Only stations go in that publish the MP3 address
 themselves, and none that asks not to be linked: SomaFM does (<https://somafm.com/linktous/>). Check a new list with
-`/tmp/test_station stations.m3u`, and play every address.
+`python3 tools/lafvin/station_list.py stations.m3u`, and play every address. It wants plain ASCII, one name and one address
+per station, and servers by name: a number, such as the address of someone's router, is refused.
 
 ## Your own list
 
