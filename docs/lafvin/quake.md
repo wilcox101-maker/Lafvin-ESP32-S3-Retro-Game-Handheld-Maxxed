@@ -3,10 +3,10 @@
 A new app, `quake`, runs id Software's Quake natively on the kit: it is the game's own engine rebuilt for this
 chip, not an emulator. You bring the game data.
 
-**State:** built for the kit and run in Espressif's QEMU emulator with the shareware episode. On the
-kit, 1.46-lafvin.17 stopped at the start: too little internal RAM was left in one piece for the game's stack. Later
-builds change that (see [Measured](#measured)) but have **not run on a kit yet**, so speed, sound quality and control
-feel are unknown.
+**State:** plays on the kit with 1.46-lafvin.18 (two levels, 21 to 49 frames a second, about 40 on average, no crash;
+bench row 119). 1.46-lafvin.17 stopped at the start for lack of internal RAM (see [Measured](#measured)). Save and
+load from the kit's menu, Save & Quit with Resume, and Quit work there too. Quake's own save menu has only run in
+Espressif's QEMU emulator (rows 120 to 122).
 
 The app has its own slot, `quake`, 1.5 MB at 0xC90000, straight after `gbsp`; every other app keeps its place. A kit
 whose flash was laid out before this slot existed needs **one flash over USB**: the updater refuses an image with a
