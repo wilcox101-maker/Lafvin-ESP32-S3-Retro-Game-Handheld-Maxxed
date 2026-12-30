@@ -48,7 +48,7 @@ void app_main(void)
         else if (info.signature == RG_UPDATE_NOT_SIGNED && !(app->bootFlags & RG_BOOT_UNSIGNED) && !rg_recovery_allow_unsigned())
             error = "The file is not signed.\nNothing was installed from it.";
         else
-            error = rg_update_write_apps(path, NULL, RG_PROJECT_APP, &progress);
+            error = rg_update_write_apps(path, NULL, app->name, &progress);
 
         rg_display_clear(C_BLACK);
         if (!error)

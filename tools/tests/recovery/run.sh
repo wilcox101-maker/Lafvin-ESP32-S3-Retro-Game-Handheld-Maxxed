@@ -58,7 +58,7 @@ count() { grep -ac "$1" "$OUT/$CASE.log"; }
 expect() { grep -aqE "$1" "$OUT/$CASE.log" || { echo "  $CASE: missing: $1"; BAD=1; }; }
 never() { ! grep -aqE "$1" "$OUT/$CASE.log" || { echo "  $CASE: must not come: $1"; BAD=1; }; }
 prepare() { cp "$OUT/$1.img" "$OUT/old.img"; python "$HERE/flash.py" make $2; : > "$OUT/$CASE.log"; }
-flash_is() { python "$HERE/flash.py" state | tee "$OUT/$CASE.state"; ! grep -q " [No?=]*[$1]" "$OUT/$CASE.state" || { echo "  $CASE: $2"; BAD=1; }; }
+flash_is() { python "$HERE/flash.py" state | tee "$OUT/$CASE.state"; ! grep -v "${3:-^$}" "$OUT/$CASE.state" | grep -q " [No?=]*[$1]" || { echo "  $CASE: $2"; BAD=1; }; }
 is_new() { flash_is "o?" "not all of it is new"; }
 is_old() { flash_is "N?" "something was written"; }
 
@@ -72,7 +72,8 @@ for CASE in ${@:-whole signed stranger cut damaged crash proven}; do
         python "$HERE/flash.py" card-out; runs "TOO MANY" 6 40; expect "There is no firmware on the card"
         python "$HERE/flash.py" card-in; runs "^launcher new" 25 60; expect "^launcher new"; is_new;;
     damaged) prepare plain main; python "$HERE/flash.py" break; runs "^launcher new" 25 60
-        expect "Checksum failed"; expect "^retro-core old"; expect "^launcher new"; is_new;;
+        expect "Checksum failed"; expect "^retro-core old"; expect "^launcher new"
+        flash_is "o?" "not all of it is new" "^updater";; # that app can't check a signature, so it leaves the updater to itself
     crash) # the count is in memory that only a restart inside one run keeps, so QEMU has to live through them
         for try in 1 2 3 4 5 6 7 8 9 10; do
             prepare crash main; start "TOO MANY|^launcher new|DIALOG Recovery mode . Try the launcher again" 90
