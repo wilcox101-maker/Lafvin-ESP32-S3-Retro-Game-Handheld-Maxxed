@@ -9,9 +9,11 @@ import json
 import os
 import pty
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../lafvin")
 STORE = os.path.join(TOOLS, "../../store")
@@ -117,6 +119,47 @@ with tempfile.TemporaryDirectory() as work:
     check(not tool.signature_ok(second, first_sig, pems), "the signature of another list is no good")
     check(not any(tool.signature_ok(second, bad, pems) for bad in (b"", b"\n", b"x", b"AAAA", second_sig * 2, second_sig[:-6], b"A" * 5000)), "a damaged signature is no good")
 
+    # Firmware images, laid out as tools/mkfw.py does: a partition table with one app, and that app
+    table = struct.pack("<2sBBII16sI", b"\xaa\x50", 0, 0x10, 0x10000, 0x10000, b"launcher", 0).ljust(0xC00, b"\xff")
+    flash = b"\xff" * 0x8000 + table + b"\xff" * 0x7400 + bytes(range(256)) * 256
+    def image(version=b"1.0.20", target=tool.KIT.encode(), body=None):
+        body = body or flash
+        footer = struct.pack("<8s28s28s28sII", b"RG_IMG_0", b"ReMaxxed", version, target, 1798700000, zlib.crc32(body))
+        return body + footer.ljust(256, b"\xff")
+
+    def refused(data):
+        tool.write(img, data)
+        return typed("--keys", keys, "verify-image", img)[0] != 0
+
+    img = os.path.join(work, "test.img")
+    plain = image()
+    args = ("--keys", keys, "sign-image", img, "--key")
+    check(refused(plain), "an unsigned image doesn't verify")
+    check(typed(*args, main_key, answer="no")[0] and tool.read(img) == plain, "without a yes the image stays as it was")
+    check(typed(*args, stranger)[0] and tool.read(img) == plain, "nor is it signed with a stranger's key")
+    code, screen = typed(*args, main_key)
+    good_image = tool.read(img)
+    check(code == 0 and "1.0.20" in screen and len(good_image) == len(plain) and good_image[:-156] == plain[:-156], "an image is signed, and only its empty end is used")
+    check(typed("--keys", keys, "verify-image", img)[0] == 0, "and verifies")
+    check(typed(*args, main_key)[0] and tool.read(img) == good_image, "it isn't signed twice")
+    tool.write(img, plain)
+    typed(*args, spare_key)
+    spare_image = tool.read(img)
+    check(not refused(spare_image), "the spare key signs images too")
+    end = good_image[-156:]
+    body_changed = image(body=flash[:-1] + b"\0")[:-156] + end
+    version_changed = image(version=b"9.9.99")[:-156] + end
+    foreign = bytearray(plain)
+    raw_sig = base64.b64decode(signed_with(stranger, plain[:-156], tool.IMAGE_CONTEXT))
+    foreign[-156:] = (b"SIG1" + bytes([len(raw_sig)]) + raw_sig).ljust(156, b"\xff")
+    raw_sig = base64.b64decode(signed_with(main_key, plain[:-156]))
+    as_list = plain[:-156] + (b"SIG1" + bytes([len(raw_sig)]) + raw_sig).ljust(156, b"\xff")
+    bad_images = {"changed": body_changed, "version": version_changed, "stranger": bytes(foreign), "list-context": as_list, "unsigned": plain,
+                  "length-0": good_image[:-152] + b"\0" + good_image[-151:], "length-255": good_image[:-152] + b"\xff" + good_image[-151:],
+                  "after-signature": good_image[:-1] + b"x", "zeros-for-end": plain[:-156] + bytes(156), "other-kit": image(target=b"other")[:-156] + end}
+    for name, data in bad_images.items():
+        check(refused(data), "image refused: %s" % name)
+
     h = os.path.join(work, "store_keys.h")
     check(typed("--keys", keys, "header", h)[0] == 0 and tool.read(h).count(b"0x") == 182, "the keys as C")
 
@@ -129,7 +172,8 @@ with tempfile.TemporaryDirectory() as work:
                            "bad-stranger.json": second, "bad-stranger.json.sig": forged, "bad-context.json": second, "bad-context.json.sig": bare,
                            "bad-line-ends.json": padded, "bad-line-ends.json.sig": second_sig, "bad-empty-sig.json": second, "bad-empty-sig.json.sig": b"",
                            "bad-cut-sig.json": second, "bad-cut-sig.json.sig": second_sig[:40], "bad-long-sig.json": second,
-                           "bad-long-sig.json.sig": b"A" * 5000, "store_keys.h": tool.read(h)}.items():
+                           "bad-long-sig.json.sig": b"A" * 5000, "good-main.img": good_image, "good-spare.img": spare_image,
+                           **{"bad-%s.img" % n: d for n, d in bad_images.items()}, "store_keys.h": tool.read(h)}.items():
             tool.write(os.path.join(out, name), data)
 
 print("%d failed" % failures)

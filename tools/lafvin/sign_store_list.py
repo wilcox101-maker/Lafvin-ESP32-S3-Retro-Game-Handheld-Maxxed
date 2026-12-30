@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Signs the store list of extra apps, so that kits can tell it from a forged one. Guide: docs/lafvin/signing.md. MIT licence.
+"""Signs the store list of extra apps and firmware images, so that kits can tell them from forged ones. Guide: docs/lafvin/signing.md. MIT licence.
 
   sign_store_list.py new-key FOLDER          makes your two keys (main and spare), each with a passphrase
   sign_store_list.py sign --key FILE         shows what changed, asks, then signs store/apps.json
   sign_store_list.py verify [--list FILE]    checks a signed list with the public keys in store/keys
+  sign_store_list.py sign-image --key FILE IMAGE.img     shows what the image says it is, asks, then puts a signature in it
+  sign_store_list.py verify-image IMAGE.img
   sign_store_list.py header FILE.h           writes the public keys as C, for the firmware
 
-Only new-key and sign need a private key, and both run on the owner's own computer. A private key never goes into the
+Only new-key, sign and sign-image need a private key, and they run on the owner's own computer. A private key never goes into the
 repository: this script refuses to put one there. Needs Python 3 and OpenSSL (on Windows the one in Git for Windows).
 """
 import argparse
@@ -17,10 +19,12 @@ import os
 import re
 import sys
 import tempfile
+import time
+import zlib
 
 from make_store_entry import check_list
-from store_list import BadList, read_list
-from store_signature import CONTEXT, NAMES, SIG_MAX, Trouble, key_files, public_der, run, signature_ok
+from store_list import KIT, BadList, read_list
+from store_signature import CONTEXT, IMAGE_CONTEXT, NAMES, SIG_MAX, Trouble, der_ok, key_files, public_der, run, signature_ok
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../.."))
 LIST = os.path.join(ROOT, "store", "apps.json")
@@ -111,12 +115,23 @@ def set_number(raw, number):
     return text.encode("utf-8")
 
 
-def sign(key, path, keys, answer=None):
-    pems = key_files(keys)
+def check_key(key):
     if inside(key, ROOT):
         raise Trouble("This private key lies in the repository. Move it out before anything else.")
     if b"ENCRYPTED" not in read(key):
         raise Trouble("This key has no passphrase. Make keys with new-key.")
+
+
+def make_signature(key, message):
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "message")
+        write(path, message)
+        return run("dgst", "-sha256", "-sign", key, path, ask=True)
+
+
+def sign(key, path, keys):
+    pems = key_files(keys)
+    check_key(key)
     count = check_list(path, False, True)
     raw = read(path)
     apps, number = read_list(raw, True), json.loads(raw).get("number", 0)
@@ -133,14 +148,11 @@ def sign(key, path, keys, answer=None):
     print("List number %d, %d apps. Since the last signed list:\n" % (number, count))
     print("\n".join("  " + line for line in lines) or "  no change to the apps")
     print("\nSigning tells every kit that you stand behind these apps.")
-    if (answer or input)("Type yes to sign: ").strip().lower() != "yes":
+    if input("Type yes to sign: ").strip().lower() != "yes":
         raise Trouble("Nothing was signed.")
     raw = set_number(raw, number)
     read_list(raw, True)
-    with tempfile.TemporaryDirectory() as folder:
-        message = os.path.join(folder, "message")
-        write(message, CONTEXT + raw)
-        signature = run("dgst", "-sha256", "-sign", key, message, ask=True)
+    signature = make_signature(key, CONTEXT + raw)
     text = base64.b64encode(signature) + b"\n"
     if not signature_ok(raw, text, pems):
         raise Trouble("This key doesn't belong to the public keys in %s. Nothing was changed." % keys)
@@ -161,8 +173,70 @@ def verify(path, keys):
     print("Good signature: list number %d, %d apps." % (number, len(apps)))
 
 
+# A firmware image ends with 256 bytes (tools/mkfw.py): "RG_IMG_0", name, version and target of 28 bytes each, time, CRC-32 of
+# everything before them. That is 100 bytes; the rest is 0xFF, and the signature goes there: "SIG1", its length in one byte,
+# the signature (DER), 0xFF again. Older firmware looks at the first 100 bytes only, so it takes a signed image as well.
+FOOTER, SIGNED_PART, SIG_MARK = 256, 100, b"SIG1"
+IMAGE_MAX = 16 << 20
+
+
+def read_image(path):
+    """The image, its signature if it has one, and what its footer says"""
+    data = read(path, IMAGE_MAX + FOOTER + 1)
+    footer = data[-FOOTER:]
+    if len(data) > IMAGE_MAX + FOOTER or len(data) < 0x8C00 + FOOTER or footer[:8] != b"RG_IMG_0":
+        raise Trouble("This is not a firmware image.")
+    name, version, target = (footer[at:at + 28].split(b"\0")[0].decode("utf-8", "replace") for at in (8, 36, 64))
+    if target != KIT:
+        raise Trouble("This image is for another device: %s" % ascii(target))
+    if zlib.crc32(data[:-FOOTER]) != int.from_bytes(footer[96:100], "little"):
+        raise Trouble("The image is damaged (checksum).")
+    rest, signature = footer[SIGNED_PART:], None
+    if rest[:4] == SIG_MARK:
+        signature = rest[5:5 + rest[4]]
+        if not 8 <= rest[4] <= 72 or rest[5 + rest[4]:].strip(b"\xff"):
+            raise Trouble("The signature in the image is damaged.")
+    elif rest.strip(b"\xff"):
+        raise Trouble("There is something unknown at the end of the image.")
+    return data, signature, {"name": name, "version": version, "time": int.from_bytes(footer[92:96], "little")}
+
+
+def image_ok(data, signature, pems):
+    return bool(signature) and der_ok(IMAGE_CONTEXT, data[:len(data) - FOOTER + SIGNED_PART], signature, pems)
+
+
+def sign_image(key, path, keys):
+    pems = key_files(keys)
+    check_key(key)
+    data, signature, info = read_image(path)
+    if signature:
+        raise Trouble("This image is signed already%s." % ("" if image_ok(data, signature, pems) else ", but NOT with your keys"))
+    print("Name      %s\nVersion   %s\nBuilt     %s UTC\nSize      %s bytes\nSHA-256   %s" % (
+        ascii(info["name"])[1:-1], ascii(info["version"])[1:-1], time.strftime("%Y-%m-%d %H:%M", time.gmtime(info["time"])),
+        format(len(data), ","), hashlib.sha256(data).hexdigest()))
+    print("\nSigning tells every kit that this firmware comes from you.")
+    if input("Type yes to sign: ").strip().lower() != "yes":
+        raise Trouble("Nothing was signed.")
+    signature = make_signature(key, IMAGE_CONTEXT + data[:len(data) - FOOTER + SIGNED_PART])
+    rest = SIG_MARK + bytes([len(signature)]) + signature
+    signed = data[:len(data) - FOOTER + SIGNED_PART] + rest.ljust(FOOTER - SIGNED_PART, b"\xff")
+    if len(signature) > 72 or not image_ok(signed, signature, pems):
+        raise Trouble("This key doesn't belong to the public keys in %s. Nothing was changed." % keys)
+    write(path, signed)
+    print("Signed. SHA-256 of the file is now\n          %s" % hashlib.sha256(signed).hexdigest())
+
+
+def verify_image(path, keys):
+    data, signature, info = read_image(path)
+    if not signature:
+        raise Trouble("This image is NOT signed.")
+    if not image_ok(data, signature, key_files(keys)):
+        raise Trouble("The signature does NOT fit this image.")
+    print("Good signature: %s" % ascii(info["version"])[1:-1])
+
+
 def header(out, keys):
-    lines = ["// Public keys for the store list, made by tools/lafvin/sign_store_list.py header. Do not edit.", "#pragma once", "",
+    lines = ["// Public keys for the store list and firmware images, made by tools/lafvin/sign_store_list.py header. Do not edit.", "#pragma once", "",
              "#include <stdint.h>", "", "#define STORE_KEYS_COUNT %d" % len(NAMES), "",
              "static const uint8_t store_keys[STORE_KEYS_COUNT][91] = { // DER, SubjectPublicKeyInfo, P-256"]
     for name, pem in zip(NAMES, key_files(keys)):
@@ -182,6 +256,10 @@ def main():
     p.add_argument("--key", required=True)
     p.add_argument("--list", default=LIST)
     sub.add_parser("verify").add_argument("--list", default=LIST)
+    p = sub.add_parser("sign-image")
+    p.add_argument("--key", required=True)
+    p.add_argument("image")
+    sub.add_parser("verify-image").add_argument("image")
     sub.add_parser("header").add_argument("file")
     args = parser.parse_args()
     try:
@@ -191,6 +269,10 @@ def main():
             sign(args.key, args.list, args.keys)
         elif args.what == "verify":
             verify(args.list, args.keys)
+        elif args.what == "sign-image":
+            sign_image(args.key, args.image, args.keys)
+        elif args.what == "verify-image":
+            verify_image(args.image, args.keys)
         else:
             header(args.file, args.keys)
     except (Trouble, BadList, ValueError, OSError) as e:
