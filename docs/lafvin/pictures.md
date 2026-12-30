@@ -21,7 +21,7 @@ slide show.
 - Progressive JPEG files, which some websites use, can't be shown: save them as baseline JPEG first.
 - Interlaced PNG files, which are rare, up to 1 million pixels. Other PNG files and JPEG files have no such limit, but a file of
   several megabytes takes some seconds: the card reads about 1 MB a second.
-- See-through parts of a PNG file show grey.
+- See-through parts of a PNG file show light grey.
 
 ## How it fits
 

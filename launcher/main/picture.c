@@ -238,7 +238,7 @@ static inline void fit_add_row(const fit_t *fit, int y, const uint8_t *rgba)
     cell_t *row = fit_row(fit, y);
     for (int x = 0; x < fit->source_width; x++, rgba += 4)
     {
-        const int solid = rgba[3], back = (255 - solid) * 96; // see-through parts go to grey: black drawings show on it too
+        const int solid = rgba[3], back = (255 - solid) * 192; // see-through parts go to light grey: most drawings are dark
         fit_add(&row[fit->columns[x]], (rgba[0] * solid + back) / 255, (rgba[1] * solid + back) / 255, (rgba[2] * solid + back) / 255);
     }
 }
