@@ -13,6 +13,10 @@ void media_path(const tab_t *tab, int index, char *out, size_t size);
 int media_find(const tab_t *tab, int index, int direction); // next file from this place on (itself included), or -1
 int media_count(const tab_t *tab, int last);                // files up to and including this place
 
+// Fast memory if there is enough of it, or else PSRAM, or NULL. Wi-Fi, a safe connection (33 KB for one, seen on a kit) and
+// the card reader need fast memory too and fail without it, so that some always stays free.
+void *media_alloc_fast(size_t size);
+
 // The players' keys. Fill in held and swallow with rg_input_read_gamepad() first, so that the key that started the player
 // does nothing in it.
 typedef struct

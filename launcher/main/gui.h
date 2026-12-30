@@ -174,6 +174,8 @@ typedef struct {
     int position, duration; // seconds, duration 0 = unknown
     int volume;          // percent
     bool paused;
+    const char *status;  // instead of "Playing", or NULL
+    bool is_radio;       // there is no place in it to go to
 } gui_player_t;
 
 extern retro_gui_t gui;
@@ -208,7 +210,7 @@ void gui_draw_player(const gui_player_t *player);
 #ifdef RG_GUI_DUMP_FRAMES
 void gui_dump_surface(const char *prefix, const rg_surface_t *surface);
 #endif
-void gui_draw_picture_bar(rg_surface_t *picture, const char *title, const char *note);
+void gui_draw_video_bar(rg_surface_t *picture, const char *title, const char *note, int position, int duration);
 void gui_set_preview(tab_t *tab, rg_image_t *preview);
 void gui_load_preview(tab_t *tab);
 void gui_draw_background(tab_t *tab, int shade);
