@@ -11,6 +11,9 @@ on:
     - 'launcher/main/extras.*'
     - '.github/workflows/extras.yml'
 
+permissions:
+  contents: read
+
 jobs:
   apps:
     runs-on: ubuntu-latest
