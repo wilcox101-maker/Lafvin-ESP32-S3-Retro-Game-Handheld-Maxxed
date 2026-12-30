@@ -337,7 +337,9 @@ static void install(tab_t *tab, const extra_t *listed)
         gui_save_config();
         rg_system_restart(); // tabs are only made at the start
     }
-    rg_gui_alert("Installed", app.name);
+    snprintf(message, sizeof(message), "%s is installed.\nOpen it now?", app.name);
+    if (rg_gui_confirm("Installed", message, true))
+        store_start_app(app.id, NULL);
 }
 #endif
 
@@ -403,7 +405,7 @@ static void show_app(tab_t *tab, int row)
     if (update)
         snprintf(version, sizeof(version), "%s, new: %s (%d KB)", installed->version, listed->version, (int)(listed->size / 1024));
     else
-        snprintf(version, sizeof(version), "%s (%d KB)", app->version, (int)(app->size / 1024));
+        snprintf(version, sizeof(version), "%s (%d KB), %sinstalled", app->version, (int)(app->size / 1024), installed ? "" : "not ");
 
     wrap(about, sizeof(about), app->about);
 
@@ -412,15 +414,15 @@ static void show_app(tab_t *tab, int row)
         {0, "", NULL, app->about[0] ? RG_DIALOG_FLAG_MESSAGE : RG_DIALOG_FLAG_HIDDEN, NULL},
         {0, "Version", version, RG_DIALOG_FLAG_MESSAGE, NULL},
         {0, "Licence", (char *)app->licence, RG_DIALOG_FLAG_MESSAGE, NULL},
-        {0, "Source", (char *)app->source + 8, RG_DIALOG_FLAG_MESSAGE, NULL}, // without https://
         RG_DIALOG_SEPARATOR,
-        {1, "Start", NULL, installed && !app->folder[0] ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
+        {1, "Open", NULL, installed && !app->folder[0] ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
         {2, update ? "Update" : "Install", NULL, listed && (update || !installed) ? can_install : RG_DIALOG_FLAG_HIDDEN, NULL},
         {3, "Remove", NULL, installed ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
+        {5, "Where it comes from", NULL, RG_DIALOG_FLAG_NORMAL, NULL}, // an address of several lines pushed the rest off the screen
         {4, _("Close"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_END,
     };
-    const int start = installed && !app->folder[0] ? 6 : listed && (update || !installed) ? 7 : 9;
+    const int start = installed && !app->folder[0] ? 5 : listed && (update || !installed) ? 6 : 9;
     switch (rg_gui_dialog(app->name, options, start))
     {
     case 1:
@@ -433,6 +435,9 @@ static void show_app(tab_t *tab, int row)
 #endif
     case 3:
         uninstall(tab, installed);
+        break;
+    case 5:
+        rg_gui_alert(app->name, app->source);
         break;
     }
 }
@@ -515,11 +520,12 @@ const char *store_prepare_app(const char *id, const char *game)
 
 void store_start_app(const char *id, const char *game)
 {
+    gui_save_config(); // so that the launcher comes back to this page, as it does after a game
     const char *error = store_prepare_app(id, game);
     gui_redraw();
     if (error)
     {
-        rg_gui_alert("Not started", error);
+        rg_gui_alert("Not opened", error);
         return;
     }
     rg_system_switch_app(EXTRAS_PARTITION, NULL, NULL, 0);

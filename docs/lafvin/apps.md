@@ -14,8 +14,9 @@ list says so for each app until it has.
 
 1. Switch Wi-Fi on (Options > Wi-Fi), open Apps and choose **[Refresh the list]**. The list is kept on the card, so the
    tab also works without Wi-Fi later.
-2. Choose an app to see its version, licence and source. **Install** asks once more, then downloads and checks it.
-3. An app without games of its own starts from this page. An app that plays games gets a tab of its own after the
+2. Choose an app to see whether it is on the kit, its version, licence and source. **Install** asks once more, downloads
+   and checks it, and offers to open it.
+3. **Open** starts an installed app that has no games of its own, and leaving it comes back to this page. An app that plays games gets a tab of its own after the
    launcher has started again; put your own games in the folder it names.
 4. **Remove** deletes the app. Games and saves stay.
 
