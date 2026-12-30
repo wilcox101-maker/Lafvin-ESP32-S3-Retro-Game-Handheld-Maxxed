@@ -10,6 +10,7 @@
 #include "pinball.h"
 #include "render.h"
 #include "Sound.h"
+#include "surround.h"
 #include "spacecadet.h"
 #include "ft_text.h"
 
@@ -68,6 +69,8 @@ static uint32_t spread[256];
 static uint16_t col_src[PIN_OUT_WIDTH], row_src[PIN_OUT_HEIGHT];
 static uint8_t col_w[PIN_OUT_WIDTH], row_w[PIN_OUT_HEIGHT];
 static int out_w, out_h, out_top;
+// The rows above and below the game's picture, drawn once
+static std::vector<uint16_t> bands;
 
 static void scale_tables(int w, int h)
 {
@@ -91,6 +94,22 @@ static void scale_tables(int w, int h)
 		pos = std::max(0, std::min(pos, (h - 2) * 8));
 		row_src[y] = static_cast<uint16_t>(pos / 8);
 		row_w[y] = static_cast<uint8_t>(pos % 8);
+	}
+	bands.assign(PIN_OUT_WIDTH * (PIN_OUT_HEIGHT - out_h), 0);
+	if (!surround::picture)
+		return;
+	auto at = bands.begin();
+	for (int y = 0; y < PIN_OUT_HEIGHT; y++)
+	{
+		if (y >= out_top && y < out_top + out_h)
+			continue;
+		for (int x = 0; x < PIN_OUT_WIDTH; x++)
+		{
+			auto c = surround::colour((2 * x + 1) * w / (2 * out_w), (y - out_top) * h / out_h).rgba;
+			int nudge = (x ^ y) & 1 ? 3 : 0;
+			auto c565 = std::min(c.Red + nudge, 255) >> 3 << 11 | std::min(c.Green + nudge / 2, 255) >> 2 << 5 | std::min(c.Blue + nudge, 255) >> 3;
+			*at++ = static_cast<uint16_t>(c565 << 8 | c565 >> 8);
+		}
 	}
 }
 
@@ -198,8 +217,9 @@ const uint32_t* pin_palette(void)
 void pin_scale(uint16_t* out)
 {
 	auto screen = render::vscreen;
-	memset(out, 0, PIN_OUT_WIDTH * out_top * 2);
-	memset(out + PIN_OUT_WIDTH * (out_top + out_h), 0, PIN_OUT_WIDTH * (PIN_OUT_HEIGHT - out_top - out_h) * 2);
+	memcpy(out, bands.data(), PIN_OUT_WIDTH * out_top * 2);
+	memcpy(out + PIN_OUT_WIDTH * (out_top + out_h), bands.data() + PIN_OUT_WIDTH * out_top,
+	       PIN_OUT_WIDTH * (PIN_OUT_HEIGHT - out_top - out_h) * 2);
 	out += PIN_OUT_WIDTH * out_top;
 	for (int y = 0; y < out_h; y++)
 	{
