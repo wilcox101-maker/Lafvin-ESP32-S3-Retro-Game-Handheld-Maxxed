@@ -1,4 +1,4 @@
-// The tabs that list a folder of music or video files: folders inside it, sorting, and what the players need to
+// The tabs that list a folder of music or picture files: folders inside it, sorting, and what the players need to
 // find the next file.
 #include <rg_system.h>
 #include <stdlib.h>

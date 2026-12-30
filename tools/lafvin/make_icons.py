@@ -197,19 +197,6 @@ def logo_music():
     return im
 
 
-def logo_video():
-    im, d = card("VIDEO", (40, 110, 60), "AVI", "1992")
-    d.rectangle([5, 15, 40, 38], fill=(30, 30, 38))                       # a piece of film
-    for x in range(7, 40, 5):
-        d.rectangle([x, 16, x + 2, 18], fill=(235, 235, 235))
-        d.rectangle([x, 35, x + 2, 37], fill=(235, 235, 235))
-    d.rectangle([9, 20, 36, 33], fill=(120, 200, 250))
-    d.rectangle([9, 29, 36, 33], fill=(90, 190, 90))
-    d.ellipse([30, 21, 34, 25], fill=(250, 210, 60))
-    d.polygon([(19, 21), (19, 32), (28, 26)], fill=(255, 255, 255))
-    return im
-
-
 def logo_pictures():
     im, d = card("PICS", (60, 80, 170), "JPG", "1999")
     d.rectangle([12, 13, 40, 33], fill=(150, 150, 160))                    # two prints, one on the other
@@ -218,20 +205,6 @@ def logo_pictures():
     d.ellipse([26, 20, 31, 25], fill=(250, 210, 60))
     d.polygon([(7, 35), (15, 24), (23, 35)], fill=(90, 120, 90))
     d.polygon([(17, 35), (25, 27), (33, 35)], fill=(60, 160, 80))
-    return im
-
-
-def logo_radio():
-    im, d = card("RADIO", (190, 90, 20), "FM", "1978")
-    d.line([(34, 21), (40, 12)], fill=(120, 120, 130))                     # aerial
-    d.rectangle([5, 21, 40, 39], fill=(150, 92, 50))                       # a set in a wooden case
-    d.rectangle([7, 23, 38, 37], fill=(236, 220, 186))
-    d.ellipse([8, 24, 20, 36], fill=(70, 60, 60))
-    d.ellipse([11, 27, 17, 33], fill=(120, 110, 105))
-    d.rectangle([23, 25, 36, 29], fill=(255, 250, 220))
-    d.line([(30, 25), (30, 29)], fill=(210, 40, 40))
-    d.ellipse([23, 32, 27, 36], fill=(110, 70, 40))
-    d.ellipse([32, 32, 36, 36], fill=(110, 70, 40))
     return im
 
 
@@ -271,9 +244,7 @@ def background(kind):
     base, shade = {"arc": ((142, 68, 173), (120, 52, 150)), "pin": ((22, 160, 133), (17, 135, 112)),
                    "quake": ((121, 85, 61), (98, 67, 47)),
                    "music": ((176, 58, 106), (150, 44, 88)),
-                   "video": ((60, 110, 150), (46, 90, 126)),
                    "pictures": ((70, 90, 170), (54, 70, 142)),
-                   "radio": ((180, 100, 50), (152, 82, 40)),
                    "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
     d = ImageDraw.Draw(big)
@@ -298,23 +269,12 @@ def background(kind):
         d.polygon([(190, 110), (360, 80), (360, 135), (190, 165)], fill=shade)
         d.ellipse([120, 310, 214, 390], fill=shade)
         d.ellipse([266, 280, 360, 360], fill=shade)
-    elif kind == "video":
-        d.rectangle([90, 110, 390, 370], fill=shade)
-        for x in range(104, 380, 42):
-            d.rectangle([x, 122, x + 22, 144], fill=base)
-            d.rectangle([x, 336, x + 22, 358], fill=base)
-        d.polygon([(200, 175), (200, 305), (310, 240)], fill=base)
     elif kind == "pictures":
         d.rectangle([90, 110, 390, 340], fill=shade)
         d.rectangle([106, 126, 374, 324], fill=base)
         d.ellipse([300, 146, 344, 190], fill=shade)
         d.polygon([(106, 324), (190, 200), (274, 324)], fill=shade)
         d.polygon([(230, 324), (302, 236), (374, 324)], fill=shade)
-    elif kind == "radio":
-        d.ellipse([222, 270, 258, 306], fill=shade)
-        for r in (70, 120, 170):
-            d.arc([240 - r, 288 - r, 240 + r, 288 + r], 215, 325, fill=shade, width=22)
-        d.polygon([(232, 300), (248, 300), (262, 390), (218, 390)], fill=shade)
     elif kind == "tyrian":
         d.polygon([(232, 60), (248, 60), (290, 210), (290, 360), (190, 360), (190, 210)], fill=shade)
         d.polygon([(175, 220), (175, 360), (70, 390), (70, 340)], fill=shade)
@@ -360,13 +320,7 @@ if __name__ == "__main__":
     save(logo_music(), "logo_music.png")
     save(banner("MUSIC"), "banner_music.png")
     save(background("music"), "background_music.png")
-    save(logo_video(), "logo_video.png")
-    save(banner("VIDEO"), "banner_video.png")
-    save(background("video"), "background_video.png")
     save(logo_pictures(), "logo_pictures.png")
     save(banner("PICTURES"), "banner_pictures.png")
     save(background("pictures"), "background_pictures.png")
-    save(logo_radio(), "logo_radio.png")
-    save(banner("RADIO"), "banner_radio.png")
-    save(background("radio"), "background_radio.png")
     save(background("tyrian"), "background_tyrian.png")

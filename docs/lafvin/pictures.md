@@ -27,6 +27,6 @@ slide show.
 
 - Each screen pixel is the average of the picture's pixels that fall on it. For photos of at least eight times the size
   shown, the averages of 8x8 pixels that a JPEG file already holds are used, which leaves out most of the decoding.
-- JPEG: [TJpgDec](http://elm-chan.org/fsw/tjpgd/), as in the [Video tab](video.md). PNG: LodePNG, which Retro-Go already has.
+- JPEG: [TJpgDec](http://elm-chan.org/fsw/tjpgd/). PNG: LodePNG, which Retro-Go already has.
 
 Host test: `tools/tests/test_picture.c`.

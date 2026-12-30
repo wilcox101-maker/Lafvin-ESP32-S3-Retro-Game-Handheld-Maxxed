@@ -49,8 +49,6 @@ typedef struct
     // Perform POST request
     const void *post_data;
     int post_len;
-    // Ask a radio station to put song titles in its stream (Icy-MetaData: 1)
-    bool icy_metadata;
 } rg_http_cfg_t;
 
 #define RG_HTTP_DEFAULT_CONFIG() \
@@ -68,9 +66,6 @@ typedef struct
     int content_length;
     int received_bytes;
     int redirections;
-    char content_type[32];
-    int icy_interval; // Bytes of sound between song titles, 0 = none
-    char icy_name[64];
     void *client;
 } rg_http_req_t;
 

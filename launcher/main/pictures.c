@@ -55,7 +55,7 @@ static void play(tab_t *tab, int index)
             if (bar || reason)
             {
                 snprintf(note, sizeof(note), "%d / %d", media_count(tab, index), total);
-                gui_draw_video_bar(surface, title, note, 0, -1);
+                gui_draw_picture_bar(surface, title, note);
             }
             show(surface);
             load = false;
