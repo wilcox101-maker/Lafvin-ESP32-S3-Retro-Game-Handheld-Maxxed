@@ -11,6 +11,8 @@ on:
     - 'store/**'
     - 'tools/lafvin/store_list.py'
     - 'tools/lafvin/make_store_entry.py'
+    - 'tools/lafvin/store_signature.py'
+    - 'tools/lafvin/sign_store_list.py'
     - 'tools/tests/*store_list*'
     - 'tools/lafvin/station_list.py'
     - 'tools/tests/*station*'
@@ -53,3 +55,6 @@ jobs:
         gcc -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ilauncher/main \
           tools/tests/test_station.c launcher/main/station.c -o /tmp/test_station
         /tmp/test_station
+
+    - name: The signing command, with keys made for this run
+      run: python3 tools/tests/test_sign_store_list.py

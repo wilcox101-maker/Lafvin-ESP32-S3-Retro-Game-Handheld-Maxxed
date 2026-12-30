@@ -39,7 +39,8 @@ empties the slot, which does no harm: the next start fills it from the card.
 | Copying to the slot | Every block is read back. The first sector is erased first and written last, so a copy cut short is not an app |
 | Before the restart | ESP-IDF checks the slot once more (`esp_ota_set_boot_partition`) |
 
-The list and the apps are only as trustworthy as the site and the GitHub repository they come from: there is no separate signature.
+The list and the apps are only as trustworthy as the site and the GitHub repository they come from: there is no separate signature
+yet; [the signed app list](signing.md) says how it will work.
 An app has the whole chip to itself, so it could write to the flash and the card. List only apps built from source
 that was read.
 
