@@ -37,3 +37,10 @@ It is built into the app only for the LAFVIN targets (`gwenesis/CMakeLists.txt`)
 ## Memory
 
 `linker.lf` puts the player's variables in external memory. Lua takes internal memory first, as long as 44 KB stay free.
+
+The game runs in its own task with a 24 KB stack (`P8_STACK`), which has to be one piece of internal memory. With 32 KB
+it could not start on the kit: 96 KB are free there, but in pieces of about 34 KB and less, and the two picture buffers
+took part of the largest. Those buffers are now in external memory, and `pico8_hold_memory()` keeps a piece for the
+stack before `rg_system_init` starts the Bluetooth pad's radio, which needs about 37 KB. That only happens
+for a PICO-8 cart, so the Mega Drive keeps its memory. Celeste uses about 5 KB of the stack; code nested
+about 70 calls deep through `foreach` or metatables ends in Lua's "C stack overflow".
