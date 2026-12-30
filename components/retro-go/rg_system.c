@@ -114,6 +114,14 @@ static const char *SETTING_AUTO_SLEEP = "AutoSleep";
 static int autoSleepMinutes = 0;
 static volatile bool sleepPending = false;
 
+#if defined(ESP_PLATFORM)
+// RESET starts the last game again, so a game that hangs while loading would come back for ever. This file on the
+// card names the game that is loading, and goes away with its first tick. (RTC memory can't hold it: RESET reads as a
+// power-on. ESP-IDF's app rollback works the same way: an app must report that it runs before it is trusted.)
+#define LOADING_FILE RG_BASE_PATH_CACHE "/loading.txt"
+static volatile bool loadingFilePresent = false;
+#endif
+
 #define logbuf_putc(buf, c) (buf)->console[(buf)->cursor++] = c, (buf)->cursor %= RG_LOGBUF_SIZE;
 #define logbuf_puts(buf, str) for (const char *ptr = str; *ptr; ptr++) logbuf_putc(buf, *ptr);
 
@@ -376,6 +384,14 @@ static void system_monitor_task(void *arg)
             }
         }
 
+    #if defined(ESP_PLATFORM)
+        if (loadingFilePresent && statistics.ticks > 0 && !exitCalled)
+        {
+            loadingFilePresent = false;
+            remove(LOADING_FILE);
+        }
+    #endif
+
         // Until its first tick the app is still starting. Resuming a Quake game takes longer than tickTimeout, and a
         // press of MENU in that time (natural after waking the console with it) isn't a request to quit.
         int64_t tickTimeout = statistics.ticks ? app.tickTimeout : RG_MAX(app.tickTimeout, START_TIMEOUT_US);
@@ -410,6 +426,37 @@ static void system_monitor_task(void *arg)
         }
     }
 }
+
+#if defined(ESP_PLATFORM)
+static bool check_loading_file(void)
+{
+    // The updater must always be started again, or an interrupted update could not finish
+    if (strcmp(RG_PROJECT_APP, RG_APP_LAUNCHER) == 0 || strcmp(RG_PROJECT_APP, "updater") == 0)
+        return true;
+
+    const char *game = app.bootArgs ?: app.configNs;
+    esp_reset_reason_t reason = esp_reset_reason();
+    bool unfinished = false;
+    void *data = NULL;
+    size_t size = 0;
+
+    // Starts from the launcher and wake-ups are the user's choice: always allowed
+    if (reason != ESP_RST_SW && reason != ESP_RST_DEEPSLEEP && rg_storage_exists(LOADING_FILE) &&
+        rg_storage_read_file(LOADING_FILE, &data, &size, 0))
+    {
+        unfinished = size == strlen(game) && memcmp(data, game, size) == 0;
+        free(data);
+    }
+
+    if (unfinished)
+    {
+        remove(LOADING_FILE);
+        return false;
+    }
+    loadingFilePresent = rg_storage_write_file(LOADING_FILE, game, strlen(game), 0);
+    return true;
+}
+#endif
 
 static void enter_recovery_mode(void)
 {
@@ -654,6 +701,16 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
         rg_gui_alert(_("File not found"), rg_basename(app.bootArgs));
         rg_system_exit();
     }
+
+#if defined(ESP_PLATFORM)
+    if (!check_loading_file())
+    {
+        const char *game = app.bootArgs ? rg_basename(app.bootArgs) : app.configNs;
+        RG_LOGE("Did not finish loading last time: '%s'", game);
+        rg_gui_alert(_("Game did not start"), game);
+        rg_system_exit();
+    }
+#endif
 
     update_memory_statistics();
     app.lowMemoryMode = statistics.totalMemoryExt == 0;

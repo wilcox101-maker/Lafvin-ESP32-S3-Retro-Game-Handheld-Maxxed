@@ -48,6 +48,7 @@ static void play(tab_t *tab, int index)
             const char *reason = picture_load(path, surface->data, gui.width, gui.height);
             if (reason)
             {
+                RG_LOGW("Can't show '%s' (%d bytes): %s", path, (int)rg_storage_stat(path).size, reason);
                 rg_gui_set_surface(surface);
                 rg_gui_draw_text(RG_GUI_CENTER, RG_GUI_CENTER, 0, _(reason), C_WHITE, C_BLACK, RG_TEXT_MULTILINE);
                 rg_gui_set_surface(NULL);
