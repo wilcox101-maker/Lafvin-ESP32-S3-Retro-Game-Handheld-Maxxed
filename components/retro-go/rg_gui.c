@@ -2315,6 +2315,29 @@ void rg_gui_options_menu(void)
     rg_audio_set_mute(false);
 }
 
+int rg_gui_get_quick_options(rg_gui_option_t *dest, int max)
+{
+    const rg_gui_option_t options[] = {
+        #if RG_SCREEN_BACKLIGHT
+        {0, _("Brightness"),    "-", RG_DIALOG_FLAG_NORMAL, &brightness_update_cb},
+        #endif
+        {0, _("Volume"),        "-", RG_DIALOG_FLAG_NORMAL, &volume_update_cb},
+        {0, _("Theme"),         "-", RG_DIALOG_FLAG_NORMAL, &theme_cb},
+        #ifdef RG_ENABLE_NETWORKING
+        {0, _("Wi-Fi enable"),  "-", RG_DIALOG_FLAG_NORMAL, &wifi_enable_cb},
+        #endif
+        #ifdef RG_BTPAD_AVAILABLE
+        {0, _("Bluetooth pad"), "-", RG_DIALOG_FLAG_NORMAL, &btpad_enable_cb},
+        #endif
+        #ifdef RG_SLEEP_WAKE_GPIO
+        {0, _("Auto sleep"),    "-", RG_DIALOG_FLAG_NORMAL, &auto_sleep_cb},
+        #endif
+    };
+    const int count = RG_MIN((int)RG_COUNT(options), max);
+    memcpy(dest, options, count * sizeof(*dest));
+    return count;
+}
+
 void rg_gui_about_menu(void)
 {
     const rg_app_t *app = rg_system_get_app();
