@@ -7,6 +7,8 @@
 #pragma once
 
 static unsigned st_frame;
+static volatile bool st_loaded;
+static bool is_fmsx_state(const char *filename);
 
 static uint32_t selftest_buttons(void)
 {
@@ -19,6 +21,25 @@ static uint32_t selftest_buttons(void)
         if (st_frame >= script[i].from && st_frame < script[i].to)
             down |= script[i].button;
     return down;
+}
+
+// A save of the old emulator: a new one must not destroy it, and loading it must end in a message
+static void selftest_write(const char *path)
+{
+    size_t size = 200000;
+    char *data = rg_alloc(size, MEM_SLOW);
+    memset(data, 0x55, size);
+    memcpy(data, "STE\032\003", 5);
+    rg_storage_mkdir(rg_dirname(path));
+    printf("MSXTEST old save written %d\n", rg_storage_write_file(path, data, size, 0));
+    free(data);
+}
+
+static void selftest_end(void *arg)
+{
+    rg_task_delay(4000); // By now the message is on the screen and waits for a button
+    printf("MSXTEST old save still there %d, message shown %d\n", is_fmsx_state(arg), !st_loaded);
+    printf("MSXTEST ALLDONE\n");
 }
 
 static void selftest_frame(const rg_surface_t *s, bool drawn, int work)
@@ -34,8 +55,15 @@ static void selftest_frame(const rg_surface_t *s, bool drawn, int work)
                (int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         sum[0] = sum[1] = count[0] = count[1] = worst = 0;
     }
+    if (st_frame == 1090)
+        selftest_write(rg_emu_get_path(RG_PATH_SAVE_STATE + 0, app->romPath));
     if (st_frame == 1100) // Save, go on, and come back: the pictures at 1100 and 1200 may then differ only by time
+    {
+        char kept[RG_PATH_MAX + 8];
+        snprintf(kept, sizeof(kept), "%s.fmsx", rg_emu_get_path(RG_PATH_SAVE_STATE + 0, app->romPath));
         printf("MSXTEST save %d\n", rg_emu_save_state(0));
+        printf("MSXTEST old save kept %d\n", is_fmsx_state(kept));
+    }
     if (st_frame == 1150)
         printf("MSXTEST load %d\n", rg_emu_load_state(0));
     if (drawn && (st_frame == 590 || st_frame == 1100 || st_frame == 1200 || st_frame == 1250 || st_frame == 1800))
@@ -53,5 +81,11 @@ static void selftest_frame(const rg_surface_t *s, bool drawn, int work)
         }
     }
     if (st_frame == 1810)
-        printf("MSXTEST ALLDONE\n");
+    {
+        char *path = rg_emu_get_path(RG_PATH_SAVE_STATE + 1, app->romPath);
+        selftest_write(path);
+        rg_task_create("selftest", &selftest_end, path, 4096, RG_TASK_PRIORITY_5, -1);
+        rg_emu_load_state(1);
+        st_loaded = true;
+    }
 }

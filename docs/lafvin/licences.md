@@ -4,7 +4,7 @@ What the kit's image is made of, under which licence, and what has to come with 
 files on 2026-12-29 (main `21dd438`) and from the image 1.46-lafvin.15. This is a maintainer's reading, not legal
 advice.
 
-**In short: free of charge only.** Four parts may not be used commercially, so nobody may sell this firmware or a
+**In short: free of charge only.** Some parts may not be used commercially, so nobody may sell this firmware or a
 device with it installed. There is no published release yet; the open points below come first.
 
 ## What is in each app
@@ -34,7 +34,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | | Tyrian: OpenTyrian | GPL-2.0-or-later; one file BSD-3-Clause | file headers, `mtrand.c` |
 | gwenesis | Mega Drive: Gwenesis | GPL-3.0-or-later in the files, AGPL-3.0 in its `LICENSE` | `bus/gwenesis_bus.c` |
 | | its 68000 (Musashi 3.32) and Z80 (Marat Fayzullin) | **non-commercial** | `m68k.h`, `Z80.c` |
-| fmsx | MSX: fMSX 6.0 | **non-commercial** | file headers |
+| fmsx | MSX and MSX2: this project's own | GPL-2.0 | `fmsx/components/msx/README.md` |
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
 | updater | this project's own | GPL-2.0 | |
@@ -50,12 +50,13 @@ them is unclear.
    the program. Here it is no longer included: the file is read from the card (`retro-go/bios/coleco.rom`). Images
    built before this change still hold it, and must not be published.
 2. **Mixed licences inside one app.** The GPL allows no further restrictions (version 2, section 6), so its code and
-   non-commercial code do not go together in one program. That is the case in retro-core, gwenesis and fmsx. GPL-3.0
-   code also does not go with code that is GPL-2.0 only. All of these mixes are Retro-Go's; its README names fMSX as
-   an exception, and does not mention the others.
-   A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
+   non-commercial code do not go together in one program. That is the case in retro-core and gwenesis. GPL-3.0
+   code also does not go with code that is GPL-2.0 only. All of these mixes are Retro-Go's. fMSX was
+   one more; the image now holds our own MSX instead. fMSX's source is still in the repository, for comparing
+   (`MSX_OLD_CORE=1`), and an image built with it must not be published.
+   A public build leaves out SNES: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
    and the same setting for `make_notices.py`. The processors of Master System, Game Gear, ColecoVision and Mega Drive
-   are still in it. The kit's own builds keep both systems.
+   are still in it. The kit's own builds keep SNES.
 3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,

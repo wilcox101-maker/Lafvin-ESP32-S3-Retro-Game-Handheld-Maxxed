@@ -34,7 +34,6 @@ REPO = [
     ("Gwenesis: Musashi 68000, by Karl Stenerud: NOT FOR COMMERCIAL USE", "gwenesis/components/gwenesis/src/cpus/M68K/m68k.h", ("MUSASHI", "*/")),
     ("Gwenesis: Z80, by Marat Fayzullin: NOT FOR COMMERCIAL USE", "gwenesis/components/gwenesis/src/cpus/Z80/Z80.c", "head"),
     ("Gwenesis: YM2612, by Jarek Burczynski and Tatsuyuki Satoh", "gwenesis/components/gwenesis/src/sound/ym2612.c", "head"),
-    ("fMSX, by Marat Fayzullin: NOT FOR COMMERCIAL USE", "fmsx/components/fmsx/src/fMSX/MSX.c", "head"),
     ("PrBoom: authors (GPL version 2 or later)", "prboom-go/components/prboom/AUTHORS", "all"),
     ("PrBoom: getopt, by the University of California (BSD)", "prboom-go/components/prboom/d_server.c", ("Copyright (c) 1987", "*/")),
     ("OpenTyrian (GPL version 2 or later): notice", "prboom-go/components/opentyrian/src/opentyr.c", "head"),
@@ -83,7 +82,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."""
 
 INTRO = """Licences of the LAFVIN kit firmware
 
-The image holds several programs with different licences. Some of them may not be used commercially (Snes9x, fMSX, and
+The image holds several programs with different licences. Some of them may not be used commercially (Snes9x and
 the processor emulators inside SMS Plus and Gwenesis), so do not sell this firmware or a device with it installed.
 
 Source code: https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed
@@ -123,15 +122,15 @@ def main():
     ap.add_argument("--no-idf", action="store_true", help="leave out ESP-IDF's and TinyUSB's texts (not enough for a release)")
     args = ap.parse_args()
 
-    public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES and no MSX in it
-    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith(("Snes9x", "fMSX")))]
+    public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES in it
+    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith("Snes9x"))]
     parts += [(t, os.path.join(ROOT, f), h) for t, f, h in LATER if os.path.exists(os.path.join(ROOT, f))]
     if not args.no_idf:
         idf = os.environ.get("IDF_PATH") or sys.exit("IDF_PATH is not set: load ESP-IDF's export.sh, or use --no-idf")
         parts += [(t, os.path.join(idf, "components", f), h) for t, f, h in IDF]
         parts += [(t, os.path.join(ROOT, f), h) for t, f, h in USB]
 
-    out = [INTRO.replace("Snes9x, fMSX, and\nthe processor", "the\nprocessor") if public else INTRO]
+    out = [INTRO.replace("Snes9x and\nthe processor", "the\nprocessor") if public else INTRO]
     for title, path, how in parts:
         if not os.path.exists(path):
             sys.exit(f"missing: {path}\n(for: {title})")

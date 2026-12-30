@@ -290,8 +290,37 @@ static void sram_load(void)
 
 // ---- What the menus call ----
 
+// The firmware used fMSX before. Its saves have the same names and cannot be loaded here
+static bool is_fmsx_state(const char *filename)
+{
+    char start[5] = {0};
+    FILE *file = fopen(filename, "rb");
+    if (!file)
+        return false;
+    bool found = fread(start, sizeof(start), 1, file) == 1 && memcmp(start, "STE\032\003", sizeof(start)) == 0;
+    fclose(file);
+    return found;
+}
+
+// A new save would take the old one's place: the old one stays on the card as <name>.fmsx
+static bool keep_fmsx_state(const char *filename)
+{
+    char old[RG_PATH_MAX + 8], kept[RG_PATH_MAX + 16];
+    snprintf(old, sizeof(old), "%s", filename); // This is <name>.new, see rg_emu_save_state
+    char *ext = strrchr(old, '.');
+    if (!ext || strcmp(ext, ".new"))
+        return true;
+    *ext = 0;
+    if (!is_fmsx_state(old))
+        return true;
+    snprintf(kept, sizeof(kept), "%s.fmsx", old);
+    return !rg_storage_exists(kept) && rename(old, kept) == 0;
+}
+
 static bool save_state_handler(const char *filename)
 {
+    if (!keep_fmsx_state(filename))
+        return false;
     size_t size = msx_state_size();
     uint8_t *data = rg_alloc(size, MEM_SLOW);
     msx_state_save(data);
@@ -311,7 +340,9 @@ static bool load_state_handler(const char *filename)
     bool ok = msx_state_load(data, size);
     free(data);
     if (!ok)
-        rg_gui_alert(_("Load failed"), "This save comes from another\nversion of the MSX emulator.");
+        rg_gui_alert(_("Load failed"), is_fmsx_state(filename)
+            ? "This save is from the old MSX\nemulator (fMSX). It stays on\nthe card."
+            : "This save comes from another\nversion of the MSX emulator.");
     return ok;
 }
 

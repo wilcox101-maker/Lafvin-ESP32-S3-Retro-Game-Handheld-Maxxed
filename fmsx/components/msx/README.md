@@ -4,6 +4,9 @@ Our own emulator, GPL-2.0 like the rest of the program. It replaces fMSX, whose 
 program as GPL code. It was written from the documents below; no code or table was taken from fMSX. The app around it
 (`fmsx/main`) keeps the slot's old name, and `main_fmsx.c` is the old app, built only with `MSX_OLD_CORE=1`.
 
+Save states made with fMSX cannot be loaded here: the app says so and leaves the file alone. When a new save would take
+its place, the old one is renamed to `<name>.sav.fmsx`.
+
 | File | What |
 |---|---|
 | `msx.c` | slots, ports, keyboard, clock chip, timing, sound mix, save states |

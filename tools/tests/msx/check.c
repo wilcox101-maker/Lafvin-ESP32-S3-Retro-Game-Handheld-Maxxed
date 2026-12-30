@@ -147,6 +147,10 @@ int main(void)
     state[0] ^= 1;
     CHECK(!msx_state_load(state, size) && msx.ram[1234] == 0);
     state[0] ^= 1;
+    uint8_t *old = malloc(size); // A save of fMSX, even one that happens to have our length
+    memcpy(old, state, size), memcpy(old, "STE\032\003\0\0\0", 8);
+    CHECK(!msx_state_load(old, size) && !msx_state_load(old, 5) && msx.ram[1234] == 0);
+    free(old);
     CHECK(msx_state_load(state, size) && msx.ram[1234] == 0x42);
     // A damaged one may do anything inside the machine, but nothing outside it
     srand(1);

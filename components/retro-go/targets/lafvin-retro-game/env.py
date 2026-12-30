@@ -30,7 +30,4 @@ PROJECT_APPS['extra']         = [0, 16, 1920 * 1024]
 DEFAULT_APPS = "launcher retro-core prboom-go gwenesis fmsx updater gbsp quake extra"
 BLANK_APPS = ["extra"]
 
-# RG_PUBLIC_BUILD=1 makes the image for a public download: no SNES and no MSX (docs/lafvin/licences.md).
-# MSX's place in flash stays, empty, so that kits can be updated from one kind of build to the other.
-if os.getenv("RG_PUBLIC_BUILD") == "1":
-    BLANK_APPS += ["fmsx"]
+# RG_PUBLIC_BUILD=1 makes the image for a public download: no SNES (docs/lafvin/licences.md).
