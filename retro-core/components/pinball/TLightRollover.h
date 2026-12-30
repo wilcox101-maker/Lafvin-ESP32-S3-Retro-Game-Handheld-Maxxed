@@ -5,6 +5,7 @@ class TLightRollover :
 	public TRollover
 {
 public:
+	void Fields(class saved_state& s) override;
 	TLightRollover(TPinballTable* table, int groupIndex);
 	~TLightRollover() override = default;
 	int Message(int code, float value) override;

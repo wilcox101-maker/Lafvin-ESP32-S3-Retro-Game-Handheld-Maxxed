@@ -17,6 +17,7 @@ class TLightGroup :
 	public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TLightGroup(TPinballTable* table, int groupIndex);
 	~TLightGroup() override = default;
 	int Message(int code, float value) override;

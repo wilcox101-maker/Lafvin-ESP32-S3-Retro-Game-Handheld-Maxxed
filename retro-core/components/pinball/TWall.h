@@ -8,6 +8,7 @@ class TWall :
 	public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TWall(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 	void Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef,

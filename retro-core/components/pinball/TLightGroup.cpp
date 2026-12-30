@@ -161,7 +161,7 @@ int TLightGroup::Message(int code, float value)
 			AnimationFlag = 0;
 			for (auto light : List)
 			{
-				if (rand() % 100 > 70)
+				if (RandInt() % 100 > 70)
 				{
 					auto randVal = RandFloat() * value * 3.0f + 0.1f;
 					light->Message(9, randVal);
@@ -178,7 +178,7 @@ int TLightGroup::Message(int code, float value)
 			AnimationFlag = 0;
 			for (auto light : List)
 			{
-				auto randVal = static_cast<float>(rand() % 100 > 70);
+				auto randVal = static_cast<float>(RandInt() % 100 > 70);
 				light->Message(18, randVal);
 			}
 			reschedule_animation(value);
@@ -195,7 +195,7 @@ int TLightGroup::Message(int code, float value)
 			if (!noBmpInd1Count)
 				break;
 
-			auto randModCount = rand() % noBmpInd1Count;
+			auto randModCount = RandInt() % noBmpInd1Count;
 			for (auto it = List.rbegin(); it != List.rend(); ++it)
 			{
 				auto light = *it;
@@ -221,7 +221,7 @@ int TLightGroup::Message(int code, float value)
 			if (!bmpInd1Count)
 				break;
 
-			auto randModCount = rand() % bmpInd1Count;
+			auto randModCount = RandInt() % bmpInd1Count;
 			for (auto it = List.rbegin(); it != List.rend(); ++it)
 			{
 				auto light = *it;

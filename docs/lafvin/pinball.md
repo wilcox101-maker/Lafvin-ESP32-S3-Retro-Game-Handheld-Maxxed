@@ -55,6 +55,10 @@ Too many bumps tilt the table, as on the real thing.
 - Pictures stay as 8-bit palette indexes instead of the engine's 32-bit colour. On the PC the game then holds about
   4 MB, which fits the kit's 8 MB. The pictures were compared with the 32-bit build on 25 frames of a test run: the
   same, pixel for pixel.
+- The game leaves the screen round the table black, which made the table look as if it floated. When a table loads, the
+  firmware draws a cabinet there (side rails, a front edge, a shadow, a dim floor) in the table's average colour. It is
+  worked out from the table's outline, so it fits every table, and it uses none of the game's art. It is drawn once
+  and costs 250 KB of the 8 MB, and no time during play.
 - Sound effects are mixed in the firmware at 22050 Hz, up to 8 at once.
 - Music: the game's tune is a MIDI file, which is a list of notes and needs instruments to play it. The firmware has a
   small synthesizer of its own for the file's four parts (synth bass, muted guitar, vibraphone, drums), so no sound
@@ -69,9 +73,18 @@ The five best scores are kept on the card with the kit's other settings, one lis
 power-off. A score that earns a place goes in when its game ends; the kit has no keyboard, so no name is asked for.
 OPTION > High scores shows the list.
 
+## Save and load
+
+MENU > Save keeps the game exactly as it stands: balls in flight, lights, timers, quests, score and the message on
+show. Load, or Save & Sleep, brings it back to the same frame. Only the tune starts from its beginning. A save takes
+40 to 55 KB on the card. Dragon's Keep, Skulduggery and both editions of Space Cadet use the same code
+(`saved_state.cpp`). Tried on a PC with all of them, not yet on a kit.
+
+A save belongs to its table, and to firmware whose table parts hold the same fields. A save that does not fit, or a
+damaged one, is refused with a message and the running game goes on.
+
 ## Not there yet
 
-- No save state. MENU says so, and offers Sleep and Shut down without a save; the table starts over next time.
 - One player only (the game's two to four player mode has no menu here).
 - Of Full Tilt! Pinball's other two tables, Dragon's Keep can be picked (new, never run on a kit) and Skulduggery
   cannot yet: see "Full Tilt!'s other two tables" below.
@@ -205,4 +218,5 @@ Skulduggery 100%, 60 frames, 86% busy. A profile on a PC put about 75% to 80% of
 synthesiser, which worked out every note's loudness, tone and pitch afresh for every sample; Skulduggery's marimba
 notes ring long, so more of them sound at once. It now does that once every 16 samples (0.7 ms) and draws straight
 lines between. On a PC a 12,000-frame game takes 0.17 s instead of 0.58 s (Skulduggery) and 0.15 s instead of 0.36 s
-(Dragon's Keep), with the same loudness in every octave to within 0.1 dB. The gain on the kit is not measured yet.
+(Dragon's Keep), with the same loudness in every octave to within 0.1 dB. On the kit
+Skulduggery went from 86% to 72% busy (build 1.46-lafvin.15).

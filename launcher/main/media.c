@@ -23,12 +23,16 @@ typedef struct
 {
     const char *root, *what, *extensions;
     void (*play)(tab_t *tab, int index);
+    const char *action_label;
+    char *(*action)(bool *play_it);
     const char *path;
     entry_t *entries;
     size_t entries_count, entries_capacity;
     char *names; // one block for all names: thousands of small ones would fill the internal RAM
     size_t names_size, names_capacity;
 } media_t;
+
+static const entry_t action_entry = {.is_folder = true}; // so that the players pass over it
 
 static int scan_folder_cb(const rg_scandir_t *item, void *arg)
 {
@@ -75,7 +79,8 @@ static void scan_folder(tab_t *tab, const char *path, const char *selection)
 
     rg_storage_scandir(m->path, scan_folder_cb, m, 0);
 
-    gui_resize_list(tab, m->entries_count);
+    const int actions = is_root && m->action ? 1 : 0;
+    gui_resize_list(tab, m->entries_count + actions);
     tab->listbox.cursor = 0;
     for (size_t i = 0; i < m->entries_count; i++)
     {
@@ -88,22 +93,30 @@ static void scan_folder(tab_t *tab, const char *path, const char *selection)
         item->group = m->entries[i].is_folder ? 1 : 2;
         item->arg = &m->entries[i];
     }
+    if (actions)
+    {
+        listbox_item_t *item = &tab->listbox.items[m->entries_count];
+        snprintf(item->text, sizeof(item->text), "[%s]", m->action_label);
+        item->group = 0;
+        item->arg = (void *)&action_entry;
+    }
     gui_sort_list(tab);
 
     if (m->entries_count == 0)
     {
-        gui_resize_list(tab, 4);
+        gui_resize_list(tab, actions + 4);
+        listbox_item_t *item = &tab->listbox.items[actions];
         for (int i = 0; i < 4; i++)
-            tab->listbox.items[i].arg = NULL;
-        snprintf(tab->listbox.items[0].text, sizeof(tab->listbox.items[0].text), "%s", _("Nothing here yet"));
-        sprintf(tab->listbox.items[1].text, " ");
-        snprintf(tab->listbox.items[2].text, sizeof(tab->listbox.items[2].text), _("Place %s files in: %s"), m->what, rg_relpath(m->path));
-        snprintf(tab->listbox.items[3].text, sizeof(tab->listbox.items[3].text), "%s", _("You can hide this tab in the menu"));
+            item[i].arg = NULL;
+        snprintf(item[0].text, sizeof(item[0].text), "%s", _("Nothing here yet"));
+        sprintf(item[1].text, " ");
+        snprintf(item[2].text, sizeof(item[2].text), _("Place %s files in: %s"), m->what, rg_relpath(m->path));
+        snprintf(item[3].text, sizeof(item[3].text), "%s", _("You can hide this tab in the menu"));
     }
     for (int i = 0; selection && i < tab->listbox.length; i++)
     {
         const entry_t *entry = tab->listbox.items[i].arg;
-        if (entry && strcmp(m->names + entry->name, selection) == 0)
+        if (entry && entry != &action_entry && strcmp(m->names + entry->name, selection) == 0)
             tab->listbox.cursor = i;
     }
     gui_scroll_list(tab, SCROLL_SET, tab->listbox.cursor);
@@ -126,7 +139,24 @@ static void event_handler(gui_event_t event, tab_t *tab)
     }
     else if (event == TAB_ACTION && entry)
     {
-        if (entry->is_folder)
+        if (entry == &action_entry)
+        {
+            bool play_it = false;
+            char *made = m->action(&play_it);
+            if (made)
+            {
+                scan_folder(tab, m->root, made);
+                const entry_t *chosen = tab->listbox.items[tab->listbox.cursor].arg;
+                if (play_it && chosen && !chosen->is_folder)
+                {
+                    m->play(tab, tab->listbox.cursor);
+                    gui_scroll_list(tab, SCROLL_SET, tab->listbox.cursor);
+                }
+                free(made);
+            }
+            gui_redraw();
+        }
+        else if (entry->is_folder)
         {
             char path[RG_PATH_MAX + 1];
             if (snprintf(path, sizeof(path), "%s/%s", m->path, m->names + entry->name) < (int)sizeof(path))
@@ -157,6 +187,18 @@ void media_add_tab(const char *name, const char *desc, const char *root, const c
     m->extensions = extensions;
     m->play = play;
     gui_add_tab(name, desc, m, event_handler);
+}
+
+void media_add_action(const char *tab_name, const char *label, char *(*action)(bool *play_it))
+{
+    for (size_t i = 0; i < gui.tabs_count; i++)
+    {
+        if (strcmp(gui.tabs[i]->name, tab_name) != 0)
+            continue;
+        media_t *m = gui.tabs[i]->arg;
+        m->action_label = label;
+        m->action = action;
+    }
 }
 
 const char *media_name(const tab_t *tab, int index)

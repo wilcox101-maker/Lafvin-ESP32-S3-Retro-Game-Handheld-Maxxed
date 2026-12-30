@@ -11,8 +11,13 @@ on:
     - 'store/**'
     - 'tools/lafvin/store_list.py'
     - 'tools/lafvin/make_store_entry.py'
+    - 'tools/lafvin/store_signature.py'
+    - 'tools/lafvin/sign_store_list.py'
     - 'tools/tests/*store_list*'
+    - 'tools/lafvin/station_list.py'
+    - 'tools/tests/*station*'
     - 'launcher/main/extras.*'
+    - 'launcher/main/station.*'
     - '.github/workflows/store.yml'
   push:
     branches: [main]
@@ -38,3 +43,18 @@ jobs:
         gcc -g -fsanitize=address,undefined -fno-sanitize-recover=all -DEXTRAS_HOST_TEST -Ilauncher/main -Icomponents/retro-go/libs/cJSON \
           tools/tests/store_list_kit.c launcher/main/extras.c components/retro-go/libs/cJSON/cJSON.c -lm -o /tmp/store_list_kit
         python3 tools/tests/test_store_list.py /tmp/store_list_kit
+
+    - name: Check the list of radio stations
+      run: python3 tools/lafvin/station_list.py store/stations.m3u
+
+    - name: Hostile lists of stations, also against the kit's own code
+      run: |
+        gcc -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ilauncher/main \
+          tools/tests/station_list_kit.c launcher/main/station.c -o /tmp/station_list_kit
+        python3 tools/tests/test_station_list.py /tmp/station_list_kit
+        gcc -g -fsanitize=address,undefined -fno-sanitize-recover=all -Ilauncher/main \
+          tools/tests/test_station.c launcher/main/station.c -o /tmp/test_station
+        /tmp/test_station store/stations.m3u
+
+    - name: The signing command, with keys made for this run
+      run: python3 tools/tests/test_sign_store_list.py

@@ -5,6 +5,7 @@
 #include "options.h"
 #include "pb.h"
 #include "score.h"
+#include "surround.h"
 #include "TPinballTable.h"
 #include "winmain.h"
 
@@ -60,6 +61,9 @@ void render::uninit()
 
 void render::update()
 {
+	// The DS port read this list to send only what had changed to its screen. Here the whole picture goes out every
+	// frame and nobody reads it, so without this it grew for as long as the game ran (2 MB in ten minutes)
+	dirty_regions.clear();
 	unpaint_balls();
 
 	// Clip dirty sprites with vScreen, clear clipping (dirty) rectangles 
@@ -95,6 +99,8 @@ void render::update()
 			zdrv::fill(zscreen, width, height, xPos, yPos, 0xFFFF);
 			if (background_bitmap)
 				gdrv::copy_bitmap(vscreen, width, height, xPos, yPos, background_bitmap, xPos, yPos);
+			else if (surround::picture)
+				gdrv::copy_bitmap(vscreen, width, height, xPos, yPos, surround::picture, xPos, yPos);
 			else
 				gdrv::fill_bitmap(vscreen, width, height, xPos, yPos, 0);
 
@@ -126,6 +132,21 @@ void render::update()
 	}
 
 	dirty_list.clear();
+}
+
+void render::paint_everything()
+{
+	dirty_list.clear();
+	if (surround::picture)
+		gdrv::copy_bitmap(vscreen, vscreen->Width, vscreen->Height, 0, 0, surround::picture, 0, 0);
+	zdrv::fill(zscreen, zscreen->Width, zscreen->Height, 0, 0, 0xFFFF);
+	for (auto sprite : sprite_list)
+	{
+		auto kept = sprite->DirtyRect;
+		if (maths::rectangle_clip(&sprite->BmpRect, &vscreen_rect, &sprite->DirtyRect))
+			repaint(sprite);
+		sprite->DirtyRect = kept;
+	}
 }
 
 void render::sprite_modified(render_sprite_type_struct* sprite)
@@ -313,10 +334,10 @@ void render::repaint(struct render_sprite_type_struct* sprite)
 }
 
 
-void render::paint_balls()
+void render::paint_balls(bool sort)
 {
-	// Sort ball sprites by depth
-	for (auto i = 0u; i < ball_list.size(); i++)
+	// Sort ball sprites by depth. Not for a loaded game: it is in order, and a second pass can change that
+	for (auto i = 0u; sort && i < ball_list.size(); i++)
 	{
 		for (auto j = i; j < ball_list.size() / 2; ++j)
 		{

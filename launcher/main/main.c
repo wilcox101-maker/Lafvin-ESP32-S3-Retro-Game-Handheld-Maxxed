@@ -761,6 +761,7 @@ static void options_handler(rg_gui_option_t *dest)
         {0, _("Preview"),      "-", RG_DIALOG_FLAG_NORMAL, &show_preview_cb},
         {0, _("Scroll mode"),  "-", RG_DIALOG_FLAG_NORMAL, &scroll_mode_cb},
         {0, "Screen saver",    "-", RG_DIALOG_FLAG_NORMAL, &screensaver_cb},
+        {0, "Slideshow",       "-", strcmp(gui_get_current_tab()->name, "pictures") == 0 ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, &pictures_slideshow_cb},
         {0, _("Start screen"), "-", RG_DIALOG_FLAG_NORMAL, &start_screen_cb},
         {0, _("Hide tabs"),    "-", RG_DIALOG_FLAG_NORMAL, &toggle_tabs_cb},
         #ifdef RG_ENABLE_NETWORKING

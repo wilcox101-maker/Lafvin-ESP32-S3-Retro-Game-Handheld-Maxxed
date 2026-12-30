@@ -17,6 +17,7 @@ enum class message_code
 class TPinballComponent
 {
 public:
+	virtual void Fields(class saved_state& s); // the changing fields, for save and load
 	TPinballComponent(TPinballTable* table, int groupIndex, bool loadVisuals);
 	virtual ~TPinballComponent();
 	virtual int Message(int code, float value);

@@ -8,6 +8,7 @@ class TBall;
 class pb
 {
 public:
+	static void Fields(class saved_state& s);
 	static int time_ticks;
 	static float ball_speed_limit, time_now, time_next, time_ticks_remainder;
 	static int game_mode;

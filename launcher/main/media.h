@@ -7,6 +7,10 @@
 void media_add_tab(const char *name, const char *desc, const char *root, const char *what, const char *extensions,
                    void (*play)(tab_t *tab, int index));
 
+// Adds a first row to the tab's own folder that does something else than play. action returns the name of the file it made,
+// for free(), or NULL, and sets *play_it when that should start right away.
+void media_add_action(const char *tab_name, const char *label, char *(*action)(bool *play_it));
+
 const char *media_name(const tab_t *tab, int index);
 void media_title(const tab_t *tab, int index, char *out, size_t size); // the name without its extension
 void media_path(const tab_t *tab, int index, char *out, size_t size);
