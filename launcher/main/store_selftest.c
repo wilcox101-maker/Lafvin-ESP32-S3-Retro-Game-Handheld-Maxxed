@@ -8,8 +8,11 @@
 #include <esp_netif.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include <freertos/task.h>
+#include <rg_signature.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "store.h"
 
@@ -87,6 +90,24 @@ static void write_source(const char *text)
     fclose(fp);
 }
 
+// How much stack a signature check takes by itself. A made-up signature in the right form goes through all of the sums.
+static void signature_task(void *done)
+{
+    const int before = uxTaskGetStackHighWaterMark(NULL);
+    const int64_t start = rg_system_timer();
+    uint8_t der[70];
+    memset(der, 0x11, sizeof(der));
+    memcpy(der, "\x30\x44\x02\x20", 4);
+    memcpy(der + 36, "\x02\x20", 2);
+    rg_signature_t *check = rg_signature_begin(RG_SIGNATURE_LIST);
+    rg_signature_add(check, "test", 4);
+    const bool good = rg_signature_end(check, der, sizeof(der));
+    printf("STORETEST signature alone: %s, %d bytes of stack, %d ms\n", good ? "ACCEPTED" : "refused",
+           before - (int)uxTaskGetStackHighWaterMark(NULL), (int)((rg_system_timer() - start) / 1000));
+    xSemaphoreGive((SemaphoreHandle_t)done);
+    vTaskDelete(NULL);
+}
+
 static void list(const char *what, const char *url)
 {
     int count = 0;
@@ -95,11 +116,16 @@ static void list(const char *what, const char *url)
         printf("STORETEST list, %s: %s\n", what, error);
     else
         printf("STORETEST list, %s: %d apps\n", what, count);
+    printf("STORETEST main stack: %d bytes never used\n", (int)uxTaskGetStackHighWaterMark(NULL));
 }
 
 static void downloads(void)
 {
     const char *error;
+    SemaphoreHandle_t done = xSemaphoreCreateBinary();
+    printf("STORETEST main stack: %d bytes never used at the start\n", (int)uxTaskGetStackHighWaterMark(NULL));
+    xTaskCreate(signature_task, "signature", 12 * 1024, done, 5, NULL);
+    xSemaphoreTake(done, portMAX_DELAY);
     connect_cable();
 #if STORE_FREE_KB
     print_memory("at the start");
@@ -110,13 +136,18 @@ static void downloads(void)
     list("no server", SERVER "8445/apps.json");
     list("wrong certificate", SERVER "8444/apps.json");
     list("cut short", SERVER "8443/short.json");
+    list("sent on without https", SERVER "8443/plain.json");
     list("empty", SERVER "8443/empty.json");
-    write_source("https://10.0.2.2:8443/empty.json\r\n");
+    write_source("https://10.0.2.2:8443/own.json\r\n");
     list("own address", NULL);
     write_source("http://10.0.2.2/apps.json");
     list("own address without https", NULL);
     remove(SOURCE_PATH);
     list("second address", NULL);
+    list("older", SERVER "8443/empty.json");
+    list("without a signature", SERVER "8443/own.json");
+    list("changed", SERVER "8443/changed.json");
+    list("without a number", SERVER "8443/unnumbered.json");
     error = store_fetch_app("other");
     printf("STORETEST install, not the listed file: %s\n", error ?: "INSTALLED");
     for (int i = 0; i < 2; i++)

@@ -51,6 +51,8 @@ typedef struct
     int post_len;
     // Ask a radio station to put song titles in its stream (Icy-MetaData: 1)
     bool icy_metadata;
+    // Refuse to be sent on to an address without https
+    bool https_only;
 } rg_http_cfg_t;
 
 #define RG_HTTP_DEFAULT_CONFIG() \

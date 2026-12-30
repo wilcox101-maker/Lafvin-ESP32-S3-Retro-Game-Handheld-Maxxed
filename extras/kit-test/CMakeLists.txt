@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 set(EXTRA_COMPONENT_DIRS ../kit)
 if(NOT SDKCONFIG_DEFAULTS)
-    set(SDKCONFIG_DEFAULTS ../kit/sdkconfig.defaults)
+    set(SDKCONFIG_DEFAULTS "../kit/sdkconfig.defaults;wifi.defaults")
 endif()
 set(COMPONENTS main kit)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

@@ -1,4 +1,5 @@
 #include "rg_system.h"
+#include "rg_recovery.h"
 #include "rg_gui.h"
 #include "rg_btpad.h"
 
@@ -2372,12 +2373,7 @@ void rg_gui_about_menu(void)
                 rg_gui_debug_menu();
                 break;
             case 3:
-                if (rg_gui_confirm(_("Reset all settings?"), NULL, false)) {
-                    rg_storage_delete(RG_BASE_PATH_CACHE);
-                    rg_settings_reset();
-                    rg_system_restart();
-                    return;
-                }
+                rg_recovery_reset_settings();
                 break;
             case 4:
                 rg_gui_options_menu();
@@ -2397,6 +2393,7 @@ void rg_gui_debug_menu(void)
     char battery_info[20], frame_time[20], overclock[20];
     char app_name[32], network_str[64];
 
+    const char *factory = RG_APP_FACTORY; // most devices have none
     const rg_gui_option_t options[] = {
         {0x100, "Screen res", screen_res,   RG_DIALOG_FLAG_NORMAL, NULL},
         {0x000, "Source res", source_res,   RG_DIALOG_FLAG_NORMAL, NULL},
@@ -2413,7 +2410,7 @@ void rg_gui_debug_menu(void)
         {0x000, "Blit time ", frame_time,   RG_DIALOG_FLAG_NORMAL, NULL},
         {0x000, "Overclock",  overclock,    RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_SEPARATOR,
-        {0x001, "Reboot to firmware",   NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+        {0x001, "Reboot to firmware",   NULL, factory ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
         {0x002, "Clear cache    ",      NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {0x003, "Save screenshot",      NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {0x004, "Save trace",           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
