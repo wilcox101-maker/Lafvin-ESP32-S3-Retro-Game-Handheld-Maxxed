@@ -69,7 +69,10 @@ IDF = [
     ("Apache NimBLE (Apache-2.0): notice", "bt/host/nimble/nimble/NOTICE", "all"),
 ]
 # Extra apps in store/: the start code and what every one of them links from ESP-IDF. Add an app's own parts here
-APPS = [("Kit test and the start code of the extra apps, by wilcox101-maker (MIT)", "extras/LICENCE.txt", "all")]
+APPS = [
+    ("The extra apps and their start code, by wilcox101-maker (MIT)", "extras/LICENCE.txt", "all"),
+    ("Fonts of Desk clock, Book reader and Save keeper: Noto, by Google (OFL 1.1)", "extras/apps-common/fonts/OFL.txt", "all"),
+]
 APPS_IDF = ("ESP-IDF", "newlib", "FreeRTOS", "FatFs")
 USB = [("TinyUSB, by Ha Thach (MIT)", "launcher/managed_components/espressif__tinyusb/LICENSE", "all")]
 
