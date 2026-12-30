@@ -123,6 +123,8 @@
 #include "shared.h"
 #include "z80.h"
 
+#if SMS_OLD_Z80 /* see z80.h */
+
 /* Show debugging messages */
 #define VERBOSE 0
 
@@ -2270,3 +2272,10 @@ int z80_get_elapsed_cycles(void)
 
   return z80_cycle_count;
 }
+
+/* This core works on Z80 itself, so there is nothing to copy */
+void z80_regs_out(void) {}
+void z80_regs_in(void) {}
+unsigned z80_get_pc(void) { return PC; }
+
+#endif /* SMS_OLD_Z80 */

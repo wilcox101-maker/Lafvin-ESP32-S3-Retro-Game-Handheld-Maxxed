@@ -1,15 +1,17 @@
 // Z80 CPU core for the arcade boards.
-// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
+// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0-or-later (see COPYING in the repository root).
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifndef Z80_GUEST
 // smsplus, in the same program, has a Z80 with the same function names
 #define z80_init  arc_z80_init
 #define z80_reset arc_z80_reset
 #define z80_run   arc_z80_run
 #define z80_map   arc_z80_map
+#endif
 
 #define Z80_PAGE_BITS 10 // 1 KB pages
 #define Z80_PAGES     (1 << (16 - Z80_PAGE_BITS))
@@ -37,6 +39,7 @@ typedef struct
     int32_t cycles;      // What is left of the current slice (negative: overshoot)
 } z80_regs_t;
 
+#ifndef Z80_GUEST // A guest of z80.c (see there) has its own z80_t, with these registers in it
 typedef struct z80_s
 {
     z80_regs_t r;
@@ -58,3 +61,4 @@ void z80_map(z80_t *c, uint16_t start, uint16_t end, const uint8_t *rd, uint8_t 
 static inline void z80_nmi(z80_t *c) { c->r.nmi_pending = 1; }
 static inline void z80_irq(z80_t *c, bool level) { c->r.irq_line = level, c->r.irq_hold = 0; }
 static inline void z80_irq_hold(z80_t *c) { c->r.irq_line = c->r.irq_hold = 1; }
+#endif
