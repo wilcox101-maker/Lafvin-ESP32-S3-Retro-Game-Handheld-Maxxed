@@ -22,6 +22,8 @@ enum {ONCE, EVERY_DAY, WEEKDAYS, WEEKENDS, REPEATS};
 static const char *const repeat_names[] = {"Once", "Every day", "Monday to Friday", "Saturday and Sunday"};
 enum {TUNE_BEEPS, TUNE_CHIMES, TUNE_ARCADE, TUNES};
 static const char *const tune_names[] = {"Beeps", "Chimes", "Arcade"};
+enum {FACE_DIGITS, FACE_ANALOG, FACE_SEGMENTS, FACES};
+static const char *const face_names[] = {"Face: digits", "Face: analog", "Face: 7 segments"};
 static const char *const days[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
 static const char *const months[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September",
                                      "October", "November", "December"};
@@ -30,7 +32,7 @@ static struct
 {
     int alarm_on, alarm_hour, alarm_minute, alarm_repeat, tune, loudness;
     int timer_seconds;
-    int twelve, dim;
+    int twelve, dim, face;
 } set;
 
 static int64_t alarm_rung;          // the minute the alarm last rang in, or was set in
@@ -56,14 +58,15 @@ static void load_settings(void)
     LIMIT(timer_seconds, 300, 1, 99 * 3600 + 59 * 60 + 59);
     LIMIT(twelve, 0, 0, 1);
     LIMIT(dim, 1, 0, 1);
+    LIMIT(face, 0, 0, FACES - 1);
     free(cfg);
 }
 
 static void save_settings(void)
 {
     char cfg[256];
-    const int size = snprintf(cfg, sizeof(cfg), "alarm_on=%d\nalarm_hour=%d\nalarm_minute=%d\nalarm_repeat=%d\ntune=%d\nloudness=%d\ntimer_seconds=%d\ntwelve=%d\ndim=%d\n",
-        set.alarm_on, set.alarm_hour, set.alarm_minute, set.alarm_repeat, set.tune, set.loudness, set.timer_seconds, set.twelve, set.dim);
+    const int size = snprintf(cfg, sizeof(cfg), "alarm_on=%d\nalarm_hour=%d\nalarm_minute=%d\nalarm_repeat=%d\ntune=%d\nloudness=%d\ntimer_seconds=%d\ntwelve=%d\ndim=%d\nface=%d\n",
+        set.alarm_on, set.alarm_hour, set.alarm_minute, set.alarm_repeat, set.tune, set.loudness, set.timer_seconds, set.twelve, set.dim, set.face);
     if (!kit_card_ready() || !card_folders(APP_DATA) || !card_save(SETTINGS, cfg, size))
         ui_tell("Not saved", "The settings could not be written to the card. They stay until you leave the app.");
 }
@@ -279,9 +282,11 @@ static void set_clock(void)
 
 static bool menu(void) // true: leave the app
 {
+    char light[24];
+    snprintf(light, sizeof(light), "Light: %d %%", ui_light);
     const char *const items[] = {"Set the time", set.twelve ? "Show 24 hours" : "Show 12 hours",
-                                 set.dim ? "Don't dim at night" : "Dim at night (22:00 to 7:00)", "Back to the launcher"};
-    switch (ui_menu("Desk clock", items, 4, 0))
+                                 set.dim ? "Don't dim at night" : "Dim at night (22:00 to 7:00)", face_names[set.face], light, "Back to the launcher"};
+    switch (ui_menu("Desk clock", items, 6, 0))
     {
     case 0:
         set_clock();
@@ -295,6 +300,13 @@ static bool menu(void) // true: leave the app
         save_settings();
         break;
     case 3:
+        set.face = (set.face + 1) % FACES;
+        save_settings();
+        break;
+    case 4:
+        ui_light = ui_light >= 100 ? 10 : ui_light / 10 * 10 + 10; // kit_main() switches it
+        break;
+    case 5:
         if ((set.alarm_on || snooze_until || timer_running) && !ui_ask("Leave the clock?", "Alarm and timer only ring while this app is open.", "Leave"))
             break;
         return true;
@@ -302,34 +314,155 @@ static bool menu(void) // true: leave the app
     return false;
 }
 
+// ---- Faces. Whole numbers only, so that the tests give the same picture on a PC and on the chip ----
+
+static int sine(int tenths) // of a degree; 16384 is 1
+{
+    static const short table[] = {
+    0, 286, 572, 857, 1143, 1428, 1713, 1997, 2280, 2563, 2845, 3126, 3406,
+    3686, 3964, 4240, 4516, 4790, 5063, 5334, 5604, 5872, 6138, 6402, 6664, 6924,
+    7182, 7438, 7692, 7943, 8192, 8438, 8682, 8923, 9162, 9397, 9630, 9860, 10087,
+    10311, 10531, 10749, 10963, 11174, 11381, 11585, 11786, 11982, 12176, 12365, 12551, 12733,
+    12911, 13085, 13255, 13421, 13583, 13741, 13894, 14044, 14189, 14330, 14466, 14598, 14726,
+    14849, 14968, 15082, 15191, 15296, 15396, 15491, 15582, 15668, 15749, 15826, 15897, 15964,
+    16026, 16083, 16135, 16182, 16225, 16262, 16294, 16322, 16344, 16362, 16374, 16382, 16384,
+    };
+    tenths = (tenths % 3600 + 3600) % 3600;
+    if (tenths >= 1800)
+        return -sine(tenths - 1800);
+    if (tenths > 900)
+        tenths = 1800 - tenths;
+    const int whole = tenths / 10;
+    return whole == 90 ? table[90] : table[whole] + (table[whole + 1] - table[whole]) * (tenths % 10) / 10;
+}
+
+static int root(int value)
+{
+    int result = 0;
+    for (int bit = 1 << 15; bit; bit >>= 1)
+        if ((result + bit) * (int64_t)(result + bit) <= value)
+            result += bit;
+    return result;
+}
+
+// A line with round ends and smooth edges on a ray from the middle; `from`, `to` and `width` in 16ths of a pixel
+static void ray(int middle_x, int middle_y, int angle, int from, int to, int width, uint16_t color)
+{
+    const int dx = sine(angle), dy = -sine(angle + 900), edge = width / 32 + 2;
+    const int x0 = dx * from / 16384 / 16, x1 = dx * to / 16384 / 16, y0 = dy * from / 16384 / 16, y1 = dy * to / 16384 / 16;
+    for (int y = (y0 < y1 ? y0 : y1) - edge; y <= (y0 < y1 ? y1 : y0) + edge; y++)
+        for (int x = (x0 < x1 ? x0 : x1) - edge; x <= (x0 < x1 ? x1 : x0) + edge; x++)
+        {
+            const int along = (x * dx + y * dy) / 1024, across = abs(x * dy - y * dx) / 1024;
+            const int beyond = along < from ? from - along : along > to ? along - to : 0;
+            if (beyond > width || across > width)
+                continue;
+            const int cover = width / 2 + 8 - (beyond ? root(beyond * beyond + across * across) : across);
+            if (cover <= 0 || middle_x + x < 0 || middle_x + x >= KIT_WIDTH || middle_y + y < 0 || middle_y + y >= KIT_HEIGHT)
+                continue;
+            uint16_t *pixel = ui_screen + (middle_y + y) * KIT_WIDTH + middle_x + x;
+            *pixel = cover >= 15 ? color : ui_mix(*pixel, color, cover);
+        }
+}
+
+static void draw_analog(int x, int y, int radius, const struct tm *t)
+{
+    for (int i = 0; i < 60; i++)
+        ray(x, y, i * 60, (radius - (i % 5 ? 2 : 8)) * 16, radius * 16, i % 5 ? 20 : 48, i % 5 ? ui_color.dim : ui_color.text);
+    for (int i = 3; i <= 12; i += 3)
+    {
+        char text[4];
+        snprintf(text, sizeof(text), "%d", i);
+        ui_text(ui_font_title, x + sine(i * 300) * (radius - 22) / 16384 - ui_width(ui_font_title, text) / 2,
+                y - sine(i * 300 + 900) * (radius - 22) / 16384 - ui_font_height(ui_font_title) / 2, ui_color.dim, text);
+    }
+    const int minutes = t->tm_hour % 12 * 60 + t->tm_min;
+    ray(x, y, minutes * 5, -8 * 16, radius * 16 * 11 / 20, 112, ui_color.text);
+    ray(x, y, t->tm_min * 60 + t->tm_sec, -8 * 16, radius * 16 * 17 / 20, 72, ui_color.text);
+    ray(x, y, t->tm_sec * 60, -16 * 16, radius * 16 * 9 / 10, 26, ui_color.accent);
+    ray(x, y, 0, 0, 1, 160, ui_color.accent);
+}
+
+// One digit of seven segments; value -1 leaves them all dark
+static void segments(int x, int y, int width, int height, int thick, int value)
+{
+    static const uint8_t lit[] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F}; // top, right, right, bottom, left, left, middle
+    const int half = height / 2, on = value < 0 ? 0 : lit[value];
+    const uint16_t dark = ui_mix(ui_color.back, ui_color.accent, 2);
+    for (int i = 0; i < 7; i++)
+    {
+        const uint16_t color = on >> i & 1 ? ui_color.accent : dark;
+        const bool flat = i == 0 || i == 3 || i == 6;
+        const int left = i == 1 || i == 2 ? x + width - thick : x;
+        const int top = i == 3 ? y + height - thick : i == 6 ? y + half - thick / 2 : i == 2 || i == 4 ? y + half : y;
+        for (int row = 0; row < thick; row++) // pointed ends, with a gap to the next segment
+        {
+            const int in = abs(2 * row + 1 - thick) / 2 + thick / 2 + 1;
+            if (flat)
+                ui_box(x + in, top + row, width - 2 * in, 1, color);
+            else
+                ui_box(left + row, top + in, 1, half - 2 * in, color);
+        }
+    }
+}
+
+static void draw_segments(const struct tm *t)
+{
+    const int hour = set.twelve ? (t->tm_hour + 11) % 12 + 1 : t->tm_hour;
+    segments(12, 44, 52, 98, 11, set.twelve && hour < 10 ? -1 : hour / 10);
+    segments(74, 44, 52, 98, 11, hour % 10);
+    ui_box(137, 72, 10, 10, ui_color.accent);
+    ui_box(137, 104, 10, 10, ui_color.accent);
+    segments(158, 44, 52, 98, 11, t->tm_min / 10);
+    segments(220, 44, 52, 98, 11, t->tm_min % 10);
+    segments(280, 108, 15, 34, 4, t->tm_sec / 10);
+    segments(299, 108, 15, 34, 4, t->tm_sec % 10);
+}
+
 // ---- Pages ----
 
 static void draw_clock(bool alone, const struct tm *t)
 {
-    char text[64];
+    char text[64], note[48] = "";
     if (alone)
         ui_box(0, 0, KIT_WIDTH, KIT_HEIGHT, ui_color.back);
     else
     {
         tabs(PAGE_CLOCK);
-        footer("LEFT/RIGHT light   START page   MENU");
+        footer("OPTION face   START page   MENU");
     }
-    clock_text(text, sizeof(text), t->tm_hour, t->tm_min);
-    centred(&font_digits, 62, ui_color.text, text);
-    // A minute hand in a line: it moves twice a second and nothing else has to be drawn
-    ui_box(30, 146, 260, 2, ui_color.panel);
-    ui_box(30, 146, 260 * t->tm_sec / 59, 2, ui_color.accent);
-    snprintf(text, sizeof(text), "%s, %d %s%s", days[t->tm_wday], t->tm_mday, months[t->tm_mon], !set.twelve ? "" : t->tm_hour < 12 ? "   am" : "   pm");
-    centred(ui_font_title, 156, ui_color.title, text);
     if (snooze_until || set.alarm_on)
     {
-        char at[16];
         const struct tm again = local(plat_time() + (snooze_until - plat_ms()) / 1000);
-        clock_text(at, sizeof(at), snooze_until ? again.tm_hour : set.alarm_hour, snooze_until ? again.tm_min : set.alarm_minute);
         const int hour = snooze_until ? again.tm_hour : set.alarm_hour;
-        snprintf(text, sizeof(text), snooze_until ? "Rings again at %s%s" : "Alarm %s%s", at, !set.twelve ? "" : hour < 12 ? " am" : " pm");
-        centred(ui_font, 184, ui_color.dim, text);
+        clock_text(text, sizeof(text), hour, snooze_until ? again.tm_min : set.alarm_minute);
+        snprintf(note, sizeof(note), snooze_until ? "Rings again at %.8s%s" : "Alarm %.8s%s", text, !set.twelve ? "" : hour < 12 ? " am" : " pm");
     }
+    if (set.face == FACE_ANALOG)
+    {
+        draw_analog(alone ? 104 : 106, alone ? 120 : 124, alone ? 100 : 90, t);
+        const int x = alone ? 212 : 208, width = KIT_WIDTH - 4 - x;
+        int y = ui_text_wrap(ui_font_title, x, 76, width, ui_color.title, days[t->tm_wday]);
+        snprintf(text, sizeof(text), "%d %s", t->tm_mday, months[t->tm_mon]);
+        y = ui_text_wrap(ui_font, x, y + 2, width, ui_color.text, text);
+        if (set.twelve)
+            y = ui_text_wrap(ui_font, x, y + 2, width, ui_color.dim, t->tm_hour < 12 ? "am" : "pm");
+        ui_text_wrap(ui_font, x, y + 10, width, ui_color.dim, note);
+        return;
+    }
+    if (set.face == FACE_SEGMENTS)
+        draw_segments(t);
+    else
+    {
+        clock_text(text, sizeof(text), t->tm_hour, t->tm_min);
+        centred(&font_digits, 62, ui_color.text, text);
+        // A minute hand in a line: it moves twice a second and nothing else has to be drawn
+        ui_box(30, 146, 260, 2, ui_color.panel);
+        ui_box(30, 146, 260 * t->tm_sec / 59, 2, ui_color.accent);
+    }
+    snprintf(text, sizeof(text), "%s, %d %s%s", days[t->tm_wday], t->tm_mday, months[t->tm_mon], !set.twelve ? "" : t->tm_hour < 12 ? "   am" : "   pm");
+    centred(ui_font_title, 156, ui_color.title, text);
+    centred(ui_font, 184, ui_color.dim, note);
 }
 
 static void draw_alarm(int row)
@@ -356,12 +489,12 @@ static void draw_alarm(int row)
         ui_text(ui_font, 18, y, color, names[i]);
         ui_text(ui_font, 130, y, color, text);
     }
-    ui_text(ui_font, 18, 190, ui_color.dim, "Rings only while this app is open.");
+    ui_text(ui_font, 18, 190, ui_color.dim, "Also for the timer. App must be open.");
 }
 
 static void draw_timer(int field)
 {
-    char text[24];
+    char text[32];
     const int64_t left = timer_running ? timer_end - plat_ms() : timer_left;
     const int seconds = (left + 999) / 1000, parts[] = {seconds / 3600, seconds / 60 % 60, seconds % 60};
     const int x[] = {36, 126, 216};
@@ -380,6 +513,8 @@ static void draw_timer(int field)
     }
     ui_box(30, 170, 260, 8, ui_color.panel);
     ui_box(30, 170, 260 * left / (set.timer_seconds * 1000LL), 8, ui_color.accent);
+    snprintf(text, sizeof(text), "Sound: %s, %d %%", tune_names[set.tune], set.loudness);
+    centred(ui_font, 192, ui_color.dim, text);
 }
 
 static void duration(char *out, size_t size, int64_t ms)
@@ -443,7 +578,7 @@ void kit_main(void)
         if (page == PAGE_CLOCK)
         {
             draw_clock(alone, &t);
-            wait = 500;
+            wait = set.face == FACE_DIGITS ? 500 : 200; // the others show seconds
         }
         else if (page == PAGE_ALARM)
         {
@@ -486,7 +621,12 @@ void kit_main(void)
         const int step = keys & (KIT_RIGHT | KIT_A) ? 1 : keys & KIT_LEFT ? -1 : 0;
         if (page == PAGE_CLOCK)
         {
-            if (keys & (KIT_LEFT | KIT_RIGHT))
+            if (keys & KIT_OPTION)
+            {
+                set.face = (set.face + 1) % FACES;
+                unsaved = true;
+            }
+            else if (keys & (KIT_LEFT | KIT_RIGHT))
                 ui_light = keys & KIT_RIGHT ? (ui_light < 10 ? 10 : ui_light > 90 ? 100 : ui_light + 10) : (ui_light > 10 ? ui_light - 10 : 4);
         }
         else if (page == PAGE_ALARM)

@@ -14,4 +14,7 @@ const char *store_prepare_app(const char *id, const char *game);
 const char *store_fetch_list(const char *url, int *count);
 const char *store_fetch_app(const char *id);
 
+// Reads an address into a file, at most max bytes. NULL when all of it arrived, otherwise the reason (missing: for a 404).
+const char *store_download(const char *url, const char *path, uint32_t max, const char *what, const char *missing);
+
 void store_selftest(void); // STORETEST=1 builds only

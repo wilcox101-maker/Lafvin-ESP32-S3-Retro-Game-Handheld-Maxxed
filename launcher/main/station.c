@@ -55,6 +55,42 @@ int station_parse_list(char *text, station_t *stations, int max)
     return count;
 }
 
+int station_parse_catalogue(char *text, listed_station_t *stations, int max)
+{
+    const char *genre = NULL, *name = NULL;
+    int count = 0;
+
+    for (char *line = strtok(text, "\r\n"); line && count < max; line = strtok(NULL, "\r\n"))
+    {
+        if (strncmp(line, "#EXTGRP:", 8) == 0)
+            genre = line[8] && strlen(line + 8) < 32 ? line + 8 : NULL;
+        else if (strncmp(line, "#EXTINF:", 8) == 0)
+        {
+            const char *comma = strchr(line, ',');
+            name = comma && comma[1] && strlen(comma + 1) < 64 ? comma + 1 : NULL;
+        }
+        else if (line[0] != '#')
+        {
+            if (genre && name && is_url(line) && strlen(line) < 256)
+                stations[count++] = (listed_station_t){genre, name, line};
+            name = NULL;
+        }
+    }
+    return count;
+}
+
+void station_file_name(const char *name, char *out, size_t size)
+{
+    size_t length = 0;
+    for (; *name && length + 1 < size; name++)
+        out[length++] = (uint8_t)*name < ' ' || (uint8_t)*name > '~' || strchr("\\/:*?\"<>|", *name) ? '-' : *name;
+    while (length > 0 && (out[length - 1] == ' ' || out[length - 1] == '.')) // FAT drops these
+        length--;
+    if (length == 0 || out[0] == '.') // a dot in front hides a file
+        out[0] = '-', length = length ? length : 1;
+    out[length] = 0;
+}
+
 void icy_reset(icy_t *icy, int interval)
 {
     memset(icy, 0, sizeof(*icy));
