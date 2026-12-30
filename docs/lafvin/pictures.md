@@ -10,13 +10,19 @@ the tabs until Pictures shows.
 | Button | While a picture shows |
 |---|---|
 | LEFT, RIGHT | Previous and next picture; after the last comes the first |
-| A | Slide show on and off, 5 seconds a picture |
+| A | Slideshow, 10 seconds a picture. Any button stops it and stays on that picture |
 | START | Twice the size; the direction buttons then move about. START, A or B goes back to the whole picture |
 | UP or DOWN | Name and number on and off |
+| MENU or OPTION | Slideshow by itself: 30 seconds or Off |
 | B | Back to the list |
 
 Pictures are made smaller to fit the screen, never larger (the zoom doubles small ones too), and turned the way the camera
-was held. Auto sleep waits during a slide show.
+was held.
+
+After 30 seconds without a button the slideshow starts by itself, unless that is off (also in the launcher's options while
+the Pictures tab shows). It goes through the folder in order and round again, steps over files that can't be shown, and
+doesn't start in the zoom. The screen saver stays away while a picture shows. Auto sleep waits only during a slideshow that
+A started: one that started by itself ends when the kit goes to sleep.
 
 ## Limits
 
