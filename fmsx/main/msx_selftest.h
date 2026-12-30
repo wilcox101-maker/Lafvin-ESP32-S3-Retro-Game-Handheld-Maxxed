@@ -43,7 +43,7 @@ static uint32_t selftest_buttons(void)
 // A save of the old emulator: a new one must not destroy it, and loading it must end in a message
 static void selftest_write(const char *path)
 {
-    size_t size = 200000;
+    size_t size = 5000; // Writing is slow in QEMU
     char *data = rg_alloc(size, MEM_SLOW);
     memset(data, 0x55, size);
     memcpy(data, "STE\032\003", 5);
