@@ -80,6 +80,9 @@ typedef enum
     MSX_MAPPER_ASCII8,
     MSX_MAPPER_ASCII16,
     MSX_MAPPER_RTYPE,
+    MSX_MAPPER_CROSS_BLAIM,
+    MSX_MAPPER_HARRY_FOX,
+    MSX_MAPPER_MAJUTSUSHI,
     MSX_MAPPER_COUNT,
 } msx_mapper_t;
 extern const char *const msx_mapper_names[MSX_MAPPER_COUNT];

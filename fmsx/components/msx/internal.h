@@ -4,7 +4,7 @@
 #include "../../../retro-core/components/arcade/arcade.h" // Our own Z80 and AY-3-8910
 #include "msx.h"
 
-#define SRAM_SIZE 0x2000
+#define SRAM_SIZE 0x8000
 
 typedef struct // V9938. Goes into save states: no pointers.
 {
@@ -31,7 +31,7 @@ typedef struct // Everything that goes into a save state beside the memories
     vdp_t vdp;
     ay_t ay;
     scc_t scc;
-    uint8_t slots, subslots, ram_top; // ram_top: what RAM really holds where the CPU reads the subslot register
+    uint8_t slots, subslots, dac;
     uint8_t ram_bank[4], cart_bank[4], cart_mode;
     uint8_t ppi_c, keys[11], pads[2];
     uint8_t rtc_index, rtc_mode, rtc_ram[4][13];
@@ -48,6 +48,7 @@ typedef struct
     uint8_t *ram, *vram, *sram;
     const uint8_t *bios[MSX_BIOS_COUNT], *cart;
     size_t bios_size[MSX_BIOS_COUNT], cart_size;
+    int cart_base; // Where a plain ROM starts for the CPU
     uint8_t *disk_rom; // Our copy of the disk ROM, with the driver's entries turned into calls to disk.c
     msx_mapper_t mapper;
     bool sram_used, sram_dirty;

@@ -16,27 +16,17 @@ static uint8_t blank[0x4000];
 const uint8_t *msx_blank(void) { return blank; }
 
 // ---- Slots (Handbook, chapter 5, "Slots") ----
+//
+// 0: BIOS. 1: the cartridge. 2, expanded: the second BIOS (2-0) and the disk's (2-1). 3: RAM, not expanded, because
+// old programs that clear all memory up to FFFFh crash where that address is the subslot register.
 
 static inline int slot_of(int page) { return (C.slots >> (page * 2)) & 3; }
 static inline int subslot_of(int page) { return (C.subslots >> (page * 2)) & 3; }
-static uint8_t *ram_page(int page) { return msx.ram + C.ram_bank[page] * 0x4000; }
-
-// The last address of slot 3 reads as the subslot register, upside down. To keep that KB of memory fast it is written
-// into the RAM behind it, and what belongs there is kept aside. Call unplug before anything about page 3 changes.
-static uint8_t *plugged;
-static void unplug(void)
-{
-    if (plugged)
-        *plugged = C.ram_top;
-    plugged = NULL;
-}
 
 void bus_map_page(int page)
 {
     uint16_t start = page << 14, end = start + 0x3FFF;
     int slot = slot_of(page), sub = subslot_of(page);
-    if (page == 3)
-        unplug();
     z80_map(&msx.cpu, start, end, blank, NULL);
     if (slot == 0)
     {
@@ -47,28 +37,22 @@ void bus_map_page(int page)
     }
     else if (slot == 1)
         cart_map(page);
-    else if (slot == 3)
+    else if (slot == 2)
     {
-        if (sub == 0)
-        {
-            uint8_t *ram = ram_page(page);
-            z80_map(&msx.cpu, start, end, ram, ram);
-            if (page == 3)
-            {
-                plugged = ram + 0x3FFF;
-                C.ram_top = *plugged;
-                *plugged = ~C.subslots;
-            }
-        }
-        else if (sub == 1 && page == 0 && msx.bios[MSX_BIOS_SUB])
+        if (sub == 0 && page == 0 && msx.bios[MSX_BIOS_SUB])
             z80_map(&msx.cpu, start, end, msx.bios[MSX_BIOS_SUB], NULL);
-        else if (sub == 2 && page == 1 && msx.disk_rom)
+        else if (sub == 1 && page == 1 && msx.disk_rom)
         {
             z80_map(&msx.cpu, start, end, msx.disk_rom, NULL);
             z80_map(&msx.cpu, 0x7C00, 0x7FFF, NULL, NULL); // The disk controller's registers
         }
         if (page == 3)
-            z80_map(&msx.cpu, 0xFC00, 0xFFFF, sub ? NULL : ram_page(3) + 0x3C00, NULL);
+            z80_map(&msx.cpu, 0xFC00, 0xFFFF, NULL, NULL);
+    }
+    else
+    {
+        uint8_t *ram = msx.ram + C.ram_bank[page] * 0x4000;
+        z80_map(&msx.cpu, start, end, ram, ram);
     }
 }
 
@@ -83,9 +67,9 @@ static uint8_t bus_read(uint16_t a)
     int page = a >> 14, slot = slot_of(page);
     if (slot == 1)
         return cart_read(a);
-    if (slot == 3 && a == 0xFFFF)
+    if (slot == 2 && a == 0xFFFF)
         return ~C.subslots;
-    if (slot == 3 && page == 1)
+    if (slot == 2 && page == 1)
         return fdc_read(a);
     return 0xFF;
 }
@@ -95,18 +79,15 @@ static void bus_write(uint16_t a, uint8_t v)
     int page = a >> 14, slot = slot_of(page);
     if (slot == 1)
         cart_write(a, v);
-    else if (slot == 3 && a == 0xFFFF)
+    else if (slot == 2 && a == 0xFFFF)
     {
         uint8_t changed = C.subslots ^ v;
-        unplug();
         C.subslots = v;
         for (int p = 0; p < 4; p++)
-            if (p == 3 || ((changed >> (p * 2)) & 3))
+            if ((changed >> (p * 2)) & 3 && slot_of(p) == 2)
                 bus_map_page(p);
     }
-    else if (slot == 3 && page == 3 && subslot_of(3) == 0)
-        ram_page(3)[a & 0x3FFF] = v;
-    else if (slot == 3 && page == 1 && subslot_of(1) == 2)
+    else if (slot == 2 && page == 1 && subslot_of(1) == 1)
         fdc_write(a, v);
 }
 
@@ -171,7 +152,7 @@ static void bus_out(uint16_t port, uint8_t v)
     switch (port & 0xFF)
     {
     case 0x2C: case 0x2D: case 0x2E: // Our own disk ROM calls these, see disk.c
-        if (msx.cpu.r.pc.w >= 0x4010 && msx.cpu.r.pc.w < 0x4020 && slot_of(1) == 3 && subslot_of(1) == 2)
+        if (msx.cpu.r.pc.w >= 0x4010 && msx.cpu.r.pc.w < 0x4020 && slot_of(1) == 2 && subslot_of(1) == 1)
             disk_call((port & 0xFF) - 0x2C);
         break;
     case 0x98: case 0x99: case 0x9A: case 0x9B:
@@ -186,8 +167,6 @@ static void bus_out(uint16_t port, uint8_t v)
     case 0xA8:
     {
         uint8_t changed = C.slots ^ v;
-        if (changed & 0xC0)
-            unplug();
         C.slots = v;
         for (int page = 0; page < 4; page++)
             if ((changed >> (page * 2)) & 3)
@@ -204,8 +183,6 @@ static void bus_out(uint16_t port, uint8_t v)
     case 0xFC: case 0xFD: case 0xFE: case 0xFF:
     {
         int page = port & 3;
-        if (page == 3)
-            unplug();
         C.ram_bank[page] = v & (MSX_RAM_SIZE / 0x4000 - 1);
         if (slot_of(page) == 3)
             bus_map_page(page);
@@ -243,9 +220,10 @@ void audio_catch_up(void)
     int32_t *mix = msx.mix + msx.mixed;
     memset(mix, 0, count * sizeof(*mix));
     ay_mix(&C.ay, MSX_CLOCK / 2, mix, count, msx.rate);
-    if (C.ppi_c & 0x80)
+    int level = ((C.ppi_c & 0x80) ? 6000 : 0) + C.dac * 64; // The key click bit, and a cartridge's own output
+    if (level)
         for (int i = 0; i < count; i++)
-            mix[i] += 6000;
+            mix[i] += level;
     scc_mix(&C.scc, mix, count, msx.rate);
     msx.mixed += count;
 }
@@ -321,7 +299,6 @@ void msx_set_bios(int which, const uint8_t *data, size_t size)
 void msx_reset(void)
 {
     uint8_t changed = C.disk_changed;
-    unplug();
     memset(&C, 0, sizeof(C));
     C.disk_changed = changed;
     memset(msx.ram, 0, MSX_RAM_SIZE);
@@ -344,7 +321,6 @@ bool msx_init(int sample_rate)
 {
     memset(&msx, 0, sizeof(msx));
     memset(blank, 0xFF, sizeof(blank));
-    plugged = NULL;
     msx.rate = sample_rate;
     msx.mix_max = sample_rate / 20;
     msx.ram = malloc(MSX_RAM_SIZE);
@@ -376,20 +352,18 @@ typedef struct
     core_t core;
     int32_t slice_end, audio_cycles;
 } state_t;
-#define STATE_MAGIC "LAFMSX1"
+#define STATE_MAGIC "LAFMSX2"
 
 size_t msx_state_size(void) { return sizeof(state_t) + MSX_RAM_SIZE + MSX_VRAM_SIZE + SRAM_SIZE; }
 
 void msx_state_save(uint8_t *out)
 {
     state_t s = {STATE_MAGIC, sizeof(core_t), msx.cart_size, msx.mapper};
-    unplug();
     s.cpu = msx.cpu.r, s.core = C, s.slice_end = msx.slice_end, s.audio_cycles = msx.audio_cycles;
     memcpy(out, &s, sizeof(s)), out += sizeof(s);
     memcpy(out, msx.ram, MSX_RAM_SIZE), out += MSX_RAM_SIZE;
     memcpy(out, msx.vram, MSX_VRAM_SIZE), out += MSX_VRAM_SIZE;
     memcpy(out, msx.sram, SRAM_SIZE);
-    bus_map_page(3);
 }
 
 bool msx_state_load(const uint8_t *in, size_t size)
@@ -401,7 +375,6 @@ bool msx_state_load(const uint8_t *in, size_t size)
     if (memcmp(s.magic, STATE_MAGIC, 8) || s.core_size != sizeof(core_t) || s.cart_size != msx.cart_size ||
         s.mapper >= MSX_MAPPER_COUNT)
         return false;
-    unplug();
     C = s.core, msx.cpu.r = s.cpu, msx.slice_end = s.slice_end, msx.audio_cycles = s.audio_cycles;
     msx.mapper = s.mapper;
     for (int i = 0; i < 4; i++) // The rest is masked wherever it is used as an index

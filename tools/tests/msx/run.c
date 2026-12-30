@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "msx.h"
+#include "internal.h"
 
 static void usage(void)
 {
@@ -68,7 +68,7 @@ int main(int argc, char **argv)
 {
     const char *bios = NULL, *logo = NULL, *sub = NULL, *disk = NULL, *dsk = NULL, *out = "shot", *wav = NULL, *game = NULL;
     char *shots = NULL;
-    int frames = 600, mapper = 0, steps = 0, state = -1, hash = 0;
+    int frames = 600, mapper = 0, steps = 0, state = -1, hash = 0, trace = 0;
     size_t size;
     for (int i = 1; i < argc; i++)
     {
@@ -85,6 +85,7 @@ int main(int argc, char **argv)
         else if (ARG("-wav")) wav = argv[++i];
         else if (ARG("-state")) state = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-hash")) hash = 1;
+        else if (!strcmp(argv[i], "-pc")) trace = 1;
         else if (ARG("-keys"))
             for (char *t = strtok(argv[++i], ","); t && steps < 256; t = strtok(NULL, ","), steps++)
             {
@@ -145,6 +146,8 @@ int main(int argc, char **argv)
             free(s);
         }
         msx_run_frame(pixels);
+        if (trace && f >= frames - 12)
+            printf("frame %d: PC %04X SP %04X slots %02X\n", f, msx.cpu.r.pc.w, msx.cpu.r.sp.w, msx.c.slots);
         int16_t sound[2000];
         int n = msx_audio(sound, 2000);
         samples += n;
