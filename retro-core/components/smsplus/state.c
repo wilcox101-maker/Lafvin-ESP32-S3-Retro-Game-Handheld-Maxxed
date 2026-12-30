@@ -99,6 +99,7 @@ int system_save_state(void *mem)
   fwrite(cart.sram, 0x8000, 1, mem);
 
   /*** Save Z80 Context ***/
+  z80_regs_out();
   fwrite(&Z80.pc, 4, 1, mem);
   fwrite(&Z80.sp, 4, 1, mem);
   fwrite(&Z80.af, 4, 1, mem);
@@ -252,6 +253,7 @@ void system_load_state(void *mem)
   fread(&Z80.nmi_pending, 1, 1, mem);
   fread(&Z80.irq_state, 1, 1, mem);
   fread(&Z80.after_ei, 1, 1, mem);
+  z80_regs_in();
   fread(&padding, 9, 1, mem);
 
 #if 0

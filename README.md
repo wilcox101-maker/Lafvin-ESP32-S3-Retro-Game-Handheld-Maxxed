@@ -131,8 +131,8 @@ Needs ESP-IDF 5.3 (built with v5.3.2).
 ## Licence and credit
 
 **Free of charge only: do not sell this firmware, or a device with it installed.** This project's own code is GPL-2.0,
-the same as Retro-Go ([`COPYING`](COPYING)), but some emulators in the image do not allow commercial use: Snes9x (SNES),
-fMSX (MSX), and the processor parts of the Master System and Mega Drive emulators. Every part, its licence and what is
+the same as Retro-Go ([`COPYING`](COPYING)), but some emulators in the image do not allow commercial use: Snes9x (SNES)
+and fMSX (MSX). Every part, its licence and what is
 still open: [`docs/lafvin/licences.md`](docs/lafvin/licences.md).
 
 Retro-Go is by ducalex and its contributors; each emulator keeps its own authors and licence. The LAFVIN board build is by

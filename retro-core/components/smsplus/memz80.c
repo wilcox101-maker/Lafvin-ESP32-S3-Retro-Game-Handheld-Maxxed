@@ -30,7 +30,7 @@ uint8 data_bus_pullup   = 0x00;
 /* Read unmapped memory */
 uint8 z80_read_unmapped(void)
 {
-  uint16 pc = (Z80.pc.w.l - 1) & 0xFFFF;
+  uint16 pc = (z80_get_pc() - 1) & 0xFFFF;
   uint8 data = cpu_readmap[pc >> 13][pc & 0x03FF];
   return (data | data_bus_pullup);
 }
@@ -46,7 +46,7 @@ void memctrl_w(uint8 data)
     {
       /* Only a program in RAM can switch its own ROM off. From ROM it is a mistake, such as Bock's Birthday 2004
          writing FF to the Game Gear's stereo port 06, which is this port here: a real console would hang */
-      if (Z80.pc.w.l < 0xC000)
+      if (z80_get_pc() < 0xC000)
         return;
       bios.enabled = 0; //option.use_bios | 2;
       bios.rom = cart.rom;
