@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_rom_sys.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <math.h>
@@ -19,6 +20,14 @@ static const struct {const char *name; uint32_t button; int x, y;} buttons[] = {
     {"SELECT", KIT_SELECT, 126, 132}, {"START", KIT_START, 174, 132}, {"MENU", KIT_MENU, 126, 84}, {"OPTION", KIT_OPTION, 174, 84},
     {"B", KIT_B, 230, 120}, {"A", KIT_A, 272, 96},
 };
+
+#ifdef KIT_CRASH // for store_qemu.sh: an app that never gets as far as its start
+__attribute__((constructor)) static void crash(void)
+{
+    esp_rom_printf("test: crashing before the start\n");
+    abort();
+}
+#endif
 
 static int count_files(const char *path)
 {

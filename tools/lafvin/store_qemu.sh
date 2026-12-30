@@ -2,7 +2,7 @@
 # Runs the launcher in Espressif's QEMU (ESP32-S3, 16 MB flash, 8 MB quad PSRAM) with an empty card and a stand-in for
 # GitHub. The launcher reads the store list over TLS, installs "Kit test", copies it to the slot and starts it, all by
 # itself (launcher/main/store_selftest.c), and the app hands back: once normally, once started without a copy, once by
-# crashing. A wrong server, a cut list, a file that is not the listed one and a damaged file must be refused.
+# crashing. A second app crashes before its own start. A wrong server, a cut list, a file that is not the listed one and a damaged file must be refused.
 #   tools/lafvin/store_qemu.sh [seconds] [outdir]
 # STORE_FREE_KB and STORE_LARGEST_KB: fast memory left before the downloads, and its largest piece.
 # Needs: ESP-IDF exported, openssl, qemu-system-xtensa from Espressif's esp_develop 9.2.2 or newer on PATH.
@@ -24,9 +24,13 @@ if [ -z "$RUN_ONLY" ]; then
             -CAcreateserial -days 30 -out good.pem -extfile <(echo "subjectAltName=IP:10.0.2.2") 2> /dev/null
         openssl req -x509 -new -key bad.key -out bad.pem -days 30 -subj "/CN=10.0.2.2" -addext "subjectAltName=IP:10.0.2.2"
     )
-    KIT_QEMU=1 idf.py -C extras/kit-test -B "$OUT/kit-test" -DSDKCONFIG="$OUT/sdkconfig" \
-        -DSDKCONFIG_DEFAULTS="$PWD/extras/kit/sdkconfig.defaults;$PWD/extras/kit/sdkconfig.qemu" build > "$OUT/app.log" 2>&1 \
-        || { grep -E "error|undefined reference" "$OUT/app.log" | cut -c1-300 | head -20; exit 1; }
+    # Kit test, and the same with a crash in a constructor, which runs before app_main()
+    for id in kit-test kit-crash; do
+        KIT_QEMU=1 KIT_CRASH=$([ $id = kit-crash ] && echo 1) idf.py -C extras/kit-test -B "$OUT/$id" -DKIT_APP_ID=$id \
+            -DSDKCONFIG="$OUT/sdkconfig-$id" \
+            -DSDKCONFIG_DEFAULTS="$PWD/extras/kit/sdkconfig.defaults;$PWD/extras/kit/sdkconfig.qemu" build > "$OUT/$id.log" 2>&1 \
+            || { grep -E "error|undefined reference" "$OUT/$id.log" | cut -c1-300 | head -20; exit 1; }
+    done
     python rg_tool.py --target lafvin-qemu clean launcher > /dev/null
     { # on top of the target's settings: the network card, and TLS as the kit has it, but trusting the test's certificate
         grep -E '^CONFIG_(ESP_TLS|MBEDTLS)' components/retro-go/targets/lafvin-retro-game/sdkconfig || true
@@ -49,10 +53,14 @@ fi
 cp "$APP" "$OUT/web/kit-test.bin"; head -c 100000 /dev/urandom > "$OUT/web/other.bin"
 python tools/lafvin/make_store_entry.py "$APP" --name "Kit test" --licence MIT --about "Test" \
     --source https://example.org/ --download https://10.0.2.2:8443/dl/kit-test.bin --list > "$OUT/web/apps.json"
-python - "$OUT/web" <<'PY'
+cp "$OUT/kit-crash/kit-test.bin" "$OUT/web/kit-crash.bin"
+python tools/lafvin/make_store_entry.py "$OUT/web/kit-crash.bin" --name "Kit crash" --licence MIT \
+    --source https://example.org/ --download https://10.0.2.2:8443/dl/kit-crash.bin > "$OUT/crash.json"
+python - "$OUT" <<'PY'
 import json, sys
-web = sys.argv[1]
+web = sys.argv[1] + "/web"
 data = json.load(open(web + "/apps.json"))
+data["apps"].append(json.load(open(sys.argv[1] + "/crash.json")))
 data["apps"].append(dict(data["apps"][0], id="other", size=100000, download="https://10.0.2.2:8443/dl/other.bin"))
 json.dump(data, open(web + "/apps.json", "w"))
 json.dump(dict(data, apps=[]), open(web + "/empty.json", "w"))
@@ -101,12 +109,15 @@ list, no server: The server could not be reached
 list, wrong certificate: The server could not be reached
 list, cut short: The connection was lost
 list, empty: 0 apps
-list, good: 2 apps
+list, good: 3 apps
 not the listed file: (The|This) file
-install: ok
+install 0: ok
+install 1: ok
 file '/sd/roms/test/Spiel .*card ready
 file '', card ready
 file 'crash', card ready
+crashing before the start
+kit-test, next start: launcher
 unknown app: The app is not installed
 damaged app: The file is damaged
 repaired app: started

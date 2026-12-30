@@ -106,14 +106,19 @@ static void downloads(void)
     list("good", RG_EXTRAS_LIST_URL);
     error = store_fetch_app("other");
     printf("STORETEST install, not the listed file: %s\n", error ?: "INSTALLED");
-    error = store_fetch_app("kit-test");
-    printf("STORETEST install: %s\n", error ?: "ok");
+    for (int i = 0; i < 2; i++)
+    {
+        error = store_fetch_app(i ? "kit-test" : "kit-crash");
+        printf("STORETEST install %d: %s\n", i, error ?: "ok");
+    }
     print_memory("after");
 }
 
 void store_selftest(void)
 {
-    static const char *const games[] = {"/sd/roms/test/Spiel \xC3\xA4.bin", "", "crash"};
+    static const struct {const char *id, *game;} starts[] = {
+        {"kit-test", "/sd/roms/test/Spiel \xC3\xA4.bin"}, {"kit-test", ""}, {"kit-test", "crash"}, {"kit-crash", ""},
+    };
     int step = 0;
     const char *error;
     FILE *fp = fopen(STEP_PATH, "r");
@@ -122,21 +127,21 @@ void store_selftest(void)
         fscanf(fp, "%d", &step);
         fclose(fp);
     }
-    printf("STORETEST step %d, installed: %s\n", step, store_get_installed(0) ? store_get_installed(0)->id : "none");
+    printf("STORETEST step %d, the first installed: %s\n", step, store_get_installed(0) ? store_get_installed(0)->id : "none");
     if (step == 0)
     {
         downloads();
     }
-    else if (step <= 3)
+    else if (step <= 4)
     {
         const int64_t start = rg_system_timer();
-        error = store_prepare_app("kit-test", games[step - 1]);
+        error = store_prepare_app(starts[step - 1].id, starts[step - 1].game);
         printf("STORETEST ready after %d ms: %s\n", (int)((rg_system_timer() - start) / 1000), error ?: "ok");
         step_done(step);
         if (!error)
             rg_system_switch_app(EXTRAS_PARTITION, NULL, NULL, 0);
     }
-    else if (step == 4)
+    else if (step == 5)
     {
         error = store_prepare_app("nothing", "");
         printf("STORETEST unknown app: %s\n", error ?: "STARTED");

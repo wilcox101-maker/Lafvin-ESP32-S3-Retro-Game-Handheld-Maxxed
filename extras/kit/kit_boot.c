@@ -7,6 +7,7 @@
 #include <esp_log.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
+#include <esp_private/startup_internal.h>
 #include <esp_system.h>
 #include <esp_vfs_fat.h>
 #include <sdmmc_cmd.h>
@@ -34,11 +35,19 @@ static bool card_ready;
 // ESP-IDF's boot loader starts what the "otadata" partition names, every time. So name the launcher right away: then
 // a crash, a hang and RESET all end in the launcher. Espressif describes the same for a factory app:
 // https://developer.espressif.com/blog/2024/07/switch-between-firmware-binaries/
-static void give_back_start(void)
+// app_main() would be too late: constructors run before it, and an app that crashes in one would start for ever. This
+// is a start-up step of ESP-IDF's own (system_init_fn.txt), the first one after the flash can be used.
+static esp_err_t give_back_start(void)
 {
     const esp_partition_t *launcher = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, "launcher");
-    if (!launcher || esp_ota_set_boot_partition(launcher) != ESP_OK)
-        ESP_LOGE(TAG, "the launcher can't be made the next app");
+    const esp_err_t err = launcher ? esp_ota_set_boot_partition(launcher) : ESP_ERR_NOT_FOUND;
+    if (err != ESP_OK)
+        ESP_EARLY_LOGE(TAG, "the launcher can't be made the next app");
+    return ESP_OK; // anything else would stop the start here
+}
+ESP_SYSTEM_INIT_FN(kit_give_back_start, CORE, BIT(0), 171)
+{
+    return give_back_start();
 }
 
 static bool mount_card(void)
@@ -99,8 +108,10 @@ void kit_exit(void)
 
 void app_main(void)
 {
-    give_back_start();
-    ESP_LOGI(TAG, "%s", KIT_APP_ID);
+    const esp_partition_t *next = esp_ota_get_boot_partition();
+    if (!next || strcmp(next->label, "launcher") != 0)
+        give_back_start(); // once more
+    ESP_LOGI(TAG, "%s, next start: %s", KIT_APP_ID, next ? next->label : "?");
     kit_buttons_init();
     kit_screen_init();
     if ((card_ready = mount_card()))
