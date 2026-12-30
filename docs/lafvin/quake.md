@@ -36,11 +36,16 @@ there are harmless.
 | D-pad | Walk and turn | Move |
 | A | Fire | Choose; "yes" to a question |
 | B | Jump, swim up | Back; "no" to a question |
-| SELECT | Next weapon | |
+| SELECT, tapped | Next weapon | |
+| SELECT, held | Up and down look instead of walk | |
 | START | Quake's menu | Back |
 | OPTION, held | Left and right step sideways | |
-| OPTION, tapped | The kit's options | |
+| OPTION, tapped | The kit's options | The kit's options |
 | MENU | The kit's game menu | The kit's game menu |
+
+Shots go up or down to an enemy by themselves when it is within about 20 degrees of where you face, so looking is
+mostly for switches, for a view of what is above or below, and for steering under water. Walking on levels the view.
+Looking has only run in the emulator so far.
 
 Running is on from the first start; Quake's Options > Always run changes that. Bluetooth pads do not work in Quake:
 there is no room for the radio beside the game.
@@ -60,7 +65,7 @@ kit's options shows it line for line with black bars, which sends fewer pixels.
 
 | | |
 |---|---|
-| App size, kit release build | 1,022,432 bytes |
+| App size, kit release build | 1,023,440 bytes |
 | Fixed internal RAM, code included | 315 of 342 KB |
 | Internal RAM free in play | about 30 KB, largest piece 19 KB (QEMU, with the memory the kit's drivers take added) |
 | Game stack left at the deepest point seen | 7.9 of 44 KB (QEMU) |
