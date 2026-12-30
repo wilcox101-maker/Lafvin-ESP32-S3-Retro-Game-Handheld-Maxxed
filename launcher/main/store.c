@@ -175,7 +175,7 @@ static const extra_t *find(const extra_t *apps, int count, const char *id)
 
 static bool has_update(const extra_t *listed, const extra_t *installed)
 {
-    return listed && installed && strcmp(listed->sha256, installed->sha256) != 0;
+    return listed && installed && extras_version_compare(listed->version, installed->version) > 0;
 }
 
 #ifdef HAVE_STORE
