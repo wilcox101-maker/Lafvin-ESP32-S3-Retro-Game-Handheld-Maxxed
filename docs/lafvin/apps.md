@@ -7,8 +7,8 @@ its own licence and source. The kit downloads one only when you choose it, and y
 
 The entries in the pictures are made up. The list holds no games and no BIOS files, and it never will.
 
-**State:** the copy, start and return run in the chip emulator. Nothing on this page has run on a kit yet, and no list is
-published yet: until then the kit says "There is no store list yet."
+**State:** the copy, start and return run in the chip emulator. Nothing on this page has run on a kit yet, and the
+list says so for each app until it has.
 
 ## Using it
 
@@ -80,6 +80,11 @@ An app that plays games adds `"folder": "name"` (in `roms/`) and `"extensions": 
     python tools/lafvin/make_store_entry.py --check store/apps.json --fetch
 
 The first makes an entry from a built app; the second checks a list and every download in it.
+
+To add or update an app: put the built file in `store/` as `<id>-<version>.bin`, add its entry to `store/apps.json`, and
+run `tools/lafvin/make_notices.py store/LICENCES.txt --apps` (a part with another licence goes in that script's `APPS`).
+The site copies the list from here once an hour. The files are not a GitHub release, because the kit's updater shows
+every release of this repository.
 
 ## Making an app
 
