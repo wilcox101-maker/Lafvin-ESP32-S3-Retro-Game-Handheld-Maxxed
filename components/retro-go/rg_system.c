@@ -110,6 +110,8 @@ static rg_stats_t statistics;
 static rg_app_t app;
 static rg_task_t tasks[10]; // five of our own; the launcher's players start up to three more, and one may still be ending
 
+static const char *FORCED_QUIT = "Application terminated!"; // not a fault to report: the user ended an app that hung
+
 static const char *SETTING_BOOT_NAME = "BootName";
 static const char *SETTING_BOOT_ARGS = "BootArgs";
 static const char *SETTING_BOOT_FLAGS = "BootFlags";
@@ -428,7 +430,7 @@ static void system_monitor_task(void *arg)
                 // Drawing at this point isn't safe. But the alternative is being frozen...
                 rg_gui_draw_text(RG_GUI_CENTER, RG_GUI_CENTER, 0, message, C_RED, C_BLACK, RG_TEXT_BIGGER);
                 if (!rg_input_wait_for_key(RG_KEY_MENU, false, 2000))
-                    RG_PANIC("Application terminated!"); // We're not in a nice state, don't normal exit
+                    RG_PANIC(FORCED_QUIT); // We're not in a nice state, don't normal exit
             }
         }
 
@@ -657,10 +659,11 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     rg_input_init();
 
     // Test for recovery request as early as possible. Not when an app has just handed over: there the button is still
-    // held from leaving it (an extra app is left by holding MENU). Nor on waking up, which a button does.
+    // held from leaving it (an extra app is left by holding MENU). Nor on waking up, which a button does. Nor after a
+    // crash: holding MENU is how a hung app is ended, and it is still down when the chip starts again.
     bool mayRecover = app.isColdBoot;
 #if defined(ESP_PLATFORM)
-    mayRecover = mayRecover && r_reason != ESP_RST_DEEPSLEEP;
+    mayRecover = mayRecover && r_reason != ESP_RST_DEEPSLEEP && r_reason != ESP_RST_PANIC;
 #endif
     for (int timeout = 5, btn; mayRecover && (btn = rg_input_read_gamepad() & RG_RECOVERY_BTN) && timeout >= 0; --timeout)
     {
@@ -701,16 +704,21 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     {
         RG_LOGE("Recoverying from panic!\n");
         char message[400] = "Application crashed";
+        bool forcedQuit = false;
         if (panicTrace.magicWord == RG_STRUCT_MAGIC)
         {
             RG_LOGI("Panic log found, saving to sdcard...\n");
+            forcedQuit = strcmp(panicTrace.message, FORCED_QUIT) == 0 && !isUpdater;
             if (panicTrace.message[0] && strcmp(panicTrace.message, "(none)") != 0)
                 strcpy(message, panicTrace.message);
             if (rg_system_save_trace(RG_STORAGE_ROOT "/crash.log", 1))
                 strcat(message, "\nLog saved to SD Card.");
         }
-        rg_display_clear(C_BLUE);
-        rg_gui_alert("System Panic!", message);
+        if (!forcedQuit) // that one goes straight to the launcher
+        {
+            rg_display_clear(C_BLUE);
+            rg_gui_alert("System Panic!", message);
+        }
         if (!isUpdater) // it goes on with its file: the launcher may be half written
             rg_system_exit();
     }

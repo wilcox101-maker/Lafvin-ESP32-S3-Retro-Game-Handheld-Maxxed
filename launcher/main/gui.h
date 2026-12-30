@@ -151,6 +151,7 @@ typedef struct {
     int color_theme;
     int start_screen;
     int show_preview;
+    int boot_screen;  // milliseconds the name shows when switched on, 0 = off
     int screensaver;  // minutes without a key before the screen saver starts, 0 = off
     int scroll_mode;
     int layout;       // LAYOUT_*
@@ -225,6 +226,8 @@ void gui_save_config(void);
 void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
+#define BOOT_SCREEN_STEP 500 // milliseconds
+#define BOOT_SCREEN_MAX 10000
 void gui_boot_screen(void);
 void gui_draw_player(const gui_player_t *player);
 void gui_draw_figures(const gui_figures_t *figures);
