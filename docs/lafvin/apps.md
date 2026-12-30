@@ -5,6 +5,9 @@ its own licence and source. The kit downloads one only when you choose it, and y
 
 ![The Apps page in Classic, Side wheel, Terminal and Neon grid](images/apps-page.png)
 
+What there is: [benchtested.dev/lafvin](https://benchtested.dev/lafvin/). To offer an app of your own, see
+[Submit an app](submit-an-app.md).
+
 The entries in the pictures are made up. The list holds no games and no BIOS files, and it never will.
 
 **State:** the copy, start and return run in the chip emulator. Nothing on this page has run on a kit yet, and the
@@ -77,9 +80,18 @@ themselves stay on GitHub. A file `retro-go/apps/source.txt` on the card with on
 An app that plays games adds `"folder": "name"` (in `roms/`) and `"extensions": "abc def"`. At most 32 apps and 64 KB.
 
     python tools/lafvin/make_store_entry.py app.bin --name "..." --about "..." --licence MIT --source URL --download URL
-    python tools/lafvin/make_store_entry.py --check store/apps.json --fetch
+    python tools/lafvin/make_store_entry.py --check store/apps.json --official
 
-The first makes an entry from a built app; the second checks a list and every download in it.
+The first makes an entry from a built app; the second checks our list and the app files beside it (`--fetch`: what the
+addresses give instead).
+
+**The list is treated as hostile.** `tools/lafvin/store_list.py` refuses the whole list if anything in it is not
+expressly allowed: an unknown field, a field that is there twice, a text that is too long or has HTML, control or invisible
+characters, a source that is not on GitHub, GitLab or Codeberg, or a download that is not
+`store/<id>-<version>.bin` of this repository. A field that is there twice matters because the readers differ: Python
+and browsers take the last one, the kit's cJSON the first, so such a list could show one app and install another.
+CI checks this for every pull request, and the site checks it again, with a copy of the rules, before it copies anything.
+These rules are stricter than the kit's own, which also has to read lists that other people make.
 
 To add or update an app: put the built file in `store/` as `<id>-<version>.bin`, add its entry to `store/apps.json`, and
 run `tools/lafvin/make_notices.py store/LICENCES.txt --apps` (a part with another licence goes in that script's `APPS`).
@@ -102,6 +114,8 @@ The project's name is the app's id. `kit_main()` is the app's own start, and ret
 ## Tests
 
 - `tools/tests/test_extras.c`, on a PC: list rules, damaged files, and a power cut after every single write.
+- `tools/tests/test_store_list.py`, on a PC: over 60 hostile lists and 6,000 randomly changed ones. Each list that passes must
+  mean the same to the kit's code, which runs beside it (`store_list_kit.c`).
 - `tools/lafvin/store_qemu.sh`, in the chip emulator: the list and an app over TLS from a stand-in for GitHub, with a wrong
   server, a missing, an empty and a cut list, and a wrong file; then copy and start, start without a copy, a crashing app, a damaged
   file. The emulator has no screen, sound, buttons, card or Wi-Fi.
