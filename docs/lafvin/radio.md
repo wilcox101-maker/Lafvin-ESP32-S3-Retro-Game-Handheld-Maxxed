@@ -8,6 +8,20 @@ and in a chip emulator, against made-up stations.
    put it in a folder named `radio` on the card.
 3. START and SELECT move between the tabs until Radio shows. A plays.
 
+## Find stations
+
+The first row of the tab, **[Find stations]**, fetches a list of stations over Wi-Fi and shows it by genre. A on a station saves
+it as a file of its own in `radio`; "All of these, in one file" saves the whole genre, so that LEFT and RIGHT change the
+station. The kit keeps the list (`retro-go/stations.m3u`) and uses it when the newest one can't be fetched.
+
+The list is a file on the web, not part of the firmware, so it can grow without an update. It comes from
+`benchtested.dev/lafvin/stations.m3u`, and from `store/stations.m3u` in this repository when that can't be read. Each genre
+starts with a line `#EXTGRP:<genre>`, then two lines per station as below. Only stations go in that publish the MP3 address
+themselves, and none that asks not to be linked: SomaFM does (<https://somafm.com/linktous/>). Check a new list with
+`/tmp/test_station stations.m3u`, and play every address.
+
+## Your own list
+
 You can also write a list yourself, with up to 64 stations in one file. Save it as, for example, `My stations.m3u`:
 
     #EXTM3U

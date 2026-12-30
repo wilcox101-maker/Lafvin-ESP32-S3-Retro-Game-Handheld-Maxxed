@@ -13,6 +13,11 @@
 #include "radio.h"
 #include "speaker.h"
 #include "station.h"
+#include "store.h"
+
+#if defined(RG_STATIONS_LIST_URL) && defined(RG_EXTRAS_LIST_URL) && defined(RG_ENABLE_NETWORKING) // store_download needs the last two
+#define HAVE_FINDER 1
+#endif
 
 #define BUFFER_SIZE (64 * 1024) // a power of two; 4 s at 128 kbit/s, 1.6 s at 320
 #define START_SIZE  (24 * 1024) // play from here on
@@ -336,7 +341,148 @@ static void play(tab_t *tab, int index)
     gui.idle_counter = 0;
 }
 
+#ifdef HAVE_FINDER
+#define LIST_PATH   RG_BASE_PATH "/stations.m3u"
+#define LIST_TEMP   RG_BASE_PATH "/stations.tmp"
+#define LIST_SIZE   (32 * 1024)
+#define LIST_LENGTH 250
+#define GENRES      30
+
+static char *read_list(listed_station_t *stations, int *count, const char *path)
+{
+    char *text = NULL;
+    size_t length = 0;
+    *count = 0;
+    if (rg_storage_stat(path).size > LIST_SIZE || !rg_storage_read_file(path, (void **)&text, &length, 0))
+        return NULL;
+    char *longer = realloc(text, length + 1);
+    if (longer)
+    {
+        text = longer;
+        text[length] = 0;
+        if ((*count = station_parse_catalogue(text, stations, LIST_LENGTH)) > 0)
+            return text;
+    }
+    free(text);
+    return NULL;
+}
+
+// The newest list, or the one from last time when that can't be had
+static char *get_list(listed_station_t *stations, int *count)
+{
+    static const char *const addresses[] = {RG_STATIONS_LIST_URL, RG_STATIONS_LIST_URL_2};
+    const char *error = NULL;
+    char *text = NULL;
+    for (size_t i = 0; i < RG_COUNT(addresses) && !text; i++)
+    {
+        error = store_download(addresses[i], LIST_TEMP, LIST_SIZE, _("Reading the stations"), "There is no list of stations yet.");
+        if (!error && (text = read_list(stations, count, LIST_TEMP)))
+        {
+            remove(LIST_PATH);
+            rename(LIST_TEMP, LIST_PATH);
+        }
+        else if (!error)
+            error = "The list can't be read.";
+    }
+    remove(LIST_TEMP);
+    if (!text && !(text = read_list(stations, count, LIST_PATH)))
+        rg_gui_alert(_("Radio"), _(error));
+    return text;
+}
+
+// Writes the station, or the whole genre when there is none, to a file of its own. Returns the file's name, for free().
+static char *save_stations(const listed_station_t *stations, int count, const char *genre, const listed_station_t *one)
+{
+    char name[72], path[RG_PATH_MAX + 1], message[128];
+    station_file_name(one ? one->name : genre, name, sizeof(name) - 4);
+    strcat(name, ".m3u");
+    snprintf(path, sizeof(path), RG_BASE_PATH_RADIO "/%s", name);
+    snprintf(message, sizeof(message), "%s\n%s", name, _("is there already. Replace it?"));
+    if (rg_storage_exists(path) && !rg_gui_confirm(_("Radio"), message, false))
+        return NULL;
+
+    rg_storage_mkdir(RG_BASE_PATH_RADIO);
+    FILE *fp = fopen(path, "wb");
+    bool good = fp && fputs("#EXTM3U\n", fp) >= 0;
+    for (int i = 0; good && i < count; i++)
+        if (one ? &stations[i] == one : strcmp(stations[i].genre, genre) == 0)
+            good = fprintf(fp, "#EXTINF:-1,%s\n%s\n", stations[i].name, stations[i].url) > 0;
+    if (fp && fclose(fp) != 0)
+        good = false;
+    if (!good)
+    {
+        remove(path);
+        rg_gui_alert(_("Radio"), _("The card can't be written.\nIs it full?"));
+        return NULL;
+    }
+    return strdup(name);
+}
+
+static char *find_stations(bool *play_it)
+{
+    listed_station_t *stations = calloc(LIST_LENGTH, sizeof(listed_station_t));
+    rg_gui_option_t *options = calloc(STATION_MAX + 2, sizeof(rg_gui_option_t));
+    int count = 0, genre = 0;
+    char *text = stations && options ? get_list(stations, &count) : NULL, *made = NULL;
+
+    while (text && !*play_it)
+    {
+        const char *genres[GENRES];
+        int genres_count = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int known = 0;
+            while (known < genres_count && strcmp(genres[known], stations[i].genre) != 0)
+                known++;
+            if (known == genres_count && known < GENRES)
+                genres[genres_count++] = stations[i].genre;
+        }
+        for (int i = 0; i < genres_count; i++)
+            options[i] = (rg_gui_option_t){i, genres[i], NULL, RG_DIALOG_FLAG_NORMAL, NULL};
+        options[genres_count] = (rg_gui_option_t)RG_DIALOG_END;
+        gui_redraw();
+        genre = rg_gui_dialog(_("Find stations"), options, genre);
+        if (genre == RG_DIALOG_CANCELLED)
+            break;
+
+        int choice = 0;
+        while (!*play_it)
+        {
+            int rows = 0, row = 0;
+            options[rows++] = (rg_gui_option_t){-1, _("All of these, in one file"), NULL, RG_DIALOG_FLAG_NORMAL, NULL};
+            for (int i = 0; i < count && rows <= STATION_MAX; i++)
+            {
+                if (strcmp(stations[i].genre, genres[genre]) != 0)
+                    continue;
+                if (i == choice)
+                    row = rows;
+                options[rows++] = (rg_gui_option_t){i, stations[i].name, NULL, RG_DIALOG_FLAG_NORMAL, NULL};
+            }
+            options[rows] = (rg_gui_option_t)RG_DIALOG_END;
+            gui_redraw();
+            choice = rg_gui_dialog(genres[genre], options, row ? row : rows > 1 ? 1 : 0);
+            if (choice == RG_DIALOG_CANCELLED)
+                break;
+            char *saved = save_stations(stations, count, genres[genre], choice < 0 ? NULL : &stations[choice]);
+            if (!saved)
+                continue;
+            free(made);
+            made = saved;
+            gui_redraw();
+            *play_it = rg_gui_confirm(_("Saved in the radio folder"), _("Play it now?"), true);
+        }
+    }
+    free(text);
+    free(options);
+    free(stations);
+    return made;
+}
+#endif
+
 void radio_init(void)
 {
     media_add_tab("radio", "Radio", RG_BASE_PATH_RADIO, "M3U or PLS", "m3u pls", play);
+#ifdef HAVE_FINDER
+    media_add_action("radio", _("Find stations"), find_stations);
+#endif
 }
