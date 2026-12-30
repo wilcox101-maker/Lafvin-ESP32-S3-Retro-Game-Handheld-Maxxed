@@ -83,7 +83,12 @@ writes the other apps and reads each block back. The boot loader, the partition 
 `otadata` are never written, so a bad update cannot change how the kit starts. A layout change (new
 partition sizes) therefore needs a cable and `esptool`, and the updater says so.
 
-Limits: release downloads are not signed, and upstream's HTTPS client does not verify the server.
+Over Wi-Fi the kit checks the server's certificate against ESP-IDF's list of root certificates, so only
+the real GitHub can hand it a file (certificate dates are not checked, because the kit's clock may be wrong).
+Pre-releases are in the list too, marked as such; drafts are not (GitHub shows them only to the owner).
+The project name and the file name are never checked, only the target name.
+
+Limits: the images themselves are not signed.
 Only install images you built or trust. Installing from the card has worked on the kit; the Wi-Fi
 check has not been tried.
 

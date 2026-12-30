@@ -13,6 +13,7 @@
 static void install_progress(const char *label, int percent)
 {
     static int last = -1;
+    rg_input_reset_last_activity(); // no auto sleep half way
     if (percent / 5 == last / 5)
         return;
     last = percent;
@@ -103,6 +104,20 @@ typedef struct
     size_t assets_count;
 } release_t;
 
+// Why the server's answer can't be used, NULL if it can. GitHub answers 403 or 429 to an address that
+// asked too often (60 requests an hour without a login).
+static const char *http_error(const rg_http_req_t *req)
+{
+    if (req->status_code == 200)
+        return NULL;
+    RG_LOGW("The server answered %d", req->status_code);
+    if (req->status_code == 403 || req->status_code == 429)
+        return "GitHub is refusing requests for now.\nTry again in an hour.";
+    if (req->status_code == 404)
+        return "Not found on the server.";
+    return "The server answered with an error.";
+}
+
 static bool download_file(const char *url, const char *filename)
 {
     RG_ASSERT_ARG(url && filename);
@@ -120,6 +135,14 @@ static bool download_file(const char *url, const char *filename)
     if (!(req = rg_network_http_open(url, NULL)))
     {
         rg_gui_alert("Download failed!", "Connection failed!");
+        return false;
+    }
+
+    const char *error = http_error(req);
+    if (error)
+    {
+        rg_network_http_close(req);
+        rg_gui_alert("Download failed!", error);
         return false;
     }
 
@@ -146,6 +169,9 @@ static bool download_file(const char *url, const char *filename)
         received += len;
         written += fwrite(buffer, 1, len, fp);
         rg_gui_draw_message("Received %d / %d", received, content_length);
+        // Nobody presses a key meanwhile: that is neither a frozen app nor a reason to sleep
+        rg_input_reset_last_activity();
+        rg_system_tick(0);
         if (received != written)
             break; // No point in continuing
     }
@@ -165,7 +191,7 @@ static bool download_file(const char *url, const char *filename)
     return true;
 }
 
-static cJSON *fetch_json(const char *url)
+static cJSON *fetch_json(const char *url, const char **error)
 {
     RG_ASSERT_ARG(url);
 
@@ -181,6 +207,10 @@ static cJSON *fetch_json(const char *url)
         RG_LOGW("Could not open releases URL '%s', aborting update check.", url);
         goto cleanup;
     }
+
+    // An error answer is JSON too, but holds no releases
+    if ((*error = http_error(req)))
+        goto cleanup;
 
     size_t buffer_length = RG_MAX(256 * 1024, req->content_length);
 
@@ -250,14 +280,15 @@ static rg_gui_event_t view_release_cb(rg_gui_option_t *option, rg_gui_event_t ev
 
 void updater_show_dialog(void)
 {
-    cJSON *releases_json = fetch_json(RG_UPDATER_GITHUB_RELEASES);
+    const char *error = NULL;
+    cJSON *releases_json = fetch_json(RG_UPDATER_GITHUB_RELEASES, &error);
     size_t releases_count = RG_MIN(cJSON_GetArraySize(releases_json), 10);
     const char *dialog_title = _("Available Releases");
     rg_gui_option_t dialog_options[releases_count + 1];
 
     if (!releases_json)
     {
-        rg_gui_alert(dialog_title, _("Connection failed!"));
+        rg_gui_alert(dialog_title, error ?: _("Connection failed!"));
         return;
     }
     if (!releases_count)
@@ -280,7 +311,8 @@ void updater_show_dialog(void)
         char *url = cJSON_GetStringValue(cJSON_GetObjectItem(release_json, "html_url"));
 
         release_t *release = releases + i;
-        snprintf(release->name, sizeof(release->name), "%s", name ?: "N/A");
+        bool prerelease = cJSON_IsTrue(cJSON_GetObjectItem(release_json, "prerelease"));
+        snprintf(release->name, sizeof(release->name), "%.48s%s", name ?: "N/A", prerelease ? " (pre-release)" : "");
         snprintf(release->date, sizeof(release->date), "%s", date ?: "N/A");
         snprintf(release->url, sizeof(release->url), "%s", url ?: "N/A");
         release->assets = calloc(assets_count, sizeof(asset_t));

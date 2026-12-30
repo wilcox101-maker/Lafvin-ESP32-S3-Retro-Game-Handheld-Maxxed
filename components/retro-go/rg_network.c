@@ -21,6 +21,10 @@
 #ifdef RG_ENABLE_NETWORKING
 #include <esp_idf_version.h>
 #include <esp_http_client.h>
+#if defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE) && !defined(CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY)
+#include <esp_crt_bundle.h>
+#define HTTP_VERIFY_SERVER 1 // the target checks who it is talking to
+#endif
 #include <esp_system.h>
 #include <esp_sntp.h>
 #include <esp_wifi.h>
@@ -328,7 +332,12 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
     req->client = esp_http_client_init(&(esp_http_client_config_t){
         .url = url,
         .buffer_size = 1024,
-        .buffer_size_tx = 1024,
+        // Must hold the whole address and one header line. GitHub's download links are over 900
+        // characters and carry the file name twice, so 1024 is too tight.
+        .buffer_size_tx = 2048,
+    #ifdef HTTP_VERIFY_SERVER
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    #endif
         .method = req->config.post_data ? HTTP_METHOD_POST : HTTP_METHOD_GET,
         .timeout_ms = req->config.timeout_ms,
     });
@@ -362,7 +371,7 @@ try_again:
     req->content_length = esp_http_client_get_content_length(req->client);
 
     // We must handle redirections manually because we're not using esp_http_client_perform
-    if (req->status_code == 301 || req->status_code == 302)
+    if (req->status_code == 301 || req->status_code == 302 || req->status_code == 307 || req->status_code == 308)
     {
         if (req->redirections < req->config.max_redirections)
         {
