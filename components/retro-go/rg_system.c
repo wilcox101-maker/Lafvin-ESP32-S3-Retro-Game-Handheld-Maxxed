@@ -1,4 +1,5 @@
 #include "rg_system.h"
+#include "rg_recovery.h"
 #include "rg_btpad.h"
 
 #include <sys/time.h>
@@ -148,12 +149,15 @@ IRAM_ATTR void esp_panic_putchar_hook(char c)
 
 static bool update_boot_config(const char *partition, const char *name, const char *args, uint32_t flags)
 {
-    if (app.initialized)
+    const bool safe_mode = rg_settings_is_safe_mode();
+    if (args || (app.initialized && !safe_mode))
     {
         rg_settings_set_string(NS_BOOT, SETTING_BOOT_NAME, name);
         rg_settings_set_string(NS_BOOT, SETTING_BOOT_ARGS, args);
         rg_settings_set_number(NS_BOOT, SETTING_BOOT_FLAGS, flags);
         rg_settings_commit();
+        if (safe_mode && !rg_settings_commit_section(NS_BOOT))
+            return false;
     }
     else
     {
@@ -458,34 +462,6 @@ static bool check_loading_file(void)
 }
 #endif
 
-static void enter_recovery_mode(void)
-{
-    RG_LOGW("Entering recovery mode...\n");
-
-    // FIXME: At this point we don't have valid settings, we should find way to get the user's language...
-    const rg_gui_option_t options[] = {
-        {0, _("Reset all settings"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {1, _("Reboot to factory "), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {2, _("Reboot to launcher"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        RG_DIALOG_END,
-    };
-    while (true)
-    {
-        switch (rg_gui_dialog(_("Recovery mode"), options, -1))
-        {
-        case 0:
-            rg_storage_delete(RG_BASE_PATH_CONFIG);
-            rg_storage_delete(RG_BASE_PATH_CACHE);
-            break;
-        case 1:
-            rg_system_switch_app(RG_APP_FACTORY, 0, 0, 0);
-        case 2:
-        default:
-            rg_system_exit();
-        }
-    }
-}
-
 static void platform_init(void)
 {
 #if defined(ESP_PLATFORM)
@@ -653,7 +629,10 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
         rg_task_delay(100);
     }
 
-    rg_settings_init(enterRecoveryMode || showCrashDialog);
+    // The updater has no recovery page: a held button only makes it start without settings (they may be the trouble),
+    // but it must still learn which file to install
+    const bool isUpdater = strcmp(RG_PROJECT_APP, "updater") == 0;
+    rg_settings_init(enterRecoveryMode || showCrashDialog, isUpdater);
     // Kept across app starts, or a log being recorded goes quiet when the next game is started
     rg_system_set_log_level(rg_settings_get_number(NS_GLOBAL, SETTING_LOG_LEVEL, app.logLevel));
     app.configNs = rg_settings_get_string(NS_BOOT, SETTING_BOOT_NAME, app.configNs);
@@ -669,9 +648,9 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
         rg_btpad_init();
 #endif
 
-    if (enterRecoveryMode)
+    if (enterRecoveryMode && !isUpdater)
     {
-        enter_recovery_mode();
+        rg_recovery_run();
     }
     else if (showCrashDialog)
     {

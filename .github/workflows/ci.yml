@@ -59,6 +59,9 @@ jobs:
         . "$IDF_PATH/export.sh"
         PROJECT_VER=ci python rg_tool.py --target lafvin-retro-game release
 
+    - name: Test the settings backup
+      run: tools/tests/settings/run.sh
+
     # Extra apps are not in the image (docs/lafvin/apps.md); this keeps the example building and fit to be installed
     - name: Build and check the example extra app
       shell: bash

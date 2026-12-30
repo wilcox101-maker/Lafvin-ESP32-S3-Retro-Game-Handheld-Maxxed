@@ -63,6 +63,8 @@ typedef enum
     RG_BOOT_SLOT2     = 0x20,
     RG_BOOT_SLOT3     = 0x30,
     RG_BOOT_SLOT_MASK = 0xF0,
+
+    RG_BOOT_SAFE      = 0x100, // from recovery mode to the updater: start without the other settings
     // bits 8-31: unused...
 } rg_boot_flags_t;
 

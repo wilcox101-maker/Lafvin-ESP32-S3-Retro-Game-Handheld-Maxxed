@@ -19,6 +19,9 @@ typedef struct
 
 typedef void (*rg_update_progress_cb_t)(const char *label, int percent);
 
+// Reads only the end of the file, for a list. info is filled in as far as it is known.
+const char *rg_update_read_info(const char *path, const char *target, rg_update_info_t *info);
+
 // Checks the whole file: footer, target name, CRC32, and that its partition table is the one in
 // this device's flash. Returns NULL when the image may be installed, otherwise the reason.
 const char *rg_update_check_image(const char *path, const char *target, rg_update_info_t *info,

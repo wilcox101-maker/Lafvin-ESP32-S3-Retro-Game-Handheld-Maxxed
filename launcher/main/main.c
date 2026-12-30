@@ -22,6 +22,7 @@
 #include "webui.h"
 #include "usbdrive.h"
 #include "updater.h"
+#include <rg_recovery.h>
 
 static rg_app_t *app;
 
@@ -456,6 +457,26 @@ static rg_gui_event_t restart_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t settings_backup_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event != RG_DIALOG_ENTER)
+        return RG_DIALOG_VOID;
+    rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+    gui_save_config();
+    rg_recovery_backup_settings();
+    return RG_DIALOG_REDRAW;
+}
+
+static rg_gui_event_t settings_restore_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event != RG_DIALOG_ENTER)
+        return RG_DIALOG_VOID;
+    rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+    gui_save_config();
+    rg_recovery_restore_settings();
+    return RG_DIALOG_REDRAW;
+}
+
 // A on the System page. Every row is a setting or an action that also has its place in the other menus.
 static void system_controls(void)
 {
@@ -469,6 +490,8 @@ static void system_controls(void)
 #ifdef RG_SLEEP_WAKE_GPIO
     options[count++] = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
 #endif
+    options[count++] = (rg_gui_option_t){0, "Back up settings", NULL, RG_DIALOG_FLAG_NORMAL, &settings_backup_cb};
+    options[count++] = (rg_gui_option_t){0, "Restore settings", NULL, RG_DIALOG_FLAG_NORMAL, &settings_restore_cb};
     options[count++] = (rg_gui_option_t){0, "Restart", NULL, RG_DIALOG_FLAG_NORMAL, &restart_cb};
     options[count++] = (rg_gui_option_t){0, "Shut down", NULL, RG_DIALOG_FLAG_NORMAL, &shutdown_cb};
     options[count] = (rg_gui_option_t)RG_DIALOG_END;

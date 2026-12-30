@@ -111,43 +111,51 @@ static bool entry_is_app(const table_entry_t *entry, long image_size)
     return (uint64_t)entry->offset + entry->size <= (uint64_t)image_size;
 }
 
+static const char *read_footer(FILE *fp, const char *target, rg_update_info_t *info)
+{
+    uint8_t footer[FOOTER_SIZE];
+    long size = file_size(fp);
+    if (size < TABLE_OFFSET + TABLE_SIZE + FOOTER_SIZE || !read_at(fp, size - FOOTER_SIZE, footer, FOOTER_SIZE))
+        return "The file is too small to be a firmware image.";
+    if (memcmp(footer, "RG_IMG_0", 8) != 0)
+        return "This is not a Retro-Go firmware image.";
+    memcpy(info->name, footer + 8, 28);
+    memcpy(info->version, footer + 36, 28);
+    memcpy(info->target, footer + 64, 28);
+    info->timestamp = get_u32(footer + 92);
+    info->crc32 = get_u32(footer + 96);
+    if (!target || strcmp(info->target, target) != 0)
+        return "This image was built for a different device.";
+    return NULL;
+}
+
+const char *rg_update_read_info(const char *path, const char *target, rg_update_info_t *info)
+{
+    *info = (rg_update_info_t){0};
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return "The image file could not be opened.";
+    const char *error = read_footer(fp, target, info);
+    fclose(fp);
+    return error;
+}
+
 const char *rg_update_check_image(const char *path, const char *target, rg_update_info_t *info,
                                   rg_update_progress_cb_t progress)
 {
     const char *error = NULL;
-    uint8_t footer[FOOTER_SIZE];
     uint8_t *buffer = NULL, *device_table = NULL;
     FILE *fp = fopen(path, "rb");
     if (!fp)
         return "The image file could not be opened.";
 
-    long size = file_size(fp);
-    long body = size - FOOTER_SIZE;
-    if (size < TABLE_OFFSET + TABLE_SIZE + FOOTER_SIZE || !read_at(fp, body, footer, FOOTER_SIZE))
-    {
-        error = "The file is too small to be a firmware image.";
-        goto done;
-    }
-    if (memcmp(footer, "RG_IMG_0", 8) != 0)
-    {
-        error = "This is not a Retro-Go firmware image.";
-        goto done;
-    }
-
+    long body = file_size(fp) - FOOTER_SIZE;
     rg_update_info_t temp = {0};
-    memcpy(temp.name, footer + 8, 28);
-    memcpy(temp.version, footer + 36, 28);
-    memcpy(temp.target, footer + 64, 28);
-    temp.timestamp = get_u32(footer + 92);
-    temp.crc32 = get_u32(footer + 96);
+    error = read_footer(fp, target, &temp);
     if (info)
         *info = temp;
-
-    if (!target || strcmp(temp.target, target) != 0)
-    {
-        error = "This image was built for a different device.";
+    if (error)
         goto done;
-    }
 
     buffer = update_malloc(BLOCK_SIZE);
     device_table = update_malloc(TABLE_SIZE);
