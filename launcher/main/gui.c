@@ -12,7 +12,8 @@
 
 retro_gui_t gui;
 
-#define SETTING_SELECTED_TAB    "SelectedTab"
+#define SETTING_SELECTED_TAB    "SelectedTab"     // the tab's number, written by versions without groups
+#define SETTING_SELECTED_NAME   "SelectedTabName"
 #define SETTING_START_SCREEN    "StartScreen"
 #define SETTING_STARTUP_MODE    "StartupMode"
 #define SETTING_LANGUAGE        "Language"
@@ -49,9 +50,6 @@ void gui_init(bool cold_boot)
     };
     // Auto: Show carousel on cold boot, browser on warm boot (after cleanly exiting an emulator)
     gui.browse = gui.start_screen == START_SCREEN_BROWSER || (gui.start_screen == START_SCREEN_AUTO && !cold_boot);
-    // The side wheel and the terminal have no separate system picker: SELECT and START change system
-    if (gui.layout != LAYOUT_CLASSIC)
-        gui.browse = true;
     gui.theme = &gui.themes[gui.color_theme % RG_COUNT(gui.themes)];
     gui.http_lock = false;
     gui.low_memory_mode = rg_system_get_app()->lowMemoryMode;
@@ -65,6 +63,124 @@ void gui_event(gui_event_t event, tab_t *tab)
         (*tab->event_handler)(event, tab);
 }
 
+// Which group each tab belongs to, and the order of the tabs inside it. A tab that isn't here goes to Others.
+static const struct {const char *name; tab_group_t group;} tab_groups[] = {
+    {"favorite", GROUP_MINE},
+    {"recent",   GROUP_MINE},
+    {"nes",      GROUP_NINTENDO},
+    {"snes",     GROUP_NINTENDO},
+    {"gb",       GROUP_NINTENDO},
+    {"gbc",      GROUP_NINTENDO},
+    {"gba",      GROUP_NINTENDO},
+    {"gw",       GROUP_NINTENDO},
+    {"sg1",      GROUP_SEGA},
+    {"sms",      GROUP_SEGA},
+    {"gg",       GROUP_SEGA},
+    {"md",       GROUP_SEGA},
+    {"col",      GROUP_OTHERS},
+    {"pce",      GROUP_OTHERS},
+    {"lnx",      GROUP_OTHERS},
+    {"arc",      GROUP_ARCADE},
+    {"pin",      GROUP_PINBALL},
+    {"upb",      GROUP_PINBALL},
+    {"c64",      GROUP_COMPUTERS},
+    {"msx",      GROUP_COMPUTERS},
+    {"doom",     GROUP_PORTS},
+    {"quake",    GROUP_PORTS},
+    {"tyrian",   GROUP_PORTS},
+    {"music",    GROUP_MEDIA},
+    {"video",    GROUP_MEDIA},
+    {"pictures", GROUP_MEDIA},
+    {"radio",    GROUP_MEDIA},
+    {"browser",  GROUP_MEDIA},
+};
+
+static int tab_rank(const char *name)
+{
+    for (int i = 0; i < (int)RG_COUNT(tab_groups); ++i)
+    {
+        if (strcmp(tab_groups[i].name, name) == 0)
+            return i;
+    }
+    return -1;
+}
+
+const char *gui_get_group_name(tab_group_t group)
+{
+    switch (group)
+    {
+        case GROUP_MINE:      return "My games";
+        case GROUP_NINTENDO:  return "Nintendo";
+        case GROUP_SEGA:      return "Sega";
+        case GROUP_OTHERS:    return "Others";
+        case GROUP_ARCADE:    return "Arcade";
+        case GROUP_PINBALL:   return "Pinball";
+        case GROUP_COMPUTERS: return "Computers";
+        case GROUP_PORTS:     return "Ports";
+        case GROUP_MEDIA:     return "Media";
+        default:              return "";
+    }
+}
+
+// Puts the tabs in the order of their groups, once all of them are added, and opens the one last used
+void gui_sort_tabs(void)
+{
+    // The number saved by an older version counts in the order the tabs were added, so look it up before sorting
+    const tab_t *selected = gui_get_tab(gui.selected_tab);
+    char *name = rg_settings_get_string(NS_APP, SETTING_SELECTED_NAME, NULL);
+    for (size_t i = 0; name && i < gui.tabs_count; ++i)
+    {
+        if (strcmp(gui.tabs[i]->name, name) == 0)
+            selected = gui.tabs[i];
+    }
+    free(name);
+
+    // Insertion sort: tabs of equal rank keep the order they were added in
+    for (size_t i = 1; i < gui.tabs_count; ++i)
+    {
+        tab_t *tab = gui.tabs[i];
+        const int rank = tab_rank(tab->name);
+        size_t j = i;
+        for (; j > 0; --j)
+        {
+            const tab_t *prev = gui.tabs[j - 1];
+            if (prev->group < tab->group || (prev->group == tab->group && tab_rank(prev->name) <= rank))
+                break;
+            gui.tabs[j] = gui.tabs[j - 1];
+        }
+        gui.tabs[j] = tab;
+    }
+
+    gui.selected_tab = 0;
+    for (size_t i = 0; i < gui.tabs_count; ++i)
+    {
+        if (gui.tabs[i] == selected)
+            gui.selected_tab = i;
+    }
+}
+
+// The number of the next shown tab in a direction, going round at the ends. With other_group it is the first shown
+// tab of the next group, otherwise the next one of the same group. Returns from if there is no other.
+int gui_find_tab(int from, int step, bool other_group)
+{
+    const int count = gui.tabs_count;
+    const tab_t *start = gui_get_tab(from);
+    int found = -1;
+    for (int i = 1; start && i < count; ++i)
+    {
+        const int index = (((from + i * step) % count) + count) % count;
+        const tab_t *tab = gui.tabs[index];
+        if (!tab->enabled || (tab->group != start->group) != other_group)
+            continue;
+        if (found >= 0 && tab->group != gui.tabs[found]->group)
+            break;
+        found = index;
+        if (!other_group || step > 0)
+            break; // going back to another group, carry on to its first tab
+    }
+    return found >= 0 ? found : from;
+}
+
 tab_t *gui_add_tab(const char *name, const char *desc, void *arg, void *event_handler)
 {
     RG_ASSERT_ARG(name && desc);
@@ -73,6 +189,8 @@ tab_t *gui_add_tab(const char *name, const char *desc, void *arg, void *event_ha
 
     snprintf(tab->name, sizeof(tab->name), "%s", name);
     snprintf(tab->desc, sizeof(tab->desc), "%s", desc);
+    const int rank = tab_rank(name);
+    tab->group = rank < 0 ? GROUP_OTHERS : tab_groups[rank].group;
     sprintf(tab->status[1].left, "Loading...");
 
     tab->event_handler = event_handler;
@@ -247,7 +365,8 @@ void gui_update_theme(void)
 
 void gui_save_config(void)
 {
-    rg_settings_set_number(NS_APP, SETTING_SELECTED_TAB, gui.selected_tab);
+    if (gui_get_tab(gui.selected_tab))
+        rg_settings_set_string(NS_APP, SETTING_SELECTED_NAME, gui.tabs[gui.selected_tab]->name);
     rg_settings_set_number(NS_APP, SETTING_START_SCREEN, gui.start_screen);
     rg_settings_set_number(NS_APP, SETTING_SHOW_PREVIEW, gui.show_preview);
     rg_settings_set_number(NS_APP, SETTING_SCROLL_MODE, gui.scroll_mode);
@@ -563,7 +682,7 @@ static void draw_wheel(tab_t *tab)
     const char *status = tab->status[1].left; // the count is on the left already
     draw_name(split + 2, note_y, gui.width - split - 4, gui.height - line - 4 - note_y, (*status || !system) ? status : system,
               greys[3], C_NONE, paper, false, RG_TEXT_ALIGN_CENTER);
-    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  SEL/START system", greys[2], paper, RG_TEXT_ALIGN_CENTER);
+    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  B systems", greys[2], paper, RG_TEXT_ALIGN_CENTER);
     rg_gui_draw_icons();
 }
 
@@ -676,9 +795,7 @@ static void draw_terminal(tab_t *tab)
     x = term_text(cw, y, "A", cyan, black);
     x = term_text(x, y, ":play ", grey, black);
     x = term_text(x, y, "B", cyan, black);
-    x = term_text(x, y, ":back ", grey, black);
-    x = term_text(x, y, "SEL", cyan, black);
-    x = term_text(x, y, ":sys ", grey, black);
+    x = term_text(x, y, ":systems ", grey, black);
     x = term_text(x, y, "MENU", cyan, black);
     term_text(x, y, ":opts", grey, black);
     snprintf(buffer, sizeof(buffer), "%02d/%d", list->length ? list->cursor + 1 : 0, list->length);
@@ -843,7 +960,119 @@ static void draw_neon(tab_t *tab)
 
     rg_gui_draw_rect(0, H - foot, W, foot, 0, 0, panel);
     rg_gui_draw_rect(0, H - foot, W, 1, 0, 0, cyan);
-    rg_gui_draw_text(6, H - foot + 3, W - 12, "A play  SEL/START system  MENU", rose, panel, 0);
+    rg_gui_draw_text(6, H - foot + 3, W - 12, "A play  B systems  SEL/START next", rose, panel, 0);
+    rg_gui_draw_icons();
+}
+
+// The systems page of the side wheel, the terminal and the neon grid: groups on the left, the systems of the
+// chosen group on the right. The bright bar is in the column that UP and DOWN move in.
+static void draw_systems(tab_t *current)
+{
+    const bool terminal = gui.layout == LAYOUT_TERMINAL, neon = gui.layout == LAYOUT_NEON;
+    const int W = gui.width, H = gui.height;
+    // Terminal: the 8 pixel font gives 40 columns, 10 for the groups, 1 between, 29 for the longest system name
+    const int user_font = terminal ? rg_gui_use_font(1) : -1;
+    const uint32_t flags = terminal ? RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING : 0;
+    const rg_rect_t cell = rg_gui_draw_text(0, 0, 0, "M", 0, 0, flags | RG_TEXT_DUMMY_DRAW);
+    const int line = cell.height, foot = line + 4;
+    const int split = terminal ? cell.width * 10 : W * 104 / 320;
+    const int right = terminal ? cell.width * 11 : split;
+    const int pad = terminal ? 0 : 8;
+    const int top = 5 + HEADER_HEIGHT + 6;
+    rg_color_t left_back, right_back, left_ink, right_ink, bar, bar_ink, rest, rest_ink, title, hint, foot_back;
+
+    if (terminal)
+    {
+        left_back = right_back = foot_back = C_BLACK, left_ink = right_ink = C_WHITE;
+        bar = RGB565(255, 85, 255), bar_ink = C_BLACK, rest = RGB565(120, 120, 120), rest_ink = C_BLACK;
+        title = RGB565(255, 255, 85), hint = RGB565(120, 120, 120);
+        rg_gui_draw_rect(0, 0, W, H, 0, 0, C_BLACK);
+        rg_gui_draw_rect(0, top - 4, W, 1, 0, 0, hint);
+        rg_gui_draw_rect(0, H - foot, W, 1, 0, 0, hint);
+    }
+    else if (neon)
+    {
+        left_back = RGB565(20, 8, 48), right_back = RGB565(10, 2, 28), foot_back = left_back;
+        left_ink = RGB565(90, 250, 255), right_ink = RGB565(214, 180, 255);
+        bar = RGB565(255, 40, 180), bar_ink = C_WHITE, rest = RGB565(90, 40, 120), rest_ink = C_WHITE;
+        title = RGB565(90, 250, 255), hint = RGB565(255, 150, 230);
+        neon_backdrop(0, H - foot);
+        rg_gui_draw_rect(0, top - 3, split, H - foot - top + 3, 0, 0, left_back);
+        rg_gui_draw_rect(split, top - 3, W - split, H - foot - top + 3, 0, 0, right_back);
+        rg_gui_draw_rect(split, top - 3, 1, H - foot - top + 3, 0, 0, title);
+        rg_gui_draw_rect(0, top - 3, W, 1, 0, 0, title);
+        rg_gui_draw_rect(0, H - foot, W, foot, 0, 0, foot_back);
+        rg_gui_draw_rect(0, H - foot, W, 1, 0, 0, title);
+    }
+    else
+    {
+        left_back = foot_back = RGB565(28, 28, 28), right_back = RGB565(244, 241, 234);
+        left_ink = RGB565(160, 160, 160), right_ink = RGB565(72, 72, 72);
+        bar = RGB565(255, 204, 51), bar_ink = C_BLACK, rest = RGB565(110, 110, 110), rest_ink = C_WHITE;
+        title = bar, hint = left_ink;
+        rg_gui_draw_rect(0, 0, W, H, 0, 0, left_back);
+        rg_gui_draw_rect(split, top - 3, W - split, H - foot - top + 3, 0, 0, right_back);
+    }
+
+    // The chosen system's icon and full name
+    const rg_image_t *logo = tab_logo(current);
+    if (logo && terminal)
+        draw_logo_8_colours(4, 4, logo);
+    else if (logo)
+        rg_gui_draw_image(7, 5, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
+    const int title_x = logo ? 7 + LOGO_WIDTH + 8 : 8;
+    draw_name(title_x, 5, W - title_x - 34, HEADER_HEIGHT, current->desc, title, neon ? bar : C_NONE,
+              neon ? C_TRANSPARENT : foot_back, true, 0);
+
+    // The groups that have a shown system, and the systems of the current one
+    int groups[GROUP_COUNT], systems[RG_COUNT(gui.tabs)];
+    int groups_count = 0, systems_count = 0, group_cursor = 0, system_cursor = 0;
+    for (int i = 0; i < (int)gui.tabs_count; i++)
+    {
+        const tab_t *tab = gui.tabs[i];
+        if (!tab->enabled && tab != current)
+            continue;
+        if (!groups_count || groups[groups_count - 1] != (int)tab->group)
+            groups[groups_count++] = tab->group;
+        if (tab->group != current->group)
+            continue;
+        group_cursor = groups_count - 1;
+        if (tab == current)
+            system_cursor = systems_count;
+        systems[systems_count++] = i;
+    }
+
+    const int height = H - foot - 2 - top;
+    // All groups at once: draw_name takes a smaller font if the user's is too tall for that
+    const int step = RG_MAX(terminal ? line : 9, RG_MIN(line + 6, height / GROUP_COUNT));
+    const int rows = RG_MAX(height / step, 1);
+    for (int column = 0; column < 2; column++)
+    {
+        const int count = column ? systems_count : groups_count, cursor = column ? system_cursor : group_cursor;
+        const int x = column ? right : 0, w = column ? W - right : split;
+        const bool active = gui.pick_system == (column == 1);
+        const int first = RG_MAX(RG_MIN(cursor - rows / 2, count - rows), 0);
+        for (int i = 0; i < rows && first + i < count; i++)
+        {
+            const int idx = first + i, y = top + i * step;
+            const char *text = column ? gui.tabs[systems[idx]]->desc : gui_get_group_name(groups[idx]);
+            rg_color_t ink = column ? right_ink : left_ink, back = column ? right_back : left_back;
+            if (idx == cursor)
+            {
+                back = active ? bar : rest, ink = active ? bar_ink : rest_ink;
+                rg_gui_draw_rect(x + (neon && column), y, w - (neon && column), step, 0, 0, back);
+            }
+            if (terminal)
+                term_text(x, y + (step - line) / 2, text, ink, back);
+            else
+                draw_name(x + pad, y + RG_MAX(step - line, 0) / 2, w - pad - 2, RG_MIN(line, step), text, ink, C_NONE, back, false, 0);
+        }
+    }
+
+    const char *hints = gui.pick_system ? "A open  B groups  UP/DOWN system" : "A choose  UP/DOWN group";
+    rg_gui_draw_text(terminal ? 0 : 6, H - foot + 3, W - 6, hints, hint, foot_back, flags);
+    if (terminal)
+        rg_gui_use_font(user_font);
     rg_gui_draw_icons();
 }
 
@@ -856,14 +1085,16 @@ void gui_redraw(void)
     {
         gui.layout = rg_gui_get_look();
         gui.layout_lines = 0;
-        if (gui.layout != LAYOUT_CLASSIC)
-            gui.browse = true;
     }
 
     tab_t *tab = gui_get_current_tab();
     if (!tab)
     {
         RG_LOGW("No tab to redraw...");
+    }
+    else if (!gui.browse && gui.layout != LAYOUT_CLASSIC)
+    {
+        draw_systems(tab);
     }
     else if (gui.browse && gui.layout == LAYOUT_WHEEL)
     {
@@ -892,6 +1123,9 @@ void gui_redraw(void)
         if (needs_name(tab))
             draw_name(LOGO_WIDTH + 12, (gui.height + HEADER_HEIGHT) / 2 - 16, gui.width - LOGO_WIDTH - 16, 18, tab->desc,
                       gui.theme->foreground, C_NONE, C_TRANSPARENT, false, 0);
+        // The group stands above the system: UP and DOWN go to the next group, LEFT and RIGHT to the next system
+        rg_gui_draw_text(LOGO_WIDTH + 12, (gui.height - HEADER_HEIGHT) / 2 - 18, 0, gui_get_group_name(tab->group),
+                         gui.theme->foreground, C_TRANSPARENT, 0);
         // gui_draw_tab_indicator();
     }
 

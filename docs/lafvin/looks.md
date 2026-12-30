@@ -26,6 +26,37 @@ Options > Theme steps through four looks with left and right. The choice covers 
 
 ![Terminal](images/terminal.png)
 
+## Systems in groups
+
+The systems page lists nine groups on the left and the chosen group's systems on the right. It opens at power-on, and
+with B from a game list. After a game the launcher still returns to the list. Options > Launcher options > Start screen
+sets it to always (Carousel) or never (Browser) open first.
+
+| Group | What is in it |
+|---|---|
+| My games | Favorites, Recently played |
+| Nintendo | NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Game & Watch |
+| Sega | Master System, Game Gear, Mega Drive |
+| Others | ColecoVision, PC Engine, Lynx |
+| Arcade | Arcade |
+| Pinball | Pinball (Space Cadet, Full Tilt), Ultimate Pinball |
+| Computers | Commodore 64, MSX |
+| Ports | DOOM, Quake, Tyrian |
+| Media | Music |
+
+- UP and DOWN choose a group, A or RIGHT goes to its systems, A opens one, B or LEFT goes back. A group with one
+  system opens at once.
+- SELECT and START still step through every system, now in the order above.
+- Classic keeps its carousel, with the group's name above the system: UP and DOWN go to the next group, LEFT and RIGHT
+  to the next system.
+- A system hidden with Hide tabs is not listed, and a group with nothing to show is not either.
+
+The table is `tab_groups` in `launcher/main/gui.c`; a tab that isn't in it goes to Others. Batocera's EmulationStation
+does the same job with a [manufacturer bar on B](https://wiki.batocera.org/emulationstation_overview). Seen on a PC only,
+not yet on the kit.
+
+![The systems page in Side wheel, Terminal and Neon grid](images/systems-page.png)
+
 ## System names in full
 
 Every place that names a system uses its full name: the header in all four looks, the menu inside a game, Hide tabs and
