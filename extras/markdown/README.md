@@ -39,7 +39,7 @@ four buttons, and people reached 20 words a minute after ten sessions. How fast 
 
 | On the card | |
 |---|---|
-| `notes/` and the folders in it | reads and writes `.md`, `.markdown`, `.txt`; a new note gets its name from its first words |
+| `notes/` and the folders in it | reads and writes `.md`, `.markdown`, `.txt`, and deletes one when asked; a new note gets its name from its first words |
 | `notes/welcome.md` | written once, when there is no folder `notes` |
 | `retro-go/app-data/markdown.txt` | letter size, colours, way to type |
 | `retro-go/app-data/markdown-draft.txt` | what is typed and not saved yet, 3 seconds after the last button |
