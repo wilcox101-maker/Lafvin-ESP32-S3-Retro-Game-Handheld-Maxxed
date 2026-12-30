@@ -61,6 +61,9 @@ void render::uninit()
 
 void render::update()
 {
+	// The DS port read this list to send only what had changed to its screen. Here the whole picture goes out every
+	// frame and nobody reads it, so without this it grew for as long as the game ran (2 MB in ten minutes)
+	dirty_regions.clear();
 	unpaint_balls();
 
 	// Clip dirty sprites with vScreen, clear clipping (dirty) rectangles 
