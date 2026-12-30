@@ -49,6 +49,10 @@ and puts an old one back. Every copy is read back and compared. A save that hasn
   "No" chosen.
 - It guards against a spoilt or overwritten save, **not against a lost or broken card**: copy `retro-go` to a PC for that.
 
+## Markdown
+
+Reads and writes Markdown notes in the folder `notes`. It has a page of its own: [Markdown](../../extras/markdown/README.md).
+
 ## Files on the card
 
 | File | Used by |
