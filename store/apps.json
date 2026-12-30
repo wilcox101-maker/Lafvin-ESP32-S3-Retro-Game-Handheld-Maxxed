@@ -37,6 +37,17 @@
       "sha256": "839fa57bee64e8588376f2891fe432e74d770bbff002b0b50dd290085913d037"
     },
     {
+      "id": "markdown",
+      "name": "Markdown notes",
+      "version": "1.1",
+      "about": "Reads and writes Markdown notes in the folder notes on the card, with to-do boxes you can tick. Two ways to type, and word suggestions.",
+      "licence": "MIT, fonts OFL 1.1",
+      "source": "https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/tree/main/extras/markdown",
+      "download": "https://raw.githubusercontent.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/main/store/markdown-1.1.bin",
+      "size": 1041792,
+      "sha256": "01a04c162afcb5d223beb5a6b345a547bc88d22e98885ac8466199760acbed07"
+    },
+    {
       "id": "kit-test",
       "name": "Kit test",
       "version": "1.1",
