@@ -501,6 +501,10 @@ static void retro_loop(void)
     bool redraw_pending = true;
 
     gui_init(app->isColdBoot);
+#ifdef RG_PROJECT_NAME_SUFFIX // it shows that name
+    if (app->isPowerOn && rg_storage_ready())
+        gui_boot_screen();
+#endif
     store_init();
     applications_init();
     bookmarks_init();
@@ -509,7 +513,7 @@ static void retro_loop(void)
     video_init();
     pictures_init();
     // browser_init();
-    gui_sort_tabs();
+    gui_sort_tabs(app->isPowerOn && !gui.browse);
 
 #ifdef RG_ENABLE_NETWORKING
     rg_network_init();

@@ -78,6 +78,17 @@ The open system's icon shows in all four looks. They have not been seen on the k
 
 ![The icons in Classic, Side wheel, Terminal and Neon grid](images/console-icons.png)
 
+## Switching on
+
+The name shows for 1.8 seconds in the chosen look, just for fun. Any button skips it and does nothing else. Then the
+launcher opens at the top of the systems page. That is only for switching on and RESET: after a game its list opens as
+before, and waking from sleep has no boot screen. (Espressif's `reset_reason.c` reports RESET and power the same way.) A
+game that was running when the power went still starts again by itself; Launcher options > Startup app changes that.
+Other systems do it alike: Batocera shows its splash at boot only and can be told to leave it out.
+Seen on a PC only, not yet on the kit.
+
+![The boot screen in Classic, Side wheel, Terminal and Neon grid](images/boot-screens.png)
+
 ## Screen saver
 
 After two idle minutes the game list gives way to a screen saver in the same look. Any button ends it and does nothing

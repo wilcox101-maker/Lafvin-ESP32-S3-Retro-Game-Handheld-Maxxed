@@ -126,8 +126,9 @@ const char *gui_get_group_name(tab_group_t group)
     }
 }
 
-// Puts the tabs in the order of their groups, once all of them are added, and opens the one last used
-void gui_sort_tabs(void)
+// Puts the tabs in the order of their groups, once all of them are added, and opens the one last used. From_start: the
+// first one, so that the console starts at the top of the systems page when it is switched on.
+void gui_sort_tabs(bool from_start)
 {
     // The number saved by an older version counts in the order the tabs were added, so look it up before sorting
     const tab_t *selected = gui_get_tab(gui.selected_tab);
@@ -158,7 +159,7 @@ void gui_sort_tabs(void)
     gui.selected_tab = 0;
     for (size_t i = 0; i < gui.tabs_count; ++i)
     {
-        if (gui.tabs[i] == selected)
+        if (gui.tabs[i] == selected && !from_start)
             gui.selected_tab = i;
     }
 }
@@ -1577,6 +1578,123 @@ void gui_screensaver(void)
     gui.joystick = 0;
     gui.idle_counter = 0;
     gui_redraw();
+}
+
+#define BOOT_SCREEN_MS 1800
+
+// One line of 8 big letters, made of squares. Only the first columns are drawn, 0 to 48.
+static void boot_word(int x, int y, int size, const char *word, int columns, rg_color_t color)
+{
+    static const struct {char letter; uint8_t rows[7];} letters[] = { // 5 squares wide, the highest bit is on the left
+        {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}}, {'A', {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}},
+        {'D', {0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E}}, {'E', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},
+        {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0E}}, {'M', {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}},
+        {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}}, {'R', {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}},
+        {'T', {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}}, {'X', {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}},
+    };
+    for (int i = 0; word[i]; i++)
+    {
+        for (size_t l = 0; l < RG_COUNT(letters); l++)
+        {
+            if (letters[l].letter != word[i])
+                continue;
+            for (int cell = 0; cell < 35; cell++)
+            {
+                const int column = i * 6 + cell % 5;
+                if (column < columns && x + column * size >= 0 && (letters[l].rows[cell / 5] & (0x10 >> (cell % 5))))
+                    rg_gui_draw_rect(x + column * size, y + cell / 5 * size, size, size, 0, 0, color);
+            }
+        }
+    }
+}
+
+// Just for fun when the console is switched on: the name, in the chosen look. Any key ends it and does nothing else.
+void gui_boot_screen(void)
+{
+    static const char *const words[2] = {"RETRO-GO", "REMAXXED"};
+    const int W = gui.width, H = gui.height;
+    const int size = RG_MAX(RG_MIN(W * 5 / 320, H * 5 / 240), 1), word_w = 47 * size, x = (W - word_w) / 2;
+    const int64_t started = rg_system_timer();
+    int now = 0, frame = 0;
+    const char *version = rg_system_get_app()->version;
+
+    while (now < BOOT_SCREEN_MS && !rg_input_read_gamepad())
+    {
+        const int percent = RG_MIN(now * 100 / (BOOT_SCREEN_MS * 5 / 9), 100); // the rest of the time it stands still
+        const int columns = 48 * percent / 100;
+
+        rg_display_sync(true);
+        rg_gui_set_surface(gui.surface);
+        if (gui.layout == LAYOUT_NEON)
+        {
+            const int size = RG_MAX(RG_MIN(W * 4 / 320, H * 4 / 240), 1), x = (W - 47 * size) / 2; // stays above the sun
+            const int away = (W + x) * (100 - percent) * (100 - percent) / 10000; // slows down as it arrives
+            const int y = H * 8 / 240;
+            neon_backdrop(now / 60, H);
+            for (int i = 0; i < 2; i++)
+            {
+                const int word_x = x + (i ? away : -away), word_y = y + i * size * 8;
+                boot_word(word_x + 2, word_y + 2, size, words[i], 48, RGB565(20, 8, 48));
+                boot_word(word_x, word_y, size, words[i], 48, i ? RGB565(255, 40, 180) : RGB565(90, 250, 255));
+            }
+            rg_gui_draw_text(0, H - 24, W, version, RGB565(90, 250, 255), C_TRANSPARENT, RG_TEXT_ALIGN_CENTER);
+        }
+        else if (gui.layout == LAYOUT_TERMINAL)
+        {
+            const rg_color_t grey = RGB565(120, 120, 120), green = RGB565(85, 255, 85), yellow = RGB565(255, 255, 85);
+            const int user_font = rg_gui_use_font(1);
+            const int line = rg_gui_draw_text(0, 0, 0, "M", 0, 0, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING | RG_TEXT_DUMMY_DRAW).height + 3;
+            const rg_stats_t stats = rg_system_get_stats();
+            char text[64];
+            int y = 8;
+
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, C_BLACK);
+            snprintf(text, sizeof(text), RG_PROJECT_NAME " %s", version);
+            term_text(8, y, text, C_WHITE, C_BLACK);
+            snprintf(text, sizeof(text), "MEMORY %d KB", (stats.totalMemoryInt + stats.totalMemoryExt) / 1024 * RG_MIN(percent * 2, 100) / 100);
+            y += line;
+            int end = term_text(8, y, text, grey, C_BLACK);
+            if (percent >= 50)
+                term_text(end, y, " OK", green, C_BLACK);
+            y += line;
+            if (percent >= 60)
+            {
+                end = term_text(8, y, "CARD", grey, C_BLACK);
+                term_text(end, y, " OK", green, C_BLACK);
+            }
+            for (int i = 0; i < 2; i++)
+                boot_word(x, H * 80 / 240 + i * size * 9, size, words[i], columns, i ? RGB565(85, 255, 255) : RGB565(255, 85, 255));
+            if (percent >= 100)
+                term_text(8, H - line * 2, "PRESS ANY KEY", yellow, C_BLACK);
+            if ((now / 200) & 1)
+                rg_gui_draw_rect(8 + (percent >= 100 ? 14 * 8 : 0), H - line * 2, 8, line - 3, 0, 0, yellow);
+            rg_gui_use_font(user_font);
+        }
+        else
+        {
+            const bool wheel = gui.layout == LAYOUT_WHEEL;
+            const rg_color_t back = wheel ? RGB565(28, 28, 28) : C_BLACK, ink = wheel ? RGB565(255, 204, 51) : C_WHITE;
+            const int y = (H - size * 16) / 2 - 8, pad = size * 3;
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, back);
+            boot_word(x, y, size, words[0], columns, ink);
+            // The second word is cut out of a bar that opens with it
+            if (columns > 0)
+                rg_gui_draw_rect(x - pad, y + size * 10 - pad / 2, (word_w + pad * 2) * percent / 100, size * 7 + pad, 0, 0, ink);
+            boot_word(x, y + size * 10, size, words[1], columns, back);
+            rg_gui_draw_text(0, H - 24, W, version, wheel ? RGB565(160, 160, 160) : C_DARK_GRAY, back, RG_TEXT_ALIGN_CENTER);
+        }
+        rg_gui_set_surface(NULL);
+#ifdef RG_GUI_DUMP_FRAMES
+        dump_frame("boot", now);
+#endif
+        rg_display_submit(gui.surface, 0);
+        frame++;
+        rg_system_tick(0);
+        rg_task_delay(10);
+        now = (rg_system_timer() - started) / 1000;
+    }
+    RG_LOGI("Boot screen: %d pictures in %d ms\n", frame, now);
+    rg_input_wait_for_key(RG_KEY_ANY, false, 2000);
 }
 
 void gui_draw_preview(tab_t *tab)

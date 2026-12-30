@@ -204,7 +204,7 @@ tab_t *gui_add_tab(const char *name, const char *desc, void *arg, void *event_ha
 tab_t *gui_get_tab(int index);
 tab_t *gui_get_current_tab(void);
 tab_t *gui_set_current_tab(int index);
-void gui_sort_tabs(void);
+void gui_sort_tabs(bool from_start);
 const char *gui_get_group_name(tab_group_t group);
 int gui_find_tab(int from, int step, bool other_group);
 void gui_set_status(tab_t *tab, const char *left, const char *right);
@@ -225,6 +225,7 @@ void gui_save_config(void);
 void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
+void gui_boot_screen(void);
 void gui_draw_player(const gui_player_t *player);
 void gui_draw_figures(const gui_figures_t *figures);
 #ifdef RG_GUI_DUMP_FRAMES

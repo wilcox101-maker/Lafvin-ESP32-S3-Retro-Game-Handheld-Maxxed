@@ -180,6 +180,7 @@ typedef struct
     bool lowMemoryMode;
     bool enWatchdog;
     bool isColdBoot;
+    bool isPowerOn; // power was switched on or RESET pressed: the chip reports both the same way
     bool isLauncher;
     // bool isOfficial;
     bool isRelease;

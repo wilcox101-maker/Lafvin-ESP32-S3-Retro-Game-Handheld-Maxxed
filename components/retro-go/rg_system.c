@@ -626,6 +626,7 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
         showCrashDialog = true;
     startGuard.showInLauncher = 0;
     app.isColdBoot = r_reason != ESP_RST_SW;
+    app.isPowerOn = r_reason == ESP_RST_POWERON;
     tasks[0] = (rg_task_t){.handle = xTaskGetCurrentTaskHandle(), .name = "main"};
 #elif defined(RG_TARGET_SDL2)
     tasks[0] = (rg_task_t){.handle = SDL_ThreadID(), .name = "main"};
