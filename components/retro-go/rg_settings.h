@@ -10,8 +10,12 @@
 #define NS_WIFI   ((char *)3)
 #define NS_BOOT   ((char *)4)
 
-// Safe mode means no loading/saving config files
-void rg_settings_init(bool safe_mode);
+// Safe mode means no loading/saving config files. With load_boot what is to start (NS_BOOT) is still read, and it can
+// ask for safe mode itself (RG_BOOT_SAFE).
+void rg_settings_init(bool safe_mode, bool load_boot);
+bool rg_settings_is_safe_mode(void);
+// Writes one section, in safe mode too
+bool rg_settings_commit_section(const char *section);
 void rg_settings_commit(void);
 void rg_settings_reset(void);
 bool rg_settings_get_boolean(const char *section, const char *key, bool default_value);

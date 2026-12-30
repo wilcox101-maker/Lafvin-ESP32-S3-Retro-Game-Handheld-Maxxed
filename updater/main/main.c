@@ -4,6 +4,7 @@
 // It stays the boot app until it has finished, and the path is kept in the boot settings on
 // the card, so a power cut in the middle just means it starts again and carries on: blocks
 // already written are found equal and skipped (rg_update_write_apps).
+#include <rg_recovery.h>
 #include <rg_system.h>
 #include <rg_update.h>
 #include <stdio.h>
@@ -38,12 +39,16 @@ void app_main(void)
         const char *error = NULL;
         rg_update_info_t info = {0};
 
-        if (!path || !path[0])
-            error = "No image file was named.";
-        else if (!rg_storage_ready())
+        if (!rg_storage_ready())
             error = "The card could not be read.";
-        else if (!(error = rg_update_check_image(path, RG_UPDATER_TARGET, &info, &progress)))
-            error = rg_update_write_apps(path, NULL, RG_PROJECT_APP, &progress);
+        else if (!path || !path[0]) // started without a file: nothing to do here but to offer the ways on
+            rg_recovery_run(false);
+        else if ((error = rg_update_check_image(path, RG_UPDATER_TARGET, &info, &progress)))
+            ;
+        else if (info.signature == RG_UPDATE_NOT_SIGNED && !(app->bootFlags & RG_BOOT_UNSIGNED) && !rg_recovery_allow_unsigned())
+            error = "The file is not signed.\nNothing was installed from it.";
+        else
+            error = rg_update_write_apps(path, NULL, app->name, &progress);
 
         rg_display_clear(C_BLACK);
         if (!error)
@@ -58,10 +63,17 @@ void app_main(void)
             {0, error, NULL, RG_DIALOG_FLAG_MESSAGE, NULL},
             {0, "", NULL, RG_DIALOG_FLAG_MESSAGE, NULL},
             {1, "Try again", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+            {3, "Choose another file", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
             {2, "Start the launcher anyway", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
             RG_DIALOG_END,
         };
-        if (rg_gui_dialog("Update failed", options, 2) == 2 &&
+        int choice = rg_gui_dialog("Update failed", options, 2);
+        rg_display_clear(C_BLACK);
+        if (choice == 1 && !rg_storage_ready())
+            rg_system_restart(); // the card is only looked for at the start
+        else if (choice == 3)
+            rg_recovery_restore_firmware();
+        else if (choice == 2 &&
             rg_gui_confirm("Start the launcher?", "If the update stopped half way,\nthe launcher may not start and the\nfirmware must be flashed over USB.", false))
             rg_system_exit();
         rg_display_clear(C_BLACK);
