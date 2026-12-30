@@ -43,6 +43,7 @@ Bluetooth controller, which comes as a compiled library without source.
 | updater | this project's own | GPL-2.0 | |
 | quake | Quake: WinQuake, reworked as MG24Quake, with recrof's ESP32-S3 port | GPL-2.0-or-later | `engine/host.c`, [Quake guide](quake.md#where-it-comes-from) |
 | | its printf, by Marco Paland | MIT | `port/printf.c` |
+| not in the image | `extras/`: start code for extra apps, Kit test | MIT, this project's own | `extras/LICENCE.txt`, [Apps page](apps.md) |
 
 The quake app holds some of the game's own message texts, which came with the port; whether the source release covers
 them is unclear.

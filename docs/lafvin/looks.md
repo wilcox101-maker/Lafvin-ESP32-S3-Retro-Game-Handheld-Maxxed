@@ -28,7 +28,7 @@ Options > Theme steps through four looks with left and right. The choice covers 
 
 ## Systems in groups
 
-The systems page lists nine groups on the left and the chosen group's systems on the right. It opens at power-on, and
+The systems page lists ten groups on the left and the chosen group's systems on the right. It opens at power-on, and
 with B from a game list. After a game the launcher still returns to the list. Options > Launcher options > Start screen
 sets it to always (Carousel) or never (Browser) open first.
 
@@ -43,6 +43,7 @@ sets it to always (Carousel) or never (Browser) open first.
 | Computers | Commodore 64, MSX |
 | Ports | DOOM, Quake, Tyrian |
 | Media | Music |
+| Extras | Apps ([extra apps from outside the firmware](apps.md)) |
 
 - UP and DOWN choose a group, A or RIGHT goes to its systems, A opens one, B or LEFT goes back. A group with one
   system opens at once.

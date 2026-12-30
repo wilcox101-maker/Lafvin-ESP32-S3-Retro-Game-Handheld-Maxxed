@@ -1,0 +1,2 @@
+# Only for the size check at build time: the kit has a table of its own
+extra, app, ota_0, 0x10000, 0x1E0000

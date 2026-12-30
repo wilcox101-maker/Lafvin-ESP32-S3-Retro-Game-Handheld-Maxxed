@@ -25,3 +25,7 @@
 
 // Built in for its memory use only, as on the kit; never switched on, QEMU has no radio
 #define RG_BLE_GAMEPAD              1
+
+// The stand-in for GitHub in tools/lafvin/store_qemu.sh; 10.0.2.2 is the PC as QEMU shows it
+#define RG_EXTRAS_LIST_URL          "https://10.0.2.2:8445/apps.json" // nobody answers there
+#define RG_EXTRAS_LIST_URL_2        "https://10.0.2.2:8443/apps.json"

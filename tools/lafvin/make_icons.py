@@ -224,6 +224,17 @@ def logo_pictures():
     return im
 
 
+def logo_apps():
+    """Four tiles, one of them being added."""
+    im, d = card("APPS", (30, 120, 130), "MORE", "2026")
+    for x, y, c in [(8, 13, (240, 90, 80)), (24, 13, (250, 190, 50)), (8, 28, (60, 170, 90))]:
+        d.rounded_rectangle([x, y, x + 12, y + 11], radius=2, fill=c)
+    d.rounded_rectangle([24, 28, 36, 39], radius=2, outline=(90, 110, 130))
+    d.rectangle([29, 31, 31, 36], fill=(30, 120, 220))
+    d.rectangle([27, 33, 33, 34], fill=(30, 120, 220))
+    return im
+
+
 def logo_radio():
     im, d = card("RADIO", (190, 90, 20), "FM", "1978")
     d.line([(34, 21), (40, 12)], fill=(120, 120, 130))                     # aerial
@@ -295,6 +306,7 @@ def background(kind):
                    "music": ((176, 58, 106), (150, 44, 88)),
                    "video": ((60, 110, 150), (46, 90, 126)),
                    "pictures": ((70, 90, 170), (54, 70, 142)),
+                   "apps": ((38, 120, 130), (28, 98, 108)),
                    "radio": ((180, 100, 50), (152, 82, 40)),
                    "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
@@ -337,6 +349,12 @@ def background(kind):
         d.ellipse([300, 146, 344, 190], fill=shade)
         d.polygon([(106, 324), (190, 200), (274, 324)], fill=shade)
         d.polygon([(230, 324), (302, 236), (374, 324)], fill=shade)
+    elif kind == "apps":
+        for x, y in [(110, 110), (260, 110), (110, 260)]:
+            d.rounded_rectangle([x, y, x + 120, y + 120], radius=18, fill=shade)
+        d.rounded_rectangle([260, 260, 380, 380], radius=18, outline=shade, width=14)
+        d.rectangle([310, 285, 330, 355], fill=shade)
+        d.rectangle([285, 310, 355, 330], fill=shade)
     elif kind == "radio":
         d.ellipse([222, 270, 258, 306], fill=shade)
         for r in (70, 120, 170):
@@ -393,6 +411,9 @@ if __name__ == "__main__":
     save(logo_pictures(), "logo_pictures.png")
     save(banner("PICTURES"), "banner_pictures.png")
     save(background("pictures"), "background_pictures.png")
+    save(logo_apps(), "logo_apps.png")
+    save(banner("APPS"), "banner_apps.png")
+    save(background("apps"), "background_apps.png")
     save(logo_radio(), "logo_radio.png")
     save(banner("RADIO"), "banner_radio.png")
     save(background("radio"), "background_radio.png")

@@ -1,0 +1,4 @@
+# For tools/lafvin/store_qemu.sh: QEMU has quad PSRAM and reads QIO flash two bytes late
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_WL_SECTOR_SIZE_4096=y
