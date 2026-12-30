@@ -137,6 +137,7 @@ typedef struct
     int (*memWrite)(int addr, int value);                            // Used by for cheats and debugging
     void (*options)(rg_gui_option_t *dest);                          // Add extra options to rg_gui_options_menu()
     void (*about)(rg_gui_option_t *dest);                            // Add extra options to rg_gui_about_menu()
+    void (*configLoaded)(const char *configNs);                      // which system starts; memory is still in large pieces
 } rg_handlers_t;
 
 typedef struct

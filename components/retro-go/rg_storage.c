@@ -554,20 +554,31 @@ bool rg_storage_scandir(const char *path, rg_scandir_cb_t *callback, void *arg, 
     return true;
 }
 
-int64_t rg_storage_get_free_space(const char *path)
+// FatFs keeps the number of free clusters, which it reads from the FAT32 card's FSINFO sector. Without a valid one
+// there, the first call reads the whole FAT (ff.c, f_getfree): some 4 MB for a 32 GB card.
+bool rg_storage_get_space(int64_t *total, int64_t *free)
 {
-    // Here we should translate the provided VFS path to the matching filesystem driver and drive
-    // But we don't. Instead we just assume it's drive 0 of the fatfs driver. Yay laziness.
+    // This assumes that the card is drive 0 of the fatfs driver
 #ifdef ESP_PLATFORM
     DWORD nclst;
     FATFS *fatfs;
     if (f_getfree("0:", &nclst, &fatfs) == FR_OK)
     {
-        return (int64_t)nclst * fatfs->csize * fatfs->ssize;
+        const int64_t cluster = (int64_t)fatfs->csize * fatfs->ssize;
+        if (total)
+            *total = (fatfs->n_fatent - 2) * cluster;
+        if (free)
+            *free = nclst * cluster;
+        return true;
     }
 #endif
+    return false;
+}
 
-    return -1;
+int64_t rg_storage_get_free_space(const char *path)
+{
+    int64_t space;
+    return rg_storage_get_space(NULL, &space) ? space : -1;
 }
 
 bool rg_storage_read_file(const char *path, void **data_out, size_t *data_len, uint32_t flags)

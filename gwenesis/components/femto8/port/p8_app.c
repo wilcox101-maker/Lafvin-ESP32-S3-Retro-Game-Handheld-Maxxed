@@ -413,9 +413,11 @@ static void engine_task(void *arg)
         strcpy(message, "Not enough memory.");
     else
     {
-        rg_task_create("p8_sound", &audio_task, NULL, 4096, RG_TASK_PRIORITY_2, 1);
+        // Without it the game still plays, but silent
+        if (!rg_task_create("p8_sound", &audio_task, NULL, 4096, RG_TASK_PRIORITY_2, 1))
+            RG_LOGE("No memory for the sound task\n");
         if (p8_load(app->romPath, NULL, NULL, NULL) != 0)
-            strcpy(message, "This file is not a PICO-8 cart, or it is damaged.");
+            strcpy(message, "This file is not a PICO-8 cart,\nor it is damaged.");
         else if (p8_run() != 0)
         {
             const char *kind = NULL;
@@ -440,6 +442,17 @@ static void engine_task(void *arg)
         rg_task_delay(1000);
 }
 
+#ifdef ESP_PLATFORM
+static void *held;
+
+void pico8_hold_memory(const char *configNs)
+{
+    // A little more than the stack, or the allocator may pass over the piece when it looks for one
+    if (strcmp(configNs, "pico8") == 0)
+        held = heap_caps_malloc(P8_STACK + 2048, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+#endif
+
 void pico8_main(void)
 {
     const rg_handlers_t handlers = {
@@ -454,9 +467,13 @@ void pico8_main(void)
 
     rg_storage_mkdir(SAVE_DIR);
 
+#ifdef P8_SELFTEST
+    p8_selftest_start();
+#endif
+    // In the external memory: the kit's fast one is short, and the game's stack and Lua need it more
     for (int i = 0; i < 2; i++)
     {
-        updates[i] = rg_surface_create(P8_WIDTH, P8_HEIGHT, RG_PIXEL_PAL565_BE, MEM_FAST);
+        updates[i] = rg_surface_create(P8_WIDTH, P8_HEIGHT, RG_PIXEL_PAL565_BE, MEM_SLOW);
         for (int c = 0; c < 32; c++)
         {
             const uint32_t rgb = colours[c];
@@ -465,15 +482,21 @@ void pico8_main(void)
         }
     }
 
-#ifdef P8_SELFTEST
-    p8_selftest_start();
-#endif
     last_tick = rg_system_timer();
 #ifdef ESP_PLATFORM
     // The buffers and files go to the external memory. What is left of the fast one, past what the
-    // task, the card and the display want, is Lua's
+    // task, the card and the display want, is Lua's.
+    // The stack goes where pico8_hold_memory() kept a piece free for it
     heap_caps_malloc_extmem_enable(0);
-    rg_task_create("pico8", &engine_task, NULL, P8_STACK, RG_TASK_PRIORITY_1, 0);
+    RG_LOGI("Largest free piece %d KB, and %d KB held for the stack\n",
+            (int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024,
+            held ? (P8_STACK + 2048) / 1024 : 0);
+    free(held);
+    if (!rg_task_create("pico8", &engine_task, NULL, P8_STACK, RG_TASK_PRIORITY_1, 0))
+    {
+        rg_gui_alert("PICO-8", "Not enough memory\nto start this game.");
+        rg_system_exit();
+    }
     while (1)
         rg_task_delay(60000);
 #else
