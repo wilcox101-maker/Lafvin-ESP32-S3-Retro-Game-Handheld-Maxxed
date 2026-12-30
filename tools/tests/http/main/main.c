@@ -60,6 +60,7 @@ void app_main(void)
 #endif
     char u[80]; static const int lens[] = {700, 940, 980, 1000, 1010, 1020, 1040, 1500};
     for (int i = 0; i < 8; i++) { snprintf(u, 80, "https://10.0.2.2:8443/dl/%d", lens[i]); fetch(u); }
+    fetch("https://10.0.2.2:8443/see/940"); fetch("https://10.0.2.2:8443/big"); fetch("https://10.0.2.2:8443/drop");
     fetch("https://10.0.2.2:8443/list/403"); fetch("https://10.0.2.2:8443/list/404");
     fetch("https://10.0.2.2:8444/dl/700");
     printf("RESULT done, stack used at most %d of 16384\n", 16384 - (int)uxTaskGetStackHighWaterMark(NULL));

@@ -370,6 +370,10 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
         esp_http_client_set_header(req->client, "Icy-MetaData", "1");
 
 try_again:
+    // Each answer counts by itself: a redirect's page is text/html, what it leads to is not
+    req->content_type[0] = req->icy_name[0] = 0;
+    req->icy_interval = 0;
+
     if (esp_http_client_open(req->client, req->config.post_len) != ESP_OK)
     {
         RG_LOGE("Error opening connection");
