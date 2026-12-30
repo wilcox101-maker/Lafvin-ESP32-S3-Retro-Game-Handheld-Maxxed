@@ -134,6 +134,12 @@ int main(int argc, char **argv)
     CHECK(parse(LIST("{" GOOD ",\"folder\":\"../x\",\"extensions\":\"a\"}"), list) == 0, "a folder outside roms");
     CHECK(parse(LIST("{\"id\":\"../x\"}, 7, null, [], {}"), list) == 0, "entries that make no sense");
     CHECK(parse(LIST("{\"id\":\"list\",\"name\":\"x\",\"version\":\"1\",\"licence\":\"MIT\",\"source\":\"https://a/b\",\"download\":\"https://a/c\",\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"size\":8192}"), list) == 0, "the list's own name as an id");
+    CHECK(parse(LIST("{" GOOD ",\"download\":\"https://c/d.bin\"}"), list) == 0, "one field twice");
+    CHECK(parse(LIST("{" GOOD ",\"Download\":\"https://c/d.bin\"}"), list) == 0, "one field twice, in capitals");
+    CHECK(parse("{\"format\":1,\"kit\":\"lafvin-retro-game\",\"apps\":[],\"apps\":[{" GOOD "}]}", list) == -1, "two lists in one");
+    CHECK(parse(LIST("{" GOOD ",\"about\":\"a\\u202Eb\"}"), list) == 0, "text from right to left");
+    CHECK(parse(LIST("{" GOOD ",\"about\":\"a\\u007Fb\"}"), list) == 0, "a delete character");
+    CHECK(parse(LIST("{" GOOD ",\"about\":\"Spa\u00df \u2013 \u201cgut\u201d\"}"), list) == 1, "letters and quotes of other languages");
     static char deep[4001];
     memset(deep, '[', 4000);
     CHECK(parse(deep, list) == -1, "4000 levels deep");

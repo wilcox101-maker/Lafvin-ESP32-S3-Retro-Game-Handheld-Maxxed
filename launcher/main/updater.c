@@ -142,7 +142,9 @@ static bool download_file(const char *url, const char *filename)
     RG_LOGI("Downloading: '%s' to '%s'", url, filename);
     rg_gui_draw_message("Connecting...");
 
-    if (!(req = rg_network_http_open(url, NULL)))
+    rg_http_cfg_t config = RG_HTTP_DEFAULT_CONFIG();
+    config.https_only = true;
+    if (!(req = rg_network_http_open(url, &config)))
     {
         rg_gui_alert("Download failed!", connection_error());
         return false;
@@ -218,7 +220,9 @@ static cJSON *fetch_json(const char *url, const char **error)
     char *buffer = NULL;
     cJSON *json = NULL;
 
-    if (!(req = rg_network_http_open(url, NULL)))
+    rg_http_cfg_t config = RG_HTTP_DEFAULT_CONFIG();
+    config.https_only = true;
+    if (!(req = rg_network_http_open(url, &config)))
     {
         RG_LOGW("Could not open releases URL '%s', aborting update check.", url);
         goto cleanup;

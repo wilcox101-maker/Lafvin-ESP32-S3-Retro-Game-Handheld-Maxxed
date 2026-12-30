@@ -125,6 +125,7 @@ list, missing: There is no store list yet
 list, no server: The server could not be reached
 list, wrong certificate: The server could not be reached
 list, cut short: The connection was lost
+list, sent on without https: The server could not be reached
 list, empty: 0 apps
 list, own address: 0 apps
 list, own address without https: The address in

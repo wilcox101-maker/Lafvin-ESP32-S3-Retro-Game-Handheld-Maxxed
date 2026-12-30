@@ -186,7 +186,9 @@ static const char *download(const char *url, const char *path, uint32_t max, con
         buffer_size = 4 * 1024;
 #endif
     rg_gui_draw_message("Connecting...");
-    rg_http_req_t *req = rg_network_http_open(url, NULL);
+    rg_http_cfg_t config = RG_HTTP_DEFAULT_CONFIG();
+    config.https_only = true;
+    rg_http_req_t *req = rg_network_http_open(url, &config);
     if (!req)
         return "The server could not be reached.";
 

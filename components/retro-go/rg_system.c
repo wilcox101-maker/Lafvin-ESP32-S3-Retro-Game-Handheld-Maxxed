@@ -621,8 +621,12 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     rg_input_init();
 
     // Test for recovery request as early as possible. Not when an app has just handed over: there the button is still
-    // held from leaving it (an extra app is left by holding MENU). Power, RESET and a crash are all cold boots here.
-    for (int timeout = 5, btn; app.isColdBoot && (btn = rg_input_read_gamepad() & RG_RECOVERY_BTN) && timeout >= 0; --timeout)
+    // held from leaving it (an extra app is left by holding MENU). Nor on waking up, which a button does.
+    bool mayRecover = app.isColdBoot;
+#if defined(ESP_PLATFORM)
+    mayRecover = mayRecover && r_reason != ESP_RST_DEEPSLEEP;
+#endif
+    for (int timeout = 5, btn; mayRecover && (btn = rg_input_read_gamepad() & RG_RECOVERY_BTN) && timeout >= 0; --timeout)
     {
         RG_LOGW("Button " PRINTF_BINARY_16 " being held down...\n", PRINTF_BINVAL_16(btn));
         enterRecoveryMode = (timeout == 0);
@@ -666,15 +670,17 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
         }
         rg_display_clear(C_BLUE);
         rg_gui_alert("System Panic!", message);
-        rg_system_exit();
+        if (!isUpdater) // it goes on with its file: the launcher may be half written
+            rg_system_exit();
     }
     memset(&panicTrace, 0, sizeof(panicTrace));
     panicTraceCleared = true;
 
     // An app is started with the path of its game (or other file) as boot argument. If that file is
     // gone, for example deleted on a PC since the last game, say so and go back to the launcher
-    // instead of letting the emulator stop with "ROM load failed" on a crash screen.
-    if (app.bootArgs && strncmp(app.bootArgs, RG_STORAGE_ROOT "/", strlen(RG_STORAGE_ROOT "/")) == 0 &&
+    // instead of letting the emulator stop with "ROM load failed" on a crash screen. The updater has its own page for
+    // that and must not go to a launcher that may be half written.
+    if (!isUpdater && app.bootArgs && strncmp(app.bootArgs, RG_STORAGE_ROOT "/", strlen(RG_STORAGE_ROOT "/")) == 0 &&
         !rg_storage_exists(app.bootArgs))
     {
         RG_LOGE("Boot file not found: '%s'", app.bootArgs);

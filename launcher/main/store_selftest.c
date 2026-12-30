@@ -110,6 +110,7 @@ static void downloads(void)
     list("no server", SERVER "8445/apps.json");
     list("wrong certificate", SERVER "8444/apps.json");
     list("cut short", SERVER "8443/short.json");
+    list("sent on without https", SERVER "8443/plain.json");
     list("empty", SERVER "8443/empty.json");
     write_source("https://10.0.2.2:8443/empty.json\r\n");
     list("own address", NULL);

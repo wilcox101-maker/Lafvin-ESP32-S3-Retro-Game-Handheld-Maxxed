@@ -253,7 +253,7 @@ static void install(const image_t *image)
         rg_system_switch_app(RG_UPDATER_APPLICATION, NULL, image->path, RG_BOOT_SAFE);
 }
 
-static void restore_firmware(void)
+void rg_recovery_restore_firmware(void)
 {
     images_t list = {.images = calloc(MAX_IMAGES, sizeof(image_t))};
     if (!list.images)
@@ -300,6 +300,10 @@ static void restore_firmware(void)
         free(list.images[i].path);
     free(list.images);
 }
+#else
+void rg_recovery_restore_firmware(void)
+{
+}
 #endif
 
 void rg_recovery_run(void)
@@ -342,7 +346,7 @@ void rg_recovery_run(void)
         {
     #ifdef HAVE_INSTALLER
         case FIRMWARE:
-            restore_firmware();
+            rg_recovery_restore_firmware();
             break;
     #endif
         case RESTORE:
