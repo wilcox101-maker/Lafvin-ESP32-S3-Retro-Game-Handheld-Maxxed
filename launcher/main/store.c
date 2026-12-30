@@ -498,7 +498,7 @@ static void show_app(tab_t *tab, int row)
         {1, "Open", NULL, installed && !app->folder[0] ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
         {2, update ? "Update" : "Install", NULL, listed && (update || !installed) ? can_install : RG_DIALOG_FLAG_HIDDEN, NULL},
         {3, "Remove", NULL, installed ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
-        {5, "Where it comes from", NULL, RG_DIALOG_FLAG_NORMAL, NULL}, // an address of several lines pushed the rest off the screen
+        {5, "Source code", NULL, RG_DIALOG_FLAG_NORMAL, NULL}, // an address of several lines pushed the rest off the screen
         {4, _("Close"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_END,
     };
