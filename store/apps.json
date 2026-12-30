@@ -1,7 +1,7 @@
 {
   "format": 1,
   "kit": "lafvin-retro-game",
-  "number": 2,
+  "number": 3,
   "apps": [
     {
       "id": "desk-clock",
