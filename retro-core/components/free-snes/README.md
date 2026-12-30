@@ -19,13 +19,26 @@ No code was taken from Snes9x. The old app is `main/main_snes9x.c`, built only w
   the bit, because the main core waits wherever the two processors can see each other.
 - More than 10,000 cycles of sound processor time in one go are no longer dropped (`snes.c`).
 - The window calculation is our own (`ppu.c`, `PpuWindows_Calc`).
+- ExHiROM boards, over 4 MB (Trials of Mana, Tales of Phantasia), after LakeSnes's own later version (`cart.c`).
+- A sound processor instruction takes effect when its time is over (`apu.c`). It took effect when the instruction began,
+  which broke handshakes that leave no pause between two values (Rendering Ranger R2).
+- The instruction after a write to $420B, or one to $4200 that lets an NMI through, runs before the interrupt
+  (`cpu.h`, `uninterrupted`): Super Ninja Boy, WWF WrestleMania.
+- A playing voice follows ADSR or GAIN by the register's present value, not by its value at key-on (`dsp.c`): Super
+  Bomberman 2 waits for a fade made that way.
 - A save state read and wrote one byte past the DMA registers' memory (`dma.c`).
 - Memory is taken from the heap when a game starts, so the other emulators in this app keep theirs.
 
+## Chips in cartridges
+DSP-1, Cx4 (Mega Man X2, X3), SA-1 (Kirby Super Star, Super Mario RPG) and S-DD1 (Star Ocean, Street Fighter Alpha 2)
+run on a PC. SPC7110 is there too but was never tried. The last three did not run with Snes9x 2005.
+
 ## What is not there
-Super FX, DSP-2, DSP-3, DSP-4, OBC1 and ST01x chips; mouse and Super Scope. Save states made with Snes9x cannot be
+Super FX, DSP-2, DSP-3, DSP-4, OBC1 and ST01x chips; mouse and Super Scope. Of these Snes9x 2005 had
+DSP-2 to DSP-4 and OBC1, so Top Gear 3000 (DSP-4) and Metal Combat (OBC1) no longer work as they did. Save states made with Snes9x cannot be
 loaded: the app says so, and a new save renames the old file to `<name>.sav.snes9x`.
 
 ## Tests
 `tools/tests/snes/build.sh` builds a PC program that plays a game without a window, prints one number for all its
-pictures and sound, and checks the save states. `tools/lafvin/snes_qemu.py` runs the kit's app in Espressif's QEMU.
+pictures and sound, and checks the save states; `all.sh` does that for a folder of games. 259 of 263 games ran that
+way for 3,000 pictures; the other four need the Super FX chip. `tools/lafvin/snes_qemu.py` runs the kit's app in Espressif's QEMU.

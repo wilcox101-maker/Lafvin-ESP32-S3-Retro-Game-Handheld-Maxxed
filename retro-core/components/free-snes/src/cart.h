@@ -22,6 +22,9 @@ typedef struct Sa1 Sa1;
 struct Cart {
   Snes* snes;
   uint8_t type;
+  /* 0x40 on an ExHiROM board (over 4 MB: Tales of Phantasia), else 0. There
+   * $80-$FF hold the first 4 MB and $00-$7D the rest. */
+  uint8_t exHirom;
 
   uint8_t* rom;
   uint32_t romSize;
@@ -36,7 +39,7 @@ struct Cart {
    * check. See dma_doDma. */
   uint8_t romDmaDirect;
   /* Host base of each mapped bank: LoROM indexes it by bank&0x7f in 32 KB
-   * steps, HiROM by bank&0x3f in 64 KB. Built once at load so the page install
+   * steps, HiROM by cart_hiBank in 64 KB. Built once at load so the page install
    * in snes_cpuRead is a table load and an add. */
   uint8_t* bankBase[128];
   /* Per RAW bank: is $0000-$7fff of it ROM? Indexed by the unmasked bank
@@ -64,6 +67,10 @@ struct Cart {
 // TODO: how to handle reset & load? (especially where to init ram)
 
 Cart* cart_init(Snes* snes);
+/* The 64 KB piece of a HiROM image that a bank shows. */
+static inline uint32_t cart_hiBank(const Cart* cart, uint8_t bank) {
+  return (bank & 0x3fu) | ((~(uint32_t)bank >> 1) & cart->exHirom);
+}
 void cart_setRomSize(Cart* cart, int size);
 void cart_attachDsp1(Cart* cart);   /* call after cart_load for DSP carts */
 void cart_attachCx4(Cart* cart);    /* call after cart_load for Cx4 carts */

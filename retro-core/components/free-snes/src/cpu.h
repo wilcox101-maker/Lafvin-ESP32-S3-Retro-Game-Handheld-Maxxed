@@ -40,6 +40,11 @@ struct Cpu {
   // power state (WAI/STP)
   bool waiting;
   bool stopped;
+  /* An instruction that runs before any interrupt, 1 << 24 | its address, or 0.
+   * The CPU looks for interrupts before the last cycle of an instruction, so what
+   * a write to $4200 or $420B lets through is taken one instruction later: Super
+   * Ninja Boy clears its DMA flag there, WWF WrestleMania saves its $4200. */
+  uint32_t uninterrupted;
   // internal use
   uint8_t cyclesUsed; // indicates how many cycles an opcode used
   uint16_t spBreakpoint;

@@ -106,37 +106,19 @@ void apu_reset(Apu* apu) {
     apu->timer[i].enabled = false;
   }
   apu->cpuCyclesLeft = 7;
+  apu->opcodeCycles = 0;
   apu->hist.count = 0;
   apu_timer_sync = apu->cycles;
 }
 
 void apu_saveload(Apu *apu, SaveLoadFunc *func, void *ctx) {
   apu_timers_sync(apu);                 /* a save writes the timers as of now */
-  func(ctx, apu->ram, offsetof(Apu, pad) + 6 - offsetof(Apu, ram));
+  func(ctx, apu->ram, offsetof(Apu, pad) + sizeof(apu->pad) - offsetof(Apu, ram));
   apu_timer_sync = apu->cycles;         /* a load: the loaded timers are as of its cycles */
   dsp_saveload(apu->dsp, func, ctx);
   spc_saveload(apu->spc, func, ctx);
 }
 
-
-#define SNES_ABLATE_APU 0
-#define SNES_ABLATE_DSP 0
-#define SNES_ABLATE_SPC 0
-void apu_cycle(Apu* apu) {
-  if(apu->cpuCyclesLeft == 0) {
-    apu->cpuCyclesLeft = spc_runOpcode(apu->spc);
-  }
-  apu->cpuCyclesLeft--;
-
-  if((apu->cycles & 0x1f) == 0) {
-    // every 32 cycles
-    dsp_cycle(apu->dsp);
-  }
-
-  /* timers: lazy, apu_timers_sync() at their register accesses */
-
-  apu->cycles++;
-}
 
 /* SNES_SPC_IDLE_SKIP=0 compiles the idle-wait skip out, for A/B measurement.
  * It is on by default because it changes no state at all -- see below. */
@@ -204,7 +186,7 @@ void apu_run(Apu* apu, int cyclesToRun) {
         idle = true;
       } else
       {
-        apu->cpuCyclesLeft = spc_runOpcode(apu->spc);
+        apu->cpuCyclesLeft = apu->opcodeCycles = spc_nextCycles(apu->spc);
       }
     }
 
@@ -226,7 +208,18 @@ void apu_run(Apu* apu, int cyclesToRun) {
     /* timers: lazy, apu_timers_sync() at their register accesses */
 
     apu->cycles = end;
-    if (!idle) apu->cpuCyclesLeft -= (uint8_t)step;  /* an idle skip runs no opcode */
+    /* An opcode takes effect when its time is over, not when it begins: a port
+     * access comes in its last cycles, and handshakes without a pause between
+     * two values depend on that (Rendering Ranger R2). A taken branch then
+     * leaves its extra cycles. */
+    if (!idle) {
+      apu->cpuCyclesLeft -= (uint8_t)step;
+      if (apu->cpuCyclesLeft == 0 && apu->opcodeCycles) {
+        int base = apu->opcodeCycles;
+        apu->opcodeCycles = 0;
+        apu->cpuCyclesLeft = spc_runOpcode(apu->spc) - base;
+      }
+    }
     cyclesToRun -= step;
   }
 }

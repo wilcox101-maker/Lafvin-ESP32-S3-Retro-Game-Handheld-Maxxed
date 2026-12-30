@@ -34,7 +34,7 @@ typedef struct DspChannel {
   // adsr, envelope, gain
   uint16_t adsrRates[4]; // attack, decay, sustain, gain
   uint16_t rateCounter;
-  uint8_t adsrState; // 0: attack, 1: decay, 2: sustain, 3: gain, 4: release
+  uint8_t adsrState; // 0: attack, 1: decay, 2: sustain, 4: release
   uint16_t sustainLevel;
   bool useGain;
   uint8_t gainMode;

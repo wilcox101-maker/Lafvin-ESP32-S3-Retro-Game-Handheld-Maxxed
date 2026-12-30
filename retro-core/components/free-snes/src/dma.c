@@ -224,6 +224,20 @@ static uint16_t dma_to_ppu(Snes* sn, const uint8_t regs[4], unsigned oi, const u
   return aAdr;
 }
 
+/* An SA-1 cart's BW-RAM banks $40-$4F as a flat DMA source, as sa1_snes_read
+ * reads them (not during a type 1 character conversion, whose reads are the
+ * converter's: g_sa1_bwlin is NULL then). Each byte read through
+ * sa1_snes_read would first bring the SA-1 up to now, but a transfer runs at
+ * one dot, so only the first catch-up runs anything: it runs here, once. The
+ * $6000-$7FFF window keeps the per-byte path (no game here DMAs from it).
+ * Else NULL. */
+static const uint8_t* dma_sa1_bwram(Snes* sn, uint8_t aBank, uint32_t* ofs, uint32_t* mask) {
+  if (aBank < 0x40 || aBank >= 0x50 || !g_sa1_bwlin) return NULL;
+  *ofs = (uint32_t)(aBank & 0x0f) << 16;
+  *mask = g_sa1_bwmask;
+  sa1_sync(sn->cart->sa1, sn->vPos, sn->hPos);
+  return g_sa1_bwlin;
+}
 
 /* dma_doDma's A->B transfer, out of line so the BUS window keeps only the
  * channel scan: it runs once a transfer (snes_core.ld pins it after the
@@ -274,13 +288,14 @@ static void dma_runAtoB(Dma* dma, DmaChannel* ch) {
   if (aBank == 0x7e || aBank == 0x7f) {
     src = &sn->ram[(aBank & 1) << 16];
   } else if (cart->romDmaDirect && (aBank & 0x40) &&
-             ((((uint32_t)(aBank & 0x3f)) << 16) + 0x10000u) <= cart->romSize) {
+             ((cart_hiBank(cart, aBank) << 16) + 0x10000u) <= cart->romSize) {
     /* a plain HiROM bank $40-$7D/$C0-$FF maps flat (no fold, no coprocessor,
      * no SRAM): cart_read for every adr, wrap included, is one base pointer.
      * The base is cart->bankBase[bank&0x3f], fold-baked at load. */
-    src = cart->bankBase[aBank & 0x3f];
+    src = cart->bankBase[cart_hiBank(cart, aBank)];
   } else {
     src = cart_gsu_dma_ram(cart, aBank, &ofs, &mask);
+    if (!src && g_sa1_iram) src = dma_sa1_bwram(sn, aBank, &ofs, &mask);
     if (!src)
       paged = !(cart->type == 1 && cart->ramSize > 0 && cart->romSize < 0x200000 &&
                 ((aBank >= 0x70 && aBank < 0x7e) || aBank >= 0xf0));

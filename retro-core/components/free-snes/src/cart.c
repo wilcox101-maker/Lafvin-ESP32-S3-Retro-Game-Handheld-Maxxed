@@ -166,7 +166,7 @@ static void cart_buildBankBases(Cart* cart) {
       for(int b = 0; b < 128; b++)
         cart->bankBase[b] = cart->rom + cart_romIndex(cart, (uint32_t)b << 15);
     } else {
-      for(int b = 0; b < 64; b++)
+      for(int b = 0; b < 128; b++)
         cart->bankBase[b] = cart->rom + cart_romIndex(cart, (uint32_t)b << 16);
     }
   }
@@ -568,6 +568,7 @@ static uint8_t cart_readHirom(Cart* cart, uint8_t bank, uint16_t adr) {
     uint32_t full = ((uint32_t)bank << 16) | adr;
     return sdd1_read(cart->sdd1, full, cart->rom, cart->romSize);
   }
+  const uint32_t piece = cart_hiBank(cart, bank);
   bank &= 0x7f;
   /* Cx4 owns $00-$3F/$80-$BF:$6000-$7FFF. Battery SRAM on those boards is
    * LoROM-style at $70-$77:$0000-$7FFF. */
@@ -589,7 +590,7 @@ static uint8_t cart_readHirom(Cart* cart, uint8_t bank, uint16_t adr) {
   }
   if(adr >= 0x8000 || bank >= 0x40) {
     // adr 8000-ffff in all banks or all addresses in banks 40-7f and c0-ff
-    return cart->rom[cart_romIndex(cart, (((uint32_t)(bank & 0x3f)) << 16) | adr)];
+    return cart->rom[cart_romIndex(cart, (piece << 16) | adr)];
   }
   /* General-purpose core: unmapped reads are open bus, same reasoning as
    * cart_readLorom above. Mario Kart reads $80:4A78 (bank 0 after masking,

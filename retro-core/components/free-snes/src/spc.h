@@ -39,6 +39,7 @@ Spc* spc_init(Apu* apu);
 void spc_free(Spc* spc);
 void spc_reset(Spc* spc);
 int spc_runOpcode(Spc* spc);
+int spc_nextCycles(Spc* spc);
 void spc_saveload(Spc *spc, SaveLoadFunc *func, void *ctx);
 
 // Thumb-2 SPC700 engine (defined in thumb2/spc_thumb2.S when SPC_THUMB2_SPC=1).

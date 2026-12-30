@@ -176,6 +176,18 @@ static inline bool idle_state_eq(const IdleState *p, const IdleState *q) {
 }
 /* a byte of the loop's read set: WRAM, or memory the SA-1 shares (IDLE_MEM_SA1) */
 static inline uint8_t idle_peek(const Snes *s, uint32_t off) {
+  if (off & IDLE_MEM_SA1) {
+    /* I-RAM and the 65816's BW-RAM window straight from their pointers, as
+     * sa1_peek reads them (the window only from an 8 KB BW-RAM up, where
+     * g_sa1_bwwin is the same block): a call into the SA-1 overlay per byte
+     * was ~1,000 a frame in Kirby Super Star */
+    const uint16_t a = (uint16_t)off;
+    if (!(off & 0x400000)) {                           /* banks $00-$3F, $80-$BF */
+      if ((a & 0xf800) == 0x3000) return g_sa1_iram[a & 0x7ff];
+      if ((a & 0xe000) == 0x6000 && g_sa1_bwmask >= 0x1fff) return g_sa1_bwwin[a & 0x1fff];
+    }
+    return sa1_peek(s->cart->sa1, (uint8_t)(off >> 16), a);
+  }
   return s->ram[off];
 }
 static inline bool idle_mem_eq(const Snes *s, const uint8_t *m) {
@@ -187,8 +199,7 @@ static inline bool idle_mem_eq(const Snes *s, const uint8_t *m) {
  * in a proven wait loop (sa1.c): then it changes nothing until the 65816 does
  * something, which an idle loop never does inside a span. */
 static inline bool idle_sa1_quiet(const Snes *s) {
-  (void)s;
-  return true;
+  return !s->cart->sa1 || (*g_sa1_hold && !*g_sa1_cc1);   /* sa1_asleep, without the call */
 }
 /* the SA-1 up to this dot before an opcode, as run_dots does */
 static inline void idle_sa1_sync(Snes *s) {
@@ -669,6 +680,216 @@ static int SNES_ITCM_IDLE idle_accum_span(Snes *s, int dots) {
   return dots;
 }
 
+/* The SA-1 at work while the 65816 polls what they share (Kirby Super Star
+ * waits for the SA-1's message in $2300 this way, ~2,200 laps a frame in its
+ * busy scenes, each running the SA-1 a few instructions). A lap is still the
+ * same lap if the one instruction reading SA-1 memory reads the same bytes,
+ * and it reads them as the SA-1 has them at that instruction's dot (the
+ * contact in snes_cpuRead). So per lap the SA-1 is brought to that dot here
+ * and the bytes compared; equal, the lap is advanced without running it. The
+ * SA-1 runs to the same dots it would have, seeing nothing new (the loop
+ * writes nothing). Not equal, the CPU is left at the lap's start and runs it,
+ * its read finding the SA-1 already there. If catching up raised the 65816's
+ * IRQ or NMI, the 65816 must not see it before that read: the lap runs here
+ * up to and through the read with the lines as they were. */
+/* The CPU from boundary i to boundary j of the stored lap, as idle_skip_laps
+ * steps it (whole opcodes: the read at j is not reached). Returns the dots. */
+__attribute__((section(".sa1ovl.text")))
+static uint32_t idle_step_to(Snes *s, const IdleSkip *g, int i, int j) {
+  uint32_t adv = 0;
+  for (int ii = i; ii != j; ) {
+    const int n = ii + 1 == g->nst ? 0 : ii + 1;
+    idle_img_put(s->cpu, &g->st[n], g->img_mx, g->img_my);
+    s->cpu->pc = g->st[n].pc;
+    adv += g->ch[ii];
+    ii = n;
+  }
+  s->hPos = (uint16_t)(s->hPos + adv);
+  s->apuDotsAccum += adv;
+  return adv;
+}
+
+/* Bringing the SA-1 to read j's dot raised the 65816's IRQ or NMI: up to the
+ * read the lap is the stored one, then the read runs with the lines as they
+ * were (the 65816 sees them only after it), then they are back. */
+__attribute__((section(".sa1ovl.text")))
+static int idle_sa1_read_held(Snes *s, const IdleSkip *g, int i, int j, int dots, bool irq0, bool nmi0) {
+  Cpu *cpu = s->cpu;
+  const bool irq1 = cpu->irqWanted, nmi1 = cpu->nmiWanted;
+  dots -= (int)idle_step_to(s, g, i, j);
+  cpu->irqWanted = irq0; cpu->nmiWanted = nmi0;
+  apply_irq_match(s);
+  const uint32_t c = run_one_opcode_charge(s);
+  s->cpuCyclesLeft = (uint8_t)(s->cpuCyclesLeft + c);
+  while (s->cpuCyclesLeft && dots > 0) idle_consume(s, &dots);
+  cpu->irqWanted = irq1; cpu->nmiWanted = nmi1;
+  return dots;
+}
+
+/* idle_sa1_awake_span's read schedule from boundary i and its run-ahead's
+ * watch list (IdleSkip.sched_*): once per proof and boundary. GCC: out of
+ * line, cold (for size) and outside the SA-1 overlay's span-runner slot,
+ * which it did not fit in with the runner; in the overlay behind the SA-1
+ * engine (.sa1ovl.cold, snes_core.ld), not in the core, whose every byte is
+ * Star Fox's pool margin -- only an SA-1 cart runs it. */
+__attribute__((section(".sa1ovl.cold")))
+static __attribute__((noinline, cold)) void idle_sa1_sched(IdleSkip *g, int i) {
+  /* the lap's SA-1 reads from this boundary, in order: their boundaries and
+   * their dots (a read the stable lap branches around reads nothing) */
+  int nrd = 0;
+  for (int j = i, n = 0, off = 0; n < g->nst; n++) {
+    for (int r = 0; r < g->sa1_rd; r++)
+      if (g->st[j].pc == g->sa1_pc[r]) { g->sched_rj[nrd] = (uint8_t)j; g->sched_roff[nrd++] = (uint16_t)off; break; }
+    off += g->ch[j];
+    j = j + 1 == g->nst ? 0 : j + 1;
+  }
+  g->sched_nrd = (uint8_t)nrd;
+  /* polling only the SA-1's messages ($2300/$2301, which only its register
+   * writes change) and I-RAM (which the SA-1 engine watches for a run-ahead) */
+  int nw = 0;
+  bool wok = true;
+  for (int j = 0; wok && j < g->npmem; j++) {
+    const uint32_t o = g->pmem_off[j];
+    if (!(o & IDLE_MEM_SA1)) continue;
+    const uint16_t a = (uint16_t)o;
+    const uint8_t b = (uint8_t)(o >> 16);
+    if (a == 0x2300 || a == 0x2301 || a == 0x230e) continue;
+    if ((b < 0x40 || (b >= 0x80 && b < 0xc0)) && a >= 0x3000 && a < 0x3800 && nw < SA1_WATCH_MAX)
+      g->sched_wiram[nw++] = (uint16_t)(a - 0x3000);
+    else
+      wok = false;
+  }
+  g->sched_nw = (uint8_t)nw;
+  g->sched_wok = wok;
+  g->sched_i = (uint8_t)(i + 1);
+}
+
+static bool idle_mem_eq_sa1(const Snes *s, const uint8_t *m);   /* see after the runner */
+_Static_assert(SA1_WATCH_MAX == sizeof ((IdleSkip *)0)->sched_wiram / sizeof (uint16_t),
+               "IdleSkip.sched_wiram holds SA1_WATCH_MAX bytes' offsets");
+__attribute__((section(".sa1ovl.text")))   /* only an SA-1 cart runs it: in its overlay */
+__attribute__((noinline))
+static int idle_sa1_awake_span(Snes *s, int dots) {
+  IdleSkip *g = &g_idle;
+  Cpu *cpu = s->cpu;
+  if (g->gsu_poll) return dots;
+  if (g->rdnmi && idle_rdnmi_live(s)) return dots;
+  if (g->code_ram && !idle_code_ok(s, g)) return dots;
+  int i = 0;
+  if (g->snap_ok)
+    for (i = 0; i < g->nst; i++) if (g->st[i].pc == cpu->pc) break;
+  if (!g->snap_ok || i == g->nst || !idle_img_eq((const uint8_t *)&cpu->a, g->st[i].img, g->img_mx, g->img_my)) {
+    /* no lap proven from this state (the loop is entered with other
+     * registers at each of the SA-1's requests): prove one, a lap run here */
+    if (g_idle_sa1_budget == 0 || !idle_boundary_ok(s)) return dots;
+    g_idle_sa1_budget--;
+    if (!idle_prove(s, &dots)) return dots;
+    i = 0;                                /* back at the proof's first boundary */
+  }
+  if (g->sa1_rd < 1 || g->sa1_rd > IDLE_SA1_READS) return dots;
+  if (g->sched_i != i + 1) idle_sa1_sched(g, i);
+
+  const int nrd = g->sched_nrd;
+  const uint8_t *const rj = g->sched_rj;
+  const uint16_t *const roff = g->sched_roff;
+  if (nrd == 0) return dots;
+  Sa1 *sa1 = s->cart->sa1;
+  const int L = (int)g->lap;
+  /* Polling only the SA-1's messages and I-RAM (sched_wok): the SA-1 runs
+   * ahead over all the span's laps in one go, stopping at the write the 65816
+   * would see (sa1_ahead) */
+  bool regs = dots >= 2 * L && g->sched_wok;
+  const uint16_t *const wiram = g->sched_wiram;
+  const int nw = g->sched_nw;
+  /* and reading what the proof read, still: the run-ahead stops at a change
+   * from what they hold now */
+  if (regs) regs = idle_mem_eq_sa1(s, g->smem);
+  while (dots >= L) {
+    int k = -1;
+    if (regs) {
+      regs = false;
+      const bool irq0 = cpu->irqWanted, nmi0 = cpu->nmiWanted;
+      const int n = dots / L;                                  /* whole laps */
+      int nr = n * nrd;                                        /* reads: the last, partial lap's too */
+      for (int r = 0; r < nrd; r++) nr += (int)roff[r] < dots - n * L;
+      const int j = sa1_ahead(sa1, s->vPos, s->hPos, (uint16_t)L, nr, roff, nrd, wiram, nw);
+      k = j < 0 ? -1 : j == nr ? nr : j / nrd;                 /* laps whose reads all read the same */
+      const int whole = k > n ? n : k;
+      if (whole > 0) {
+        const uint32_t adv = (uint32_t)whole * (uint32_t)L;
+        s->hPos = (uint16_t)(s->hPos + adv);
+        s->apuDotsAccum += adv;
+        dots -= (int)adv;
+        g_idle_stats.laps += (uint32_t)whole;
+        g_idle_stats.sa1_laps += (uint32_t)whole;
+        g_idle_stats.ff_dots += adv;
+      }
+      if (j == nr) {
+        /* every read the same: the partial lap is the stored lap's first
+         * boundaries, stepped as idle_skip_laps does (an opcode takes effect
+         * when it starts, then is consumed), and the span is done */
+        uint32_t left = 0, adv = 0;
+        for (int ii = i; dots > 0; ) {
+          const int j = ii + 1 == g->nst ? 0 : ii + 1;
+          idle_img_put(cpu, &g->st[j], g->img_mx, g->img_my);
+          cpu->pc = g->st[j].pc;
+          left = g->ch[ii];
+          const uint32_t step = left < (uint32_t)dots ? left : (uint32_t)dots;
+          left -= step;
+          adv += step;
+          dots -= (int)step;
+          ii = j;
+        }
+        s->hPos = (uint16_t)(s->hPos + adv);
+        s->apuDotsAccum += adv;
+        s->cpuCyclesLeft = (uint8_t)left;
+        return dots;
+      }
+      if (j >= 0) {
+        /* read j % nrd of lap k reads the change, the SA-1 already at it:
+         * the CPU to that read (the reads before it read the same) */
+        const int r = j % nrd;
+        if (cpu->irqWanted != irq0 || cpu->nmiWanted != nmi0)
+          return idle_sa1_read_held(s, g, i, rj[r], dots, irq0, nmi0);
+        return r == 0 ? dots : dots - (int)idle_step_to(s, g, i, rj[r]);
+      }
+    }
+    /* lap by lap: the SA-1 to each read's dot in turn, the bytes compared */
+    for (int r = 0; r < nrd; r++) {
+      const bool irq0 = cpu->irqWanted, nmi0 = cpu->nmiWanted;
+      sa1_sync(sa1, s->vPos, (uint16_t)(s->hPos + roff[r]));
+      if (cpu->irqWanted != irq0 || cpu->nmiWanted != nmi0)
+        return idle_sa1_read_held(s, g, i, rj[r], dots, irq0, nmi0);
+      if (!idle_mem_eq_sa1(s, g->smem)) {
+        /* read r sees a change: up to it the lap is the stored one (the reads
+         * before it saw the stored bytes, checked above), then the CPU runs
+         * from read r, the SA-1 already at its dot */
+        return dots - idle_step_to(s, g, i, rj[r]);
+      }
+    }
+    if (*g_sa1_hold && !*g_sa1_cc1) {     /* asleep now (sa1_asleep): the ordinary skip */
+      const int r = idle_skip_laps(s, dots);
+      return r >= 0 ? r : -1 - r;
+    }
+    s->hPos = (uint16_t)(s->hPos + L);
+    s->apuDotsAccum += (uint32_t)L;
+    dots -= L;
+    g_idle_stats.laps++;
+    g_idle_stats.sa1_laps++;
+    g_idle_stats.ff_dots += (uint32_t)L;
+  }
+  return dots;
+}
+
+/* idle_mem_eq for idle_sa1_awake_span, which compares the lap's reads twice.
+ * GCC: one out-of-line copy in the overlay's span-runner slot instead of two
+ * inlined (each with idle_peek's I-RAM / BW-RAM paths), which did not fit
+ * the slot; a call a compare is still less than the call per byte to
+ * sa1_peek it replaced. In a section of its own, which snes_core.ld puts
+ * behind the runner: in .sa1ovl.text GCC placed it first, and every
+ * function behind it moved in the I-cache. */
+__attribute__((section(".sa1ovl.text.tail")))
+static __attribute__((noinline)) bool idle_mem_eq_sa1(const Snes *s, const uint8_t *m) { return idle_mem_eq(s, m); }
 
 /* A $4212 loop's span that starts where no stored state matches, its other
  * reads still holding what the proof read: the flags the last read of $4212
@@ -799,6 +1020,7 @@ static int SNES_ITCM_IDLE idle_run_span(Snes *s, int dots) {
       dots = -1 - r;
     }
   }
+  if (sa1_busy) return g_idle.kind == IDLE_KIND_RECUR ? idle_sa1_awake_span(s, dots) : dots;
   if (g_idle.kind == IDLE_KIND_ACCUM) return idle_accum_span(s, dots);
   if (!g_idle.snap_ok) return idle_prove_span(s, dots);
   const int r = idle_skip_laps(s, dots);
@@ -806,6 +1028,39 @@ static int SNES_ITCM_IDLE idle_run_span(Snes *s, int dots) {
   return idle_resume_span(s, -1 - r);     /* a stored lap exists but not here */
 }
 
+/* A span outside the active site: idle_line_select's look through the known
+ * sites, then, if the pc is in none, idle_span_search's first test
+ * (idle_skip.h). Here, in ITCM, with each site's range checked first (its
+ * first 6 bytes, in DTCM): up to ~800 spans a frame find no site, and as two
+ * calls into RAM code that cost ~290 cycles a span. The active site is not
+ * looked at: the caller runs this only when the pc is outside its range. */
+static void SNES_ITCM_IDLE __attribute__((noinline)) idle_span_line(Snes *s) {
+  const Cpu *cpu = s->cpu;
+  const uint8_t bank = cpu->k;
+  const uint16_t pc = cpu->pc;
+  IdleSpan *sp = g_idle_span;
+  const uint32_t pc24 = ((uint32_t)bank << 16) | pc;
+  /* Kirby Super Star's 65816 starts ~370 spans a frame in no site at all: the
+   * block's bit (idle_sites_note) saves the look through the 12 */
+  const uint32_t bit = idle_site_bit(pc24);
+  if (sp->sites[bit >> 5] >> (bit & 31) & 1) {
+    IdleSkip *g = g_idle_sites;
+    for (int i = 0; i < IDLE_SITES; i++, g++) {
+      if ((uint16_t)(pc - g->head) > g->len || (bank != g->bank && bank != g->bank_alt)) continue;
+      if (g->len == 0 && g->head == 0xffff) continue;   /* an empty slot */
+      if (idle_env_ok(cpu, g) && idle_code_ok(s, g)) { g_idlep = g; return; }
+    }
+  }
+  uint32_t *h = sp->pc;
+  const uint32_t prev = h[0];
+  /* a wait loop of a few instructions starts spans at the same pcs again:
+   * this pc is one of the 3 before the last span's, and near the last's (the
+   * same pc as the last is no sign: a DMA stall, an MVN) */
+  const bool again = pc24 == h[1] || pc24 == h[2] || pc24 == h[3];
+  h[3] = h[2]; h[2] = h[1]; h[1] = prev; h[0] = pc24;
+  if (sp->budget != 0 && again && pc24 != prev && pc24 - prev + IDLE_MAX_LEN <= 2 * IDLE_MAX_LEN)
+    idle_span_search(s, pc24);
+}
 
 /* The dot loop with the scheduler's state in registers. Per opcode it used to
  * load and store cpuCyclesLeft up to three times, load and store hPos and
@@ -820,6 +1075,11 @@ static int SNES_ITCM_IDLE idle_run_span(Snes *s, int dots) {
  * Every update happens in the same order as before, so the emulation is the
  * same; the opcode and DMA calls see exactly the state they saw. */
 static void SNES_ITCM_SCHED run_dots(Snes *s, int dots) {
+  /* An SA-1 cart's 65816 waits in more than one loop between two NMIs (for
+   * the SA-1's message, for an I-RAM flag): a span outside the active site
+   * looks for the pc among the known ones, else may search for a new one */
+  if ((uint16_t)(s->cpu->pc - g_idle.head) > g_idle.len && g_sa1_iram)
+    idle_span_line(s);
   /* One test per SPAN: is the CPU in the armed idle loop? */
   if ((uint16_t)(s->cpu->pc - g_idle.head) <= g_idle.len &&
       !(s->dma->dmaBusy || s->dma->hdmaTimer > 0))
@@ -971,6 +1231,10 @@ static void SNES_ITCM_SCHED run_frame_events(Snes *s) {
     snes_handle_pos_stuff(s);
     cpu_tick(s);
     if (s->hPos == 0 && s->vPos == 0) break;
+    /* contact sync: also at every event, so an IRQ the SA-1 raises reaches
+     * the 65816 within a span even when it touches nothing shared (not while
+     * it sits in a lap counter, which raises none: sa1_time_owed) */
+    if (s->cart->sa1 && !sa1_time_owed(s)) sa1_sync(s->cart->sa1, s->vPos, s->hPos);
     run_dots(s, dots_to_next_event(s));
   }
   wdog_refresh();

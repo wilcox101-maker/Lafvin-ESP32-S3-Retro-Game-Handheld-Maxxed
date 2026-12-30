@@ -210,6 +210,7 @@ void cpu_reset(Cpu* cpu) {
   cpu->nmiWanted = false;
   cpu->waiting = false;
   cpu->stopped = false;
+  cpu->uninterrupted = 0;
   cpu->cyclesUsed = 0;
 }
 
@@ -246,7 +247,9 @@ int SNES_RUNOPCODE_IMPL(Cpu* cpu) {
   // not stopped or waiting, execute a opcode or go to interrupt
   if((!cpu->i && cpu->irqWanted) || cpu->nmiWanted) {
     cpu->cyclesUsed = 7; // interrupt: at least 7 cycles
-    if(cpu->nmiWanted) {
+    if(cpu->uninterrupted == (1u << 24 | (uint32_t)cpu->k << 16 | cpu->pc)) {
+      cpu->uninterrupted = 0; // not yet: see cpu.h
+    } else if(cpu->nmiWanted) {
       cpu->nmiWanted = false;
       cpu_doInterrupt(cpu, false);
     } else {

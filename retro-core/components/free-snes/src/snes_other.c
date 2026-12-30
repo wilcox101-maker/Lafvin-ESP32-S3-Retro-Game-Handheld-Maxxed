@@ -40,20 +40,29 @@ typedef struct CartHeader {
 
 static void readHeader(const uint8_t* data, int length, int location, CartHeader* header);
 
-/* Score the four header candidates; returns the one used (odd = copier-headered). */
-static int pickHeader(const uint8_t* data, int length, CartHeader headers[4]) {
-  memset(headers, 0, 4 * sizeof(CartHeader));
-  for(int i = 0; i < 4; i++) {
+/* Score the six header candidates; returns the one used (odd = copier-headered). */
+static int pickHeader(const uint8_t* data, int length, CartHeader headers[6]) {
+  memset(headers, 0, 6 * sizeof(CartHeader));
+  for(int i = 0; i < 6; i++) {
     headers[i].score = -50;
   }
   if(length >= 0x8000) readHeader(data, length, 0x7fc0, &headers[0]);
   if(length >= 0x8200) readHeader(data, length, 0x81c0, &headers[1]);
   if(length >= 0x10000) readHeader(data, length, 0xffc0, &headers[2]);
   if(length >= 0x10200) readHeader(data, length, 0x101c0, &headers[3]);
+  if(length >= 0x410000) readHeader(data, length, 0x40ffc0, &headers[4]); // ExHiROM
+  if(length >= 0x410200) readHeader(data, length, 0x4101c0, &headers[5]);
   int max = 0;
   int used = 0;
   for(int i = 0; i < 4; i++) {
     if(headers[i].score > max) {
+      max = headers[i].score;
+      used = i;
+    }
+  }
+  // an ExHiROM image often has its header in both halves: the upper one counts
+  for(int i = 4; i < 6; i++) {
+    if(headers[i].score > 0 && headers[i].score >= max) {
       max = headers[i].score;
       used = i;
     }
@@ -74,7 +83,7 @@ static int coproOf(const CartHeader* h) {
 
 int snes_rom_coprocessor(const uint8_t* data, int length) {
   if(length < 0x8000) return SNES_COPRO_NONE;
-  CartHeader headers[4];
+  CartHeader headers[6];
   return coproOf(&headers[pickHeader(data, length, headers)]);
 }
 
@@ -85,7 +94,7 @@ bool snes_loadRom(Snes* snes, const uint8_t* data, int length) {
     return false;
   }
   // check headers
-  CartHeader headers[4];
+  CartHeader headers[6];
   // see which it is
   int used = pickHeader(data, length, headers);
   if(used & 1) {
@@ -121,6 +130,7 @@ bool snes_loadRom(Snes* snes, const uint8_t* data, int length) {
   // ~81 KB DTCM heap. Hand cart_load the flash pointer at its true size; the
   // non-power-of-2 mirroring the expansion would bake in is done at access time
   // by cart_fold(), so nothing is allocated or copied.
+  snes->cart->exHirom = used >= 4 ? 0x40 : 0;
   cart_load(
     snes->cart, headers[used].cartType,
     (uint8_t*)data, length, loadRamSize

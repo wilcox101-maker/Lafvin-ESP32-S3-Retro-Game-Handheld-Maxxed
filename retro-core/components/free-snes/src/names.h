@@ -9,7 +9,6 @@
 #define RtlApuWrite lake_RtlApuWrite
 #define apu_cpuRead lake_apu_cpuRead
 #define apu_cpuWrite lake_apu_cpuWrite
-#define apu_cycle lake_apu_cycle
 #define apu_free lake_apu_free
 #define apu_init lake_apu_init
 #define apu_reset lake_apu_reset
@@ -209,6 +208,7 @@
 #define spc_cycles_per_opcode lake_spc_cycles_per_opcode
 #define spc_free lake_spc_free
 #define spc_init lake_spc_init
+#define spc_nextCycles lake_spc_nextCycles
 #define spc_reset lake_spc_reset
 #define spc_runOpcode lake_spc_runOpcode
 #define spc_saveload lake_spc_saveload

@@ -81,7 +81,7 @@ static uint8_t *snes_pagemap_base(Snes *snes, uint32_t adr) {
     uint32_t page = adr & ~(uint32_t)0x1fff;
     return (cart->type == 1)
       ? cart->bankBase[bank & 0x7f] + (page & 0x7fff)
-      : cart->bankBase[bank & 0x3f] + (page & 0xffff);
+      : cart->bankBase[cart_hiBank(cart, bank)] + (page & 0xffff);
   }
   /* HiROM low half ($40-$7D/$C0-$FF, $0000-$7FFF) is ROM too: cart_readHirom
    * serves `adr>=0x8000 || (bank&0x7f)>=0x40` from cart_romIndex, so the whole
@@ -93,7 +93,7 @@ static uint8_t *snes_pagemap_base(Snes *snes, uint32_t adr) {
    * right guard; bit 6 of the raw bank selects the $40-7F/$C0-FF window. */
   if (cart && cart->romDmaDirect && off < 0x8000 && (bank & 0x40)) {
     uint32_t page = adr & ~(uint32_t)0x1fff;
-    return cart->bankBase[bank & 0x3f] + (page & 0xffff);
+    return cart->bankBase[cart_hiBank(cart, bank)] + (page & 0xffff);
   }
   return NULL;
 }
@@ -697,6 +697,7 @@ static void snes_writeReg(Snes* snes, uint16_t adr, uint8_t val) {
        * two NMIs/frame and visible multi-Hz image jumps. */
       if (!oldNmiEnabled && snes->nmiEnabled && snes->inVblank && snes->inNmi) {
         snes->cpu->nmiWanted = true;
+        snes->cpu->uninterrupted = 1u << 24 | (uint32_t)snes->cpu->k << 16 | snes->cpu->pc;
       }
       /* Similar behavior for V-IRQ enable on the matching line (without H-IRQ). */
       if (!oldVirqEnabled && snes->vIrqEnabled && !snes->hIrqEnabled &&
@@ -781,7 +782,10 @@ static void snes_writeReg(Snes* snes, uint16_t adr, uint8_t val) {
           dma_cycle(dma);
         }
         SNES_PERF_DMA_END(perf_t, perf_a);
-        if (dma->dmaBusy) dma->dmaTimer += stall;
+        if (dma->dmaBusy) {
+          dma->dmaTimer += stall;
+          snes->cpu->uninterrupted = 1u << 24 | (uint32_t)snes->cpu->k << 16 | snes->cpu->pc;
+        }
       }
       break;
     }
@@ -960,6 +964,27 @@ uint8_t snes_cpuRead(Snes* snes, uint32_t adr) {
       }
       return base[adr & 0x1fff];
     }
+    /* SA-1 cart memory the 65816 shares with the SA-1, served here instead of
+     * through snes_read, cart_read and sa1_snes_read: I-RAM ($3000-$37FF of
+     * banks $00-$3F/$80-$BF, its direct page in these games), the BW-RAM
+     * window at $6000-$7FFF ($2224's block) and BW-RAM banks $40-$4F (not
+     * during a type 1 character conversion: g_sa1_bwlin is NULL then). Each is
+     * a contact (sa1.h): the SA-1 first catches up, unless it already has to
+     * this dot (the other bytes of the same instruction). g_sa1_iram is NULL
+     * without an SA-1. */
+    if (g_sa1_iram) {
+      const uint8_t *p = NULL;
+      if ((adr & 0x40f800) == 0x003000) p = g_sa1_iram + (adr & 0x7ff);
+      else if ((adr & 0x40e000) == 0x006000) p = g_sa1_bwwin + (adr & 0x1fff);
+      else if ((adr & 0xf00000) == 0x400000 && g_sa1_bwlin) p = g_sa1_bwlin + (adr & g_sa1_bwmask);
+      if (p) {
+        /* in a lap counter only a read of the counter needs it (sa1_time_owed) */
+        if ((g_sa1_vh[0] != snes->vPos || g_sa1_vh[1] != snes->hPos) &&
+            (!sa1_time_owed(snes) || p == g_sa1_ctr[0] || p == g_sa1_ctr[1]))
+          sa1_sync(snes->cart->sa1, snes->vPos, snes->hPos);
+        return *p;
+      }
+    }
     SNES_PERF_CPU_INC(snes_perf_cpu_rd_slow);
     return snes_read(snes, adr);
   }
@@ -971,6 +996,16 @@ void snes_cpuWrite(Snes* snes, uint32_t adr, uint8_t val) {
   uint16_t off = (uint16_t)adr;
   if(bank == 0x7e || bank == 0x7f) { snes->ram[((bank & 1) << 16) | off] = val; return; }
   if(off < 0x2000 && (bank < 0x40 || (bank >= 0x80 && bank < 0xc0))) { snes->ram[off] = val; return; }
+  /* SA-1 cart I-RAM and BW-RAM, as in snes_cpuRead: a write is an event (it
+   * may wake the SA-1), so it goes to the SA-1's own write, skipping only the
+   * bus decode */
+  if (g_sa1_iram) {
+    if ((adr & 0x40f800) == 0x003000) { sa1_iram_write(snes->cart->sa1, adr, val); return; }
+    if ((adr & 0x40e000) == 0x006000 || (adr & 0xf00000) == 0x400000) {
+      sa1_snes_write(snes->cart->sa1, (uint8_t)(adr >> 16), (uint16_t)adr, val);
+      return;
+    }
+  }
   SNES_PERF_CPU_INC(snes_perf_cpu_wr_slow);
   snes_write(snes, adr, val);
 }

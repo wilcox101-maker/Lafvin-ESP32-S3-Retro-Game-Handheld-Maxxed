@@ -336,7 +336,7 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
   }
   // handle envelope/adsr
   bool doingDirectGain = dsp->channel[ch].adsrState != 4 && dsp->channel[ch].useGain && dsp->channel[ch].directGain;
-  uint16_t rate = dsp->channel[ch].adsrState == 4 ? 0 : dsp->channel[ch].adsrRates[dsp->channel[ch].adsrState];
+  uint16_t rate = dsp->channel[ch].adsrState == 4 ? 0 : dsp->channel[ch].adsrRates[dsp->channel[ch].useGain ? 3 : dsp->channel[ch].adsrState];
   if(dsp->channel[ch].adsrState != 4 && !doingDirectGain && rate != 0) {
     dsp->channel[ch].rateCounter++;
   }
@@ -352,8 +352,12 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
   dsp->channel[ch].sampleOut = sample;
 }
 
+/* A voice that is not in release follows GAIN or ADSR by what ADSR1 says now, not
+ * by what it said at key-on: drivers fade a playing voice by switching to GAIN
+ * (Super Bomberman 2 waits for that fade). The ADSR phase goes on underneath. */
 static void dsp_handleGain(Dsp* dsp, int ch) {
-  switch(dsp->channel[ch].adsrState) {
+  const int phase = dsp->channel[ch].adsrState;
+  switch(phase != 4 && dsp->channel[ch].useGain ? 3 : phase) {
     case 0: { // attack
       uint16_t rate = dsp->channel[ch].adsrRates[dsp->channel[ch].adsrState];
       dsp->channel[ch].gain += rate == 1 ? 1024 : 32;
@@ -393,6 +397,8 @@ static void dsp_handleGain(Dsp* dsp, int ch) {
           break;
         }
       }
+      if(phase == 0 && dsp->channel[ch].gain == 0x7ff) dsp->channel[ch].adsrState = 1;
+      if(phase == 1 && dsp->channel[ch].gain < dsp->channel[ch].sustainLevel) dsp->channel[ch].adsrState = 2;
       break;
     }
     case 4: { // release
@@ -558,7 +564,7 @@ void dsp_write(Dsp* dsp, uint8_t adr, uint8_t val) {
           dsp->channel[ch].decodeOffset |= dsp->apu_ram[(samplePointer + 1) & 0xffff] << 8;
           memset(dsp->channel[ch].decodeBuffer, 0, sizeof(dsp->channel[ch].decodeBuffer));
           dsp->channel[ch].gain = 0;
-          dsp->channel[ch].adsrState = dsp->channel[ch].useGain ? 3 : 0;
+          dsp->channel[ch].adsrState = 0;
           dsp->ram[0x7c] &= ~(1 << ch); // key-on clears this voice's ENDx (dinkc64 b6f5839)
         }
       }

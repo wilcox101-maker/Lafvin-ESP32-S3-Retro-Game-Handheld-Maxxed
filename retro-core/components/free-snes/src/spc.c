@@ -112,6 +112,11 @@ void spc_saveload(Spc *spc, SaveLoadFunc *func, void *ctx) {
   func(ctx, &spc->a, offsetof(Spc, cyclesUsed) - offsetof(Spc, a));
 }
 
+/* What the next opcode costs without a taken branch */
+int spc_nextCycles(Spc* spc) {
+  return spc->stopped ? 1 : cyclesPerOpcode[spc_read(spc, spc->pc)];
+}
+
 int spc_runOpcode(Spc* spc) {
   spc->cyclesUsed = 0;
   if(spc->stopped) return 1;
