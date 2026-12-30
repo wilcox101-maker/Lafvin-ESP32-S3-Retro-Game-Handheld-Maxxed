@@ -30,11 +30,15 @@ struct render_sprite_type_struct
 class render
 {
 public:
+	static void Fields(class saved_state& s);
 	static gdrv_bitmap8 *vscreen, *background_bitmap;
 
 	static void init(gdrv_bitmap8* bmp, float zMin, float zScaler, int width, int height);
 	static void uninit();
 	static void update();
+	// After a saved game has been read: draws the picture again from nothing
+	static void paint_everything();
+	static void repaint_balls() { paint_balls(false); }
 	static void sprite_modified(render_sprite_type_struct* sprite);
 	static render_sprite_type_struct* create_sprite(VisualTypes visualType, gdrv_bitmap8* bmp,
 	                                                zmap_header_type* zMap,
@@ -64,6 +68,6 @@ private:
 	static zmap_header_type* zscreen;
 
 	static void repaint(struct render_sprite_type_struct* sprite);
-	static void paint_balls();
+	static void paint_balls(bool sort = true);
 	static void unpaint_balls();
 };

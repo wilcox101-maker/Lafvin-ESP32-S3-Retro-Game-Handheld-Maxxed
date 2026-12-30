@@ -157,7 +157,8 @@ void surround::draw(gdrv_bitmap8* screen, gdrv_bitmap8* table, zmap_header_type*
 		{
 			bool panel = x >= x0 && x <= x1 && y >= y0 && y <= y1;
 			bool outside = !panel && (x >= w || y >= h || mark(x, y));
-			mark(x, y) = 0;
+			// The panel is kept too: a loaded game is drawn again from this picture
+			mark(x, y) = panel ? screen->BmpBufPtr1[y * screen->Stride + x] : 0;
 			if (!outside)
 				continue;
 			auto c = colour(x, y).rgba;

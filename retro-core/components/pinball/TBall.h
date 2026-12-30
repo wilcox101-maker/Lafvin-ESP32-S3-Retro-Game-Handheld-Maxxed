@@ -8,6 +8,7 @@ class TEdgeSegment;
 class TBall : public TPinballComponent
 {
 public :
+	void Fields(class saved_state& s) override;
 	TBall(TPinballTable* table);
 	void Repaint();
 	void not_again(TEdgeSegment* edge);

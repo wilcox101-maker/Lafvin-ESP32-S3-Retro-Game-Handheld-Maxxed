@@ -2,6 +2,7 @@
 class nudge
 {
 public:
+	static void Fields(class saved_state& s);
 	static void un_nudge_right(int timerId, void* caller);
 	static void un_nudge_left(int timerId, void* caller);
 	static void un_nudge_up(int timerId, void* caller);

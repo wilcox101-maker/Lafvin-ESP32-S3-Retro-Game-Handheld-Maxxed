@@ -73,9 +73,18 @@ The five best scores are kept on the card with the kit's other settings, one lis
 power-off. A score that earns a place goes in when its game ends; the kit has no keyboard, so no name is asked for.
 OPTION > High scores shows the list.
 
+## Save and load
+
+MENU > Save keeps the game exactly as it stands: balls in flight, lights, timers, quests, score and the message on
+show. Load, or Save & Sleep, brings it back to the same frame. Only the tune starts from its beginning. A save takes
+40 to 55 KB on the card. Dragon's Keep, Skulduggery and both editions of Space Cadet use the same code
+(`saved_state.cpp`); the Windows edition has not been tried yet.
+
+A save belongs to its table, and to firmware whose table parts hold the same fields. A save that does not fit, or a
+damaged one, is refused with a message and the running game goes on.
+
 ## Not there yet
 
-- No save state.
 - One player only (the game's two to four player mode has no menu here).
 - Of Full Tilt! Pinball's other two tables, Dragon's Keep can be picked (new, never run on a kit) and Skulduggery
   cannot yet: see "Full Tilt!'s other two tables" below.

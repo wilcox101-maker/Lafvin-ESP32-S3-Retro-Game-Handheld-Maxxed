@@ -8,6 +8,7 @@ class TBall;
 class TCollisionComponent : public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	std::vector<TEdgeSegment*> EdgeList;
 	float Elasticity;
 	float Smoothness;

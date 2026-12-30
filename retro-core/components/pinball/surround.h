@@ -7,7 +7,7 @@
 class surround
 {
 public:
-	// The whole screen's surround, for the parts the table picture does not cover; null when there is none
+	// What lies behind the table: the panel, and the surround where the table picture does not reach
 	static gdrv_bitmap8* picture;
 
 	// Call with the panel already in "screen" and before the table's sprite is made: fills the empty part of "table"

@@ -7,6 +7,7 @@ class TKickout :
 	public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TKickout(TPinballTable* table, int groupIndex, bool someFlag);
 	int Message(int code, float value) override;
 	void put_scoring(int index, int score) override;

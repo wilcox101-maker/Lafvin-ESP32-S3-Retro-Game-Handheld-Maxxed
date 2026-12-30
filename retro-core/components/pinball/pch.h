@@ -54,9 +54,17 @@ inline size_t pgm_save(int width, int height, char* data, FILE* outfile)
 	return n;
 }
 
-inline float RandFloat()
+extern uint32_t pin_random_seed;
+inline int RandInt() // 0 to 32767
 {
-	return static_cast<float>(std::rand() / static_cast<double>(RAND_MAX));
+	// Our own generator (Numerical Recipes' "quick and dirty" one), so that a saved game can hold its state
+	pin_random_seed = pin_random_seed * 1664525u + 1013904223u;
+	return static_cast<int>(pin_random_seed >> 17);
+}
+
+inline float RandFloat() // 0 to 1
+{
+	return static_cast<float>(RandInt()) / 32767.0f;
 }
 
 #endif //PCH_H
