@@ -31,7 +31,7 @@ if [ -z "$RUN_ONLY" ]; then
     for id in kit-test kit-crash; do
         KIT_QEMU=1 KIT_CRASH=$([ $id = kit-crash ] && echo 1) idf.py -C extras/kit-test -B "$OUT/$id" -DKIT_APP_ID=$id \
             -DSDKCONFIG="$OUT/sdkconfig-$id" \
-            -DSDKCONFIG_DEFAULTS="$PWD/extras/kit/sdkconfig.defaults;$PWD/extras/kit/sdkconfig.qemu" build > "$OUT/$id.log" 2>&1 \
+            -DSDKCONFIG_DEFAULTS="$PWD/extras/kit/sdkconfig.defaults;$PWD/extras/kit-test/wifi.defaults;$PWD/extras/kit/sdkconfig.qemu" build > "$OUT/$id.log" 2>&1 \
             || { grep -E "error|undefined reference" "$OUT/$id.log" | cut -c1-300 | head -20; exit 1; }
     done
     python rg_tool.py --target lafvin-qemu clean launcher retro-core > /dev/null

@@ -644,8 +644,9 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     rg_storage_init();
     rg_input_init();
 
-    // Test for recovery request as early as possible
-    for (int timeout = 5, btn; (btn = rg_input_read_gamepad() & RG_RECOVERY_BTN) && timeout >= 0; --timeout)
+    // Test for recovery request as early as possible. Not when an app has just handed over: there the button is still
+    // held from leaving it (an extra app is left by holding MENU). Power, RESET and a crash are all cold boots here.
+    for (int timeout = 5, btn; app.isColdBoot && (btn = rg_input_read_gamepad() & RG_RECOVERY_BTN) && timeout >= 0; --timeout)
     {
         RG_LOGW("Button " PRINTF_BINARY_16 " being held down...\n", PRINTF_BINVAL_16(btn));
         enterRecoveryMode = (timeout == 0);

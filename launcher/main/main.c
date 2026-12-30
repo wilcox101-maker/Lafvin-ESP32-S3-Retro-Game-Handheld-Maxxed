@@ -499,6 +499,7 @@ static void retro_loop(void)
     int open_tab = -1; // like change_tab, but for a chosen tab
     int browse_last = -1;
     bool redraw_pending = true;
+    uint32_t still_held = 0;
 
     gui_init(app->isColdBoot);
     store_init();
@@ -521,6 +522,9 @@ static void retro_loop(void)
         gui.selected_tab = 0;
     tab = gui_set_current_tab(gui.selected_tab);
 
+    // A button held since before the start, from leaving a game or an app, does nothing until it is let go
+    still_held = rg_input_read_gamepad();
+
     while (true)
     {
         // At the moment the HTTP server has absolute priority because it may change UI elements.
@@ -536,7 +540,11 @@ static void retro_loop(void)
         prev_joystick = gui.joystick;
         joystick = 0;
 
-        if ((gui.joystick = rg_input_read_gamepad()))
+        gui.joystick = rg_input_read_gamepad();
+        still_held &= gui.joystick;
+        gui.joystick &= ~still_held;
+
+        if (gui.joystick)
         {
             if (prev_joystick != gui.joystick)
             {

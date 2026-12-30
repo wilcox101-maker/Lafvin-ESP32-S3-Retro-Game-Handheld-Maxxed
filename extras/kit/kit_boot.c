@@ -10,6 +10,8 @@
 #include <esp_private/startup_internal.h>
 #include <esp_system.h>
 #include <esp_vfs_fat.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include <sdmmc_cmd.h>
 #include <stdio.h>
 #include <string.h>
@@ -31,6 +33,7 @@ const __attribute__((section(".rodata_custom_desc"), used)) kit_desc_t kit_desc 
 static const char *TAG = "kit";
 static char file[300];
 static bool card_ready;
+static sdmmc_card_t *card;
 
 // ESP-IDF's boot loader starts what the "otadata" partition names, every time. So name the launcher right away: then
 // a crash, a hang and RESET all end in the launcher. Espressif describes the same for a factory app:
@@ -63,7 +66,6 @@ static bool mount_card(void)
     };
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     sdspi_device_config_t device = SDSPI_DEVICE_CONFIG_DEFAULT();
-    sdmmc_card_t *card;
     host.slot = SPI3_HOST;
     device.host_id = SPI3_HOST;
     device.gpio_cs = PIN_CARD_CS;
@@ -100,8 +102,16 @@ bool kit_card_ready(void)
     return card_ready;
 }
 
+void *kit_card(void)
+{
+    return card_ready ? card : NULL;
+}
+
 void kit_exit(void)
 {
+    // Firmware up to 1.46-lafvin.19.1 takes a button that is held at its start for the way into "Recovery mode"
+    for (int i = 0; i < 300 && kit_buttons(); i++)
+        vTaskDelay(pdMS_TO_TICKS(10));
     ESP_LOGI(TAG, "back to the launcher");
     esp_restart();
 }
