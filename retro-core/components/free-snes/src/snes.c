@@ -470,9 +470,13 @@ void snes_set_region(Snes *snes, bool pal) {
  * core says how far it may go (snes_publishApu, every few lines) and only waits
  * where the two meet: at a port access and at the end of the picture. Whoever
  * holds the lock runs it, so the main core does what is left itself and the
- * result is the same as with one core. */
+ * result is the same as with one core.
+ * The lock is an atomic_int and not an atomic_flag: ESP-IDF builds for a chip
+ * with PSRAM with -mdisable-hardware-atomics, and GCC then turns the test and set
+ * of an atomic_flag into a plain load and store, so both cores could hold it.
+ * An exchange of 4 bytes calls ESP-IDF's __atomic_exchange_4, which locks. */
 static atomic_int apu_pending;
-static atomic_flag apu_lock = ATOMIC_FLAG_INIT;
+static atomic_int apu_lock;
 void (*snes_apu_wake)(void);   /* set by the app when there is a helper */
 
 static int snes_apuOwed(Snes* snes) {
@@ -490,10 +494,10 @@ void snes_catchupApu(Snes* snes) {
   if (snes->apu == NULL)
     return;
   int owed = snes_apuOwed(snes);
-  while (atomic_flag_test_and_set_explicit(&apu_lock, memory_order_acquire)) {}
+  while (atomic_exchange_explicit(&apu_lock, 1, memory_order_acquire)) {}
   owed += atomic_exchange_explicit(&apu_pending, 0, memory_order_relaxed);
   apu_run(snes->apu, owed);
-  atomic_flag_clear_explicit(&apu_lock, memory_order_release);
+  atomic_store_explicit(&apu_lock, 0, memory_order_release);
 }
 
 void snes_publishApu(Snes* snes) {
@@ -507,7 +511,7 @@ void snes_publishApu(Snes* snes) {
 bool snes_helpApu(Snes* snes) {
   if (atomic_load_explicit(&apu_pending, memory_order_acquire) <= 0)
     return false;
-  if (atomic_flag_test_and_set_explicit(&apu_lock, memory_order_acquire))
+  if (atomic_exchange_explicit(&apu_lock, 1, memory_order_acquire))
     return false;
   int n = atomic_load_explicit(&apu_pending, memory_order_acquire);
   if (n > 256) n = 256;
@@ -515,7 +519,7 @@ bool snes_helpApu(Snes* snes) {
     atomic_fetch_sub_explicit(&apu_pending, n, memory_order_relaxed);
     apu_run(snes->apu, n);
   }
-  atomic_flag_clear_explicit(&apu_lock, memory_order_release);
+  atomic_store_explicit(&apu_lock, 0, memory_order_release);
   return n > 0;
 }
 
