@@ -9,6 +9,9 @@
 #include "pictures.h"
 
 #define SLIDE_TIME 5000000 // us
+#define ZOOM_SPEED 240     // pixels a second
+
+#define DIRECTIONS (RG_KEY_LEFT | RG_KEY_RIGHT | RG_KEY_UP | RG_KEY_DOWN)
 
 static void show(rg_surface_t *surface)
 {
@@ -16,6 +19,67 @@ static void show(rg_surface_t *surface)
     gui_dump_surface("picture", surface);
 #endif
     rg_display_submit(surface, 0);
+}
+
+static const char *load_picture(tab_t *tab, int index, rg_surface_t *surface, bool say_loading, int *width, int *height)
+{
+    char path[RG_PATH_MAX + 1];
+    media_path(tab, index, path, sizeof(path));
+    const int size = rg_storage_stat(path).size;
+    if (say_loading && size > 500000) // seconds rather than a moment
+        rg_gui_draw_message("%s", _("Loading..."));
+    const char *reason = picture_load(path, surface->data, surface->width, surface->height, width, height);
+    if (reason)
+        RG_LOGW("Can't show '%s' (%d bytes): %s", path, size, reason);
+    return reason;
+}
+
+// Twice the size on the screen, with the directions to move about. width, height: the size of the whole picture on the screen.
+// Returns the surface that it showed last.
+static int zoom(tab_t *tab, int index, rg_surface_t *surfaces[2], int current, int width, int height, media_keys_t *keys)
+{
+    rg_surface_t *large = rg_surface_create(gui.width * 2, gui.height * 2, RG_PIXEL_565_LE, MEM_SLOW | MEM_NOPANIC);
+    int large_width, large_height; // less than twice the size for a small picture: picture_load doesn't enlarge
+    if (!large || load_picture(tab, index, large, true, &large_width, &large_height))
+    {
+        rg_surface_free(large);
+        rg_gui_alert(_("Pictures"), _("Not enough memory"));
+        return current;
+    }
+
+    int x = width - gui.width / 2, y = height - gui.height / 2; // the middle
+    int64_t last = rg_system_timer();
+    bool redraw = true;
+    while (true)
+    {
+        media_read_keys(keys);
+        if (keys->pressed & (RG_KEY_START | RG_KEY_A | RG_KEY_B))
+            break;
+        const int64_t now = rg_system_timer();
+        const int step = RG_MIN((int)((now - last) * ZOOM_SPEED / 1000000), 24);
+        const uint32_t held = keys->held & ~keys->swallow & DIRECTIONS;
+        if (!held)
+            last = now;
+        else if (step > 0)
+        {
+            x += ((held & RG_KEY_RIGHT) ? step : 0) - ((held & RG_KEY_LEFT) ? step : 0);
+            y += ((held & RG_KEY_DOWN) ? step : 0) - ((held & RG_KEY_UP) ? step : 0);
+            last = now;
+            redraw = true;
+        }
+        if (redraw)
+        {
+            rg_surface_t *surface = surfaces[current ^= 1];
+            rg_display_sync(true);
+            picture_window(large->data, large_width, large_height, width * 2, height * 2, surface->data, gui.width, gui.height, &x, &y);
+            show(surface);
+            redraw = false;
+        }
+        rg_system_tick(0);
+        rg_task_delay(10);
+    }
+    rg_surface_free(large);
+    return current;
 }
 
 static void play(tab_t *tab, int index)
@@ -29,33 +93,30 @@ static void play(tab_t *tab, int index)
     media_keys_t keys = {.held = rg_input_read_gamepad()};
     int64_t next_slide = 0;
     bool load = true, slides = false, bar = true;
-    int current = 0;
+    int current = 0, width = 0, height = 0;
+    const char *reason = NULL;
     keys.swallow = keys.held;
 
     while (surfaces[0] && surfaces[1])
     {
         if (load)
         {
-            char path[RG_PATH_MAX + 1], title[96], note[32];
+            char title[96], note[48];
             rg_surface_t *surface = surfaces[current ^= 1];
 
             rg_display_sync(true);
-            media_path(tab, index, path, sizeof(path));
             media_title(tab, index, title, sizeof(title));
             tab->listbox.cursor = index;
-            if (!slides && rg_storage_stat(path).size > 500000) // seconds rather than a moment
-                rg_gui_draw_message("%s", _("Loading..."));
-            const char *reason = picture_load(path, surface->data, gui.width, gui.height);
+            reason = load_picture(tab, index, surface, !slides, &width, &height);
             if (reason)
             {
-                RG_LOGW("Can't show '%s' (%d bytes): %s", path, (int)rg_storage_stat(path).size, reason);
                 rg_gui_set_surface(surface);
                 rg_gui_draw_text(RG_GUI_CENTER, RG_GUI_CENTER, 0, _(reason), C_WHITE, C_BLACK, RG_TEXT_MULTILINE);
                 rg_gui_set_surface(NULL);
             }
             if (bar || reason)
             {
-                snprintf(note, sizeof(note), "%d / %d", media_count(tab, index), total);
+                snprintf(note, sizeof(note), reason ? "%d / %d" : "START: 2x   %d / %d", media_count(tab, index), total);
                 gui_draw_video_bar(surface, title, note, 0, -1);
             }
             show(surface);
@@ -77,6 +138,13 @@ static void play(tab_t *tab, int index)
             slides = !slides;
             bar = !slides;
             load = true;
+        }
+        if ((keys.pressed & RG_KEY_START) && !reason)
+        {
+            current = zoom(tab, index, surfaces, current, width, height, &keys);
+            slides = false;
+            bar = load = true;
+            continue;
         }
         if (keys.pressed & RG_KEY_B)
             break;
