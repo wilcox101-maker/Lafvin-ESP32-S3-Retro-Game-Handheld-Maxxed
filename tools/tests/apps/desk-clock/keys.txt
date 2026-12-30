@@ -1,0 +1,97 @@
+time 1798649930
+# Wednesday 30 December 2026, 11:58:50 in the launcher's default zone (EST+5)
+wait 200
+shot clock
+press START
+shot alarm
+# switch it on, for 12:00 today, sound Chimes
+press A
+press DOWN
+hold RIGHT 700
+wait 100
+shot alarm-hour
+press DOWN
+press DOWN
+press LEFT
+press DOWN
+press RIGHT
+wait 2000
+shot alarm-set
+press START
+press UP
+press DOWN
+press DOWN
+shot timer
+press A
+wait 1500
+shot timer-runs
+press START
+press A
+wait 1234
+press B
+wait 2345
+press B
+wait 777
+press A
+shot watch
+press START
+press MENU
+shot menu
+press B
+wait 25000
+shot alone
+# the alarm: 12:00
+wait 40000
+shot rings
+press A
+wait 1000
+shot snoozed
+# meanwhile the timer (4:59), in the open menu
+press MENU
+wait 240000
+shot timer-up
+press B
+wait 60000
+shot rings-again
+press B
+wait 500
+shot after
+press LEFT
+press LEFT
+press MENU
+press DOWN
+press A
+wait 100
+shot twelve
+press MENU
+press A
+wait 100
+shot set-time
+hold RIGHT 40
+hold RIGHT 40
+hold UP 1200
+hold RIGHT 40
+hold UP 40
+hold UP 40
+wait 50
+shot set-date
+press A
+wait 100
+shot new-time
+# night: 23:30
+press MENU
+press A
+hold UP 1200
+wait 50
+press A
+wait 25000
+shot night
+press A
+wait 100
+press MENU
+press UP
+press A
+wait 100
+shot leave
+press UP
+press A

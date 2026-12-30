@@ -1,0 +1,2 @@
+# On top of extras/kit/sdkconfig.defaults: lists, paths and message boxes need more than the 8 KB there
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
