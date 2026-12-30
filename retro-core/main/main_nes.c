@@ -1,5 +1,6 @@
 #include "shared.h"
 #include "borrow.h"
+#include "frame_skip.h"
 #include <rg_btpad.h>
 
 #include <nofrendo.h>
@@ -187,6 +188,7 @@ static void options_handler(rg_gui_option_t *dest)
     *dest++ = (rg_gui_option_t){0, _("Overscan"),     "-", RG_DIALOG_FLAG_NORMAL, &overscan_update_cb};
     *dest++ = (rg_gui_option_t){0, _("Crop sides"),   "-", RG_DIALOG_FLAG_NORMAL, &autocrop_update_cb};
     *dest++ = (rg_gui_option_t){0, _("Sprite limit"), "-", RG_DIALOG_FLAG_NORMAL, &sprite_limit_cb};
+    *dest++ = (rg_gui_option_t){0, _("Frame skip"),   "-", RG_DIALOG_FLAG_NORMAL, &frame_skip_update_cb};
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
@@ -205,6 +207,7 @@ void nes_main(void)
 
     overscan = rg_settings_get_number(NS_APP, SETTING_OVERSCAN, 1);
     autocrop = rg_settings_get_number(NS_APP, SETTING_AUTOCROP, 0);
+    frame_skip_init();
     palette = rg_settings_get_number(NS_APP, SETTING_PALETTE, NES_PALETTE_PVM);
 
     updates[0] = rg_surface_create(NES_SCREEN_PITCH, NES_SCREEN_HEIGHT, RG_PIXEL_PAL565_BE, MEM_FAST);
@@ -272,6 +275,7 @@ void nes_main(void)
 
         if (joystick & (RG_KEY_MENU|RG_KEY_OPTION))
         {
+            frame_skip_show();
             if (joystick & RG_KEY_MENU)
                 rg_gui_game_menu();
             else
@@ -280,6 +284,7 @@ void nes_main(void)
 
         int64_t startTime = rg_system_timer();
         bool drawFrame = !skipFrames && !nsfPlayer;
+        slowFrame = false;
         int buttons = 0;
 
         if (joystick & RG_KEY_START)  buttons |= NES_PAD_START;
@@ -301,27 +306,20 @@ void nes_main(void)
         nes_emulate(drawFrame);
 
         // Tick before submitting audio/syncing
-        rg_system_tick(rg_system_timer() - startTime);
+        int work = rg_system_timer() - startTime;
+        rg_system_tick(work);
 
         // Audio is used to pace emulation :)
         rg_audio_submit((void*)nes->apu->buffer, nes->apu->samples_per_frame);
 
-        if (skipFrames == 0)
+        if (nsfPlayer)
         {
-            int frameTime = 1000000 / (nes->refresh_rate * app->speed);
-            int elapsed = rg_system_timer() - startTime;
-            if (nsfPlayer)
+            if (--skipFrames < 0)
                 skipFrames = 10, nsf_draw_overlay();
-            else if (app->frameskip > 0)
-                skipFrames = app->frameskip;
-            else if (elapsed > frameTime + 1500) // Allow some jitter
-                skipFrames = 1; // (elapsed / frameTime)
-            else if (drawFrame && slowFrame)
-                skipFrames = 1;
         }
-        else if (skipFrames > 0)
+        else
         {
-            skipFrames--;
+            skipFrames = frame_skip_next(skipFrames, work, 1000000 / nes->refresh_rate, drawFrame, slowFrame);
         }
     }
 

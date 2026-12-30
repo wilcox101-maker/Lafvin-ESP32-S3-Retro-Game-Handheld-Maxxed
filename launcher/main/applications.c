@@ -381,6 +381,9 @@ static void tab_refresh(tab_t *tab, const char *selected)
                 snprintf(item->text, sizeof(item->text), "%s", file->name);
                 if ((ext = strrchr(item->text, '.')))
                     *ext = 0;
+                // PICO-8 saves carts as "name.p8.png"
+                if ((ext = strrchr(item->text, '.')) && strcmp(app->short_name, "pico8") == 0 && strcasecmp(ext, ".p8") == 0)
+                    *ext = 0;
                 item->group = 2;
                 item->arg = file;
             }
@@ -745,6 +748,7 @@ void applications_init(void)
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     // Tyrian runs in Doom's app: the folder holds the game's own files; tyrian.hdt is the one to pick
     application("tyrian", "hdt", "prboom-go", 0);
+    application("pico8", "p8 png", "gwenesis", 0); // shares the Mega Drive's app; carts are game.p8 or game.p8.png
 #endif
 
     // Special app to bootstrap native esp32 binaries from the SD card

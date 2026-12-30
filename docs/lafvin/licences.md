@@ -11,7 +11,7 @@ device with it installed. There is no published release yet; the open points bel
 
 Every app also holds Retro-Go's own library (GPL-2.0), LodePNG (zlib), cJSON (MIT), DejaVu Sans and Bitstream Vera
 letters (Bitstream's font licence, `tools/fonts/COPYRIGHT.TXT`) and ESP-IDF 5.3.2 (Apache-2.0, with BSD and MIT
-parts). Every app but the updater holds the Bluetooth pad support: Apache NimBLE (Apache-2.0) and Espressif's
+parts). Every app but the updater and Quake holds the Bluetooth pad support: Apache NimBLE (Apache-2.0) and Espressif's
 Bluetooth controller, which comes as a compiled library without source.
 
 | App | Part | Licence | Read in |
@@ -35,6 +35,8 @@ Bluetooth controller, which comes as a compiled library without source.
 | gwenesis | Mega Drive: Gwenesis | GPL-3.0-or-later in the files, AGPL-3.0 in its `LICENSE` | `bus/gwenesis_bus.c` |
 | | its 68000: Musashi 4.60 | MIT | `cpus/m68000/m68kcpu.h` |
 | | its Z80 | GPL-2.0-or-later, this project's own, shared with Arcade | `arcade/z80.c` |
+| | PICO-8: femto8, with Lua 5.2 and Lexaloffle's cart unpacking | MIT, one file zlib-style | `femto8/LICENSE`, `lua/lua.h`, `lexaloffle/*.c` |
+| | its palette and font | CC0 | PICO-8's FAQ, lexaloffle.com |
 | fmsx | MSX: fMSX 6.0 | **non-commercial** | file headers |
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
@@ -58,10 +60,10 @@ them is unclear.
    A public build leaves out SNES and MSX: `RG_PUBLIC_BUILD=1 python rg_tool.py --target lafvin-retro-game release`,
    and the same setting for `make_notices.py`. The non-commercial processors of
    Master System and Mega Drive are [replaced](processors.md). The kit's own builds keep SNES and MSX.
-3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in seven apps.
+3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,
-   Pinball and Tyrian are drawn by `tools/lafvin/make_icons.py` and use no maker's artwork.
+   Pinball, Tyrian and PICO-8 are drawn by `tools/lafvin/make_icons.py` and use no maker's artwork.
 
 ## What a download has to come with
 

@@ -104,9 +104,24 @@ typedef void (*gui_event_handler_t)(gui_event_t event, void *arg);
 //     void *arg;
 // } navpath_t;
 
+// The systems page lists the tabs under these headings, in this order (see tab_groups in gui.c)
+typedef enum {
+    GROUP_MINE,
+    GROUP_NINTENDO,
+    GROUP_SEGA,
+    GROUP_OTHERS,
+    GROUP_ARCADE,
+    GROUP_PINBALL,
+    GROUP_COMPUTERS,
+    GROUP_PORTS,
+    GROUP_MEDIA,
+    GROUP_COUNT,
+} tab_group_t;
+
 typedef struct tab_s {
     char name[16];
     char desc[64];
+    tab_group_t group;
     struct {
         char left[24];
         char right[24];
@@ -130,7 +145,8 @@ typedef struct {
     int selected_tab;
     int startup_mode;
     int language;
-    int browse;
+    int browse;       // true: a game list is open, false: the systems page (Classic: the carousel)
+    bool pick_system; // on the systems page: the cursor is in the systems, not in the groups
     int color_theme;
     int start_screen;
     int show_preview;
@@ -167,6 +183,9 @@ tab_t *gui_add_tab(const char *name, const char *desc, void *arg, void *event_ha
 tab_t *gui_get_tab(int index);
 tab_t *gui_get_current_tab(void);
 tab_t *gui_set_current_tab(int index);
+void gui_sort_tabs(void);
+const char *gui_get_group_name(tab_group_t group);
+int gui_find_tab(int from, int step, bool other_group);
 void gui_set_status(tab_t *tab, const char *left, const char *right);
 void gui_init_tab(tab_t *tab);
 void gui_deinit_tab(tab_t *tab);
@@ -186,6 +205,10 @@ void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
 void gui_draw_player(const gui_player_t *player);
+#ifdef RG_GUI_DUMP_FRAMES
+void gui_dump_surface(const char *prefix, const rg_surface_t *surface);
+#endif
+void gui_draw_picture_bar(rg_surface_t *picture, const char *title, const char *note);
 void gui_set_preview(tab_t *tab, rg_image_t *preview);
 void gui_load_preview(tab_t *tab);
 void gui_draw_background(tab_t *tab, int shade);

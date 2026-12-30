@@ -53,6 +53,10 @@ LATER = [
     ("minimp3, by lieff (CC0)", "launcher/main/minimp3.h", ("https://github.com/lieff/minimp3", "*/")),
     ("Quake, by id Software and Nicola Wrachien (GPL version 2 or later): notice", "quake/components/mg24quake/engine/host.c", "head"),
     ("Quake: printf, by Marco Paland (MIT)", "quake/components/mg24quake/port/printf.c", "head"),
+    ("femto8, by Ben Baker, Chris January and contributors (MIT)", "gwenesis/components/femto8/LICENSE", "all"),
+    ("femto8: Lua, by Lua.org, PUC-Rio (MIT)", "gwenesis/components/femto8/src/lua/lua.h", ("* Copyright (C) 1994", "****/")),
+    ("femto8: cart unpacking, by Lexaloffle Games LLP", "gwenesis/components/femto8/src/lexaloffle/p8_compress.c", "head"),
+    ("femto8: pxa cart unpacking, by Lexaloffle Games LLP (MIT)", "gwenesis/components/femto8/src/lexaloffle/pxa_compress_snippets.c", "head"),
 ]
 # ESP-IDF v5.3.2, below $IDF_PATH/components
 IDF = [

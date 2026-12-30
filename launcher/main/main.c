@@ -14,6 +14,7 @@
 #include "browser.h"
 #include "gui.h"
 #include "music.h"
+#include "pictures.h"
 #include "webui.h"
 #include "usbdrive.h"
 #include "updater.h"
@@ -443,6 +444,7 @@ static void retro_loop(void)
     int repeats = 0;
     int joystick, prev_joystick;
     int change_tab = 0;
+    int open_tab = -1; // like change_tab, but for a chosen tab
     int browse_last = -1;
     bool redraw_pending = true;
 
@@ -450,7 +452,9 @@ static void retro_loop(void)
     applications_init();
     bookmarks_init();
     music_init();
+    pictures_init();
     // browser_init();
+    gui_sort_tabs();
 
 #ifdef RG_ENABLE_NETWORKING
     rg_network_init();
@@ -513,8 +517,14 @@ static void retro_loop(void)
             change_tab = 1;
         }
 
-        if (change_tab || gui.browse != browse_last)
+        if (change_tab || open_tab >= 0 || gui.browse != browse_last)
         {
+            if (open_tab >= 0)
+            {
+                gui_event(TAB_LEAVE, tab);
+                tab = gui_set_current_tab(open_tab);
+                open_tab = -1;
+            }
             if (change_tab)
             {
                 gui_event(TAB_LEAVE, tab);
@@ -569,21 +579,41 @@ static void retro_loop(void)
             else if (joystick == RG_KEY_B) {
                 if (tab->navpath)
                     gui_event(TAB_BACK, tab);
-                else if (gui.layout == LAYOUT_CLASSIC) // the other layouts stay in the list
+                else
+                {
                     gui.browse = false;
+                    gui.pick_system = true;
+                }
                 redraw_pending = true;
             }
         }
         else
         {
-            if (joystick & (RG_KEY_UP|RG_KEY_LEFT|RG_KEY_SELECT)) {
-                change_tab = -1;
+            const bool classic = gui.layout == LAYOUT_CLASSIC;
+
+            if (joystick & (RG_KEY_UP|RG_KEY_DOWN)) {
+                const int step = (joystick & RG_KEY_UP) ? -1 : 1;
+                open_tab = gui_find_tab(gui.selected_tab, step, classic || !gui.pick_system);
             }
-            else if (joystick & (RG_KEY_DOWN|RG_KEY_RIGHT|RG_KEY_START)) {
-                change_tab = 1;
+            else if (joystick & (RG_KEY_SELECT|RG_KEY_START)) {
+                change_tab = (joystick & RG_KEY_SELECT) ? -1 : 1;
+            }
+            else if (classic && (joystick & (RG_KEY_LEFT|RG_KEY_RIGHT))) {
+                change_tab = (joystick & RG_KEY_LEFT) ? -1 : 1;
             }
             else if (joystick == RG_KEY_A) {
-                gui.browse = true;
+                // A group of one opens at once
+                if (classic || gui.pick_system || gui_find_tab(gui.selected_tab, 1, false) == gui.selected_tab)
+                    gui.browse = true;
+                else
+                    gui.pick_system = redraw_pending = true;
+            }
+            else if (joystick == RG_KEY_RIGHT) {
+                gui.pick_system = redraw_pending = true;
+            }
+            else if (joystick & (RG_KEY_LEFT|RG_KEY_B)) {
+                gui.pick_system = false;
+                redraw_pending = true;
             }
         }
 

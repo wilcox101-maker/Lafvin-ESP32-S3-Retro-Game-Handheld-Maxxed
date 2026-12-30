@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <stdlib.h>
+#include <string.h>
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
 
@@ -50,6 +51,7 @@ uint32_t __wrap_rg_input_read_gamepad(void)
 static void report_task(void *arg)
 {
     char *line = malloc(320 * 4 + 1);
+    uint16_t *picture = heap_caps_malloc(320 * 240 * 2, MALLOC_CAP_SPIRAM);
     for (int n = 1;; n++)
     {
         rg_task_delay(5000);
@@ -60,10 +62,12 @@ static void report_task(void *arg)
                (int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                (int)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (int)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
         const uint16_t *panel = rg_display_capture();
-        for (int y = 0; panel && y < 240; y++)
+        if (panel && picture) // printing takes seconds, and the game goes on
+            memcpy(picture, panel, 320 * 240 * 2);
+        for (int y = 0; panel && picture && y < 240; y++)
         {
             for (int x = 0; x < 320; x++)
-                sprintf(line + x * 4, "%04x", (panel[y * 320 + x] >> 8) | ((panel[y * 320 + x] & 0xFF) << 8));
+                sprintf(line + x * 4, "%04x", (picture[y * 320 + x] >> 8) | ((picture[y * 320 + x] & 0xFF) << 8));
             printf("GBAPIC %d %d %s\n", n * 5, y, line);
         }
     }

@@ -45,6 +45,8 @@ int main(void)
     CHECK(n > 0 && n < 200 && !dry && p.level == 0); // The system's rule left out 500
     n = play("calm again", 600, 7460, 6400, 400, &dry);
     CHECK(n < 5 && !dry && p.level == 0); // Every picture is back at once
+    n = play("NES, SMB3: 26% + 20% to draw", 600, 3300, 4300, 400, &dry);
+    CHECK(n == 0 && !dry && p.level == 0);
     n = play("30% too much", 600, 15000, 6400, 300, &dry);
     CHECK(n > 250 && n <= 500 && !dry); // Every second: time won cannot be saved up beyond a full sound buffer
     n = play("the game alone takes too long", 600, 9000, 18000, 0, &dry);

@@ -3,8 +3,10 @@
 A new app, `quake`, runs id Software's Quake natively on the kit: it is the game's own engine rebuilt for this
 chip, not an emulator. You bring the game data.
 
-**State:** built for the kit and run in Espressif's QEMU emulator with the shareware episode. It has **not run on a
-kit yet**, so speed, sound quality and control feel are unknown.
+**State:** plays on the kit with 1.46-lafvin.18 (two levels, 21 to 49 frames a second, about 40 on average, no crash;
+bench row 119). 1.46-lafvin.17 stopped at the start for lack of internal RAM (see [Measured](#measured)). Save and
+load from the kit's menu, Save & Quit with Resume, and Quit work there too. Quake's own save menu has only run in
+Espressif's QEMU emulator (rows 120 to 122).
 
 The app has its own slot, `quake`, 1.5 MB at 0xC90000, straight after `gbsp`; every other app keeps its place. A kit
 whose flash was laid out before this slot existed needs **one flash over USB**: the updater refuses an image with a
@@ -34,14 +36,19 @@ there are harmless.
 | D-pad | Walk and turn | Move |
 | A | Fire | Choose; "yes" to a question |
 | B | Jump, swim up | Back; "no" to a question |
-| SELECT | Next weapon | |
+| SELECT, tapped | Next weapon | |
+| SELECT, held | Up and down look instead of walk | |
 | START | Quake's menu | Back |
 | OPTION, held | Left and right step sideways | |
-| OPTION, tapped | The kit's options | |
+| OPTION, tapped | The kit's options | The kit's options |
 | MENU | The kit's game menu | The kit's game menu |
 
-A Bluetooth pad's L and R step sideways, X is the run key and Y shows the score. Running is on from the first
-start; Quake's Options > Always run changes that.
+Shots go up or down to an enemy by themselves when it is within about 20 degrees of where you face, so looking is
+mostly for switches, for a view of what is above or below, and for steering under water. Walking on levels the view.
+Looking has only run in the emulator so far.
+
+Running is on from the first start; Quake's Options > Always run changes that. Bluetooth pads do not work in Quake:
+there is no room for the radio beside the game.
 
 The picture fills the screen (320x200 stretched to 240 lines, the 4:3 shape it was drawn for). Scaling Off in the
 kit's options shows it line for line with black bars, which sends fewer pixels.
@@ -58,14 +65,15 @@ kit's options shows it line for line with black bars, which sends fewer pixels.
 
 | | |
 |---|---|
-| App size, kit release build | 1,363,360 bytes |
-| Fixed internal RAM, code included | 331 of 342 KB |
-| Internal RAM free in play | 61 KB, largest piece 31 KB (QEMU) |
+| App size, kit release build | 1,023,440 bytes |
+| Fixed internal RAM, code included | 315 of 342 KB |
+| Internal RAM free in play | about 30 KB, largest piece 19 KB (QEMU, with the memory the kit's drivers take added) |
 | Game stack left at the deepest point seen | 7.9 of 44 KB (QEMU) |
 
 Quake keeps its picture, depth buffer and object memory in internal RAM. To make room, this app alone uses a 32 KB
-data cache and runs FreeRTOS and the Bluetooth controller from flash (`quake/sdkconfig.quake`), as the port it
-comes from does. Whether a Bluetooth pad still fits beside it is not tested.
+data cache, runs FreeRTOS from flash, as the port it comes from does, and leaves Bluetooth out
+(`quake/sdkconfig.quake`). The game runs in the main task, whose stack is taken before ESP-IDF sets 32 KB of internal
+RAM aside; asked for later, a 44 KB piece is no longer there.
 
 What to expect of the speed: the port's author reports 37 to 38 frames a second on a LilyGO T-Deck, with the same chip
 and screen size but external memory at 120 MHz; the kit's runs at 80 MHz. At the default 40 MHz screen clock one

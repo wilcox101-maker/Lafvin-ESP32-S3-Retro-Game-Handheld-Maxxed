@@ -23,18 +23,20 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 
 | | Stock | This firmware | On the kit |
 |---|---|---|---|
-| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | NES, SNES and Doom tried. Super Mario World runs at full speed; Doom looks and sounds right |
+| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | NES, SNES, Game Boy, Master System, Mega Drive and Doom tried. Super Mario World and Super Mario Bros. 3 run at full speed; Doom looks and sounds right |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
 | Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Ms. Pac-Man, Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond and Minefield work. Most others have no result yet |
-| Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | A Frogger cartridge plays at about 94% speed with few pictures drawn. The next build is meant to be faster |
+| Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | A Frogger cartridge plays at full speed with every picture drawn |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
 | Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
 | Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | Loads in about 42 seconds and plays at full speed |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
 | Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Works: full speed, sound, music and saving |
-| Quake, run natively, from your own `pak0.pak` | No | Yes, Quake tab; an older install needs one USB flash first ([guide](docs/lafvin/quake.md)) | Not tried; the shareware episode plays in a chip emulator |
+| Quake, run natively, from your own `pak0.pak` | No | Yes, Quake tab; an older install needs one USB flash first ([guide](docs/lafvin/quake.md)) | Two levels played at about 40 frames a second. Save, load, Save & Quit and Resume work. Quake's own save menu is not tried yet |
+| PICO-8 carts, from your own files | No | Yes, PICO-8 tab ([guide](docs/lafvin/pico8.md)) | Not tried on the kit yet; three carts play in the chip emulator |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Works |
+| Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
@@ -47,7 +49,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Volume steps | 5% | 1% | No result yet |
 | USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | Works: a 10 MB file came back identical. After ejecting, press B to restart |
 | USB gamepad for a PC | No | Yes, MENU in the launcher | No result yet |
-| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | Save & Sleep works. Sleep when idle crashed on 1.46-lafvin.16; fixed since, not yet tried again |
+| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | Works, in the game list and in a game |
 | Bluetooth LE game controllers | No | Yes, off until switched on | Switched on, games still run. Untested with a real controller |
 | Battery gauge (two resistors) | No | Build option | No result yet |
 
@@ -78,6 +80,20 @@ MENU > Bench > Screen speed doubles the speed of the screen link. It is optional
 On the owner's kit the picture is clean, and Super Mario World went from a little slow to full speed. Both speeds are
 beyond the ST7789V datasheet's rating, so another kit may show glitches. The first start at 80 MHz is a trial: if the
 picture is wrong, switching off and on goes back to 40 MHz.
+
+### Being built: 1.46-lafvin.19
+
+The kit runs 1.46-lafvin.18. This is the plan for the next build. **Nothing in this list has run on the kit yet.**
+
+| Change | State |
+|---|---|
+| Doom: a fix for a crash when the music changes | In the code |
+| Doom: more stack memory left on large levels. On 1.46-lafvin.18 the margin was thin in a short play, without a crash | In the code |
+| Quake: SELECT held with UP or DOWN looks up and down, a tap stays next weapon; time spent in the menu no longer counts in the Busy figure | In the code |
+| Waking into a long loading game such as Quake: pressing MENU while it loads no longer shows "App unresponsive" in red, and holding it no longer stops the game | In the code |
+| Game list: systems in groups, such as Nintendo, Sega and Pinball | In the code |
+| Pictures tab for JPG and PNG files on the card | Draft |
+| PICO-8 games | Just started; may come later |
 
 ## Screenshots
 

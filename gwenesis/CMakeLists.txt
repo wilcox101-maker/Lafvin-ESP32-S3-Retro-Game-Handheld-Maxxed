@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.5)
 set(COMPONENTS "main retro-go gwenesis")
+# PICO-8 shares this app, and its place in flash, on the LAFVIN kit. The other devices' slots have no room for it.
+if("${RG_BUILD_TARGET}" MATCHES "LAFVIN")
+    set(COMPONENTS "${COMPONENTS} femto8")
+    set(RG_ENABLE_PICO8 1)
+endif()
 set(RG_ENABLE_NETWORKING 0)
 include(../base.cmake)
 project(gwenesis)
