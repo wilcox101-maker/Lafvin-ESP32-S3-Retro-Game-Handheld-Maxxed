@@ -22,6 +22,7 @@
 #include "webui.h"
 #include "usbdrive.h"
 #include "updater.h"
+#include <rg_recovery.h>
 
 static rg_app_t *app;
 
@@ -111,6 +112,23 @@ static rg_gui_event_t screensaver_cb(rg_gui_option_t *option, rg_gui_event_t eve
         strcpy(option->value, _("Off"));
     return RG_DIALOG_VOID;
 }
+
+#ifdef RG_PROJECT_NAME_SUFFIX
+static rg_gui_event_t boot_screen_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    const int step = event == RG_DIALOG_PREV ? -BOOT_SCREEN_STEP : event == RG_DIALOG_NEXT ? BOOT_SCREEN_STEP : 0;
+    if (step)
+    {
+        gui.boot_screen = RG_MAX(RG_MIN(gui.boot_screen + step, BOOT_SCREEN_MAX), 0);
+        gui_save_config();
+    }
+    if (gui.boot_screen)
+        sprintf(option->value, "%d.%d s", gui.boot_screen / 1000, gui.boot_screen % 1000 / 100);
+    else
+        strcpy(option->value, _("Off"));
+    return RG_DIALOG_VOID;
+}
+#endif
 
 static rg_gui_event_t start_screen_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
@@ -255,7 +273,7 @@ static rg_gui_event_t bench_screen_cb(rg_gui_option_t *option, rg_gui_event_t ev
     {
         int next = mhz == 40 ? 80 : 40;
         char message[160];
-        snprintf(message, sizeof(message), "Start again with the screen at %d MHz?\nIf the picture is wrong, switch the\nboard off and on: it comes back at %d.", next, mhz);
+        snprintf(message, sizeof(message), "Start again with the screen at %d MHz?\nIf the picture is wrong, switch the board off and on: it comes back at %d.", next, mhz);
         if (rg_gui_confirm("Screen speed", message, false))
         {
             if (next == 40)
@@ -414,7 +432,7 @@ static rg_gui_event_t sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
     if (event == RG_DIALOG_ENTER)
     {
         rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
-        if (rg_gui_confirm(_("Sleep"), "The console sleeps until you\npress MENU.\n\nSleep now?", true))
+        if (rg_gui_confirm(_("Sleep"), "The console sleeps until you press MENU.\n\nSleep now?", true))
         {
             rg_settings_commit();
             rg_system_sleep();
@@ -430,7 +448,7 @@ static rg_gui_event_t shutdown_cb(rg_gui_option_t *option, rg_gui_event_t event)
     if (event == RG_DIALOG_ENTER)
     {
         rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
-        if (rg_gui_confirm("Shut down", "Saves settings and releases the\ncard. Only RESET or power\nstarts the console again.\n\nShut down now?", true))
+        if (rg_gui_confirm("Shut down", "Saves settings and releases the card. Only RESET or power starts the console again.\n\nShut down now?", true))
         {
             gui_save_config();
             rg_system_shutdown();
@@ -456,6 +474,26 @@ static rg_gui_event_t restart_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t settings_backup_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event != RG_DIALOG_ENTER)
+        return RG_DIALOG_VOID;
+    rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+    gui_save_config();
+    rg_recovery_backup_settings();
+    return RG_DIALOG_REDRAW;
+}
+
+static rg_gui_event_t settings_restore_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event != RG_DIALOG_ENTER)
+        return RG_DIALOG_VOID;
+    rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+    gui_save_config();
+    rg_recovery_restore_settings();
+    return RG_DIALOG_REDRAW;
+}
+
 // A on the System page. Every row is a setting or an action that also has its place in the other menus.
 static void system_controls(void)
 {
@@ -469,6 +507,8 @@ static void system_controls(void)
 #ifdef RG_SLEEP_WAKE_GPIO
     options[count++] = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
 #endif
+    options[count++] = (rg_gui_option_t){0, "Back up settings", NULL, RG_DIALOG_FLAG_NORMAL, &settings_backup_cb};
+    options[count++] = (rg_gui_option_t){0, "Restore settings", NULL, RG_DIALOG_FLAG_NORMAL, &settings_restore_cb};
     options[count++] = (rg_gui_option_t){0, "Restart", NULL, RG_DIALOG_FLAG_NORMAL, &restart_cb};
     options[count++] = (rg_gui_option_t){0, "Shut down", NULL, RG_DIALOG_FLAG_NORMAL, &shutdown_cb};
     options[count] = (rg_gui_option_t)RG_DIALOG_END;
@@ -499,8 +539,13 @@ static void retro_loop(void)
     int open_tab = -1; // like change_tab, but for a chosen tab
     int browse_last = -1;
     bool redraw_pending = true;
+    uint32_t still_held = 0;
 
     gui_init(app->isColdBoot);
+#ifdef RG_PROJECT_NAME_SUFFIX // it shows that name
+    if (app->isPowerOn && rg_storage_ready())
+        gui_boot_screen();
+#endif
     store_init();
     applications_init();
     bookmarks_init();
@@ -509,7 +554,7 @@ static void retro_loop(void)
     video_init();
     pictures_init();
     // browser_init();
-    gui_sort_tabs();
+    gui_sort_tabs(app->isPowerOn && !gui.browse);
 
 #ifdef RG_ENABLE_NETWORKING
     rg_network_init();
@@ -520,6 +565,9 @@ static void retro_loop(void)
     if (!gui_get_current_tab())
         gui.selected_tab = 0;
     tab = gui_set_current_tab(gui.selected_tab);
+
+    // A button held since before the start, from leaving a game or an app, does nothing until it is let go
+    still_held = rg_input_read_gamepad();
 
     while (true)
     {
@@ -536,7 +584,11 @@ static void retro_loop(void)
         prev_joystick = gui.joystick;
         joystick = 0;
 
-        if ((gui.joystick = rg_input_read_gamepad()))
+        gui.joystick = rg_input_read_gamepad();
+        still_held &= gui.joystick;
+        gui.joystick &= ~still_held;
+
+        if (gui.joystick)
         {
             if (prev_joystick != gui.joystick)
             {
@@ -656,7 +708,7 @@ static void retro_loop(void)
             else if (classic && (joystick & (RG_KEY_LEFT|RG_KEY_RIGHT))) {
                 change_tab = (joystick & RG_KEY_LEFT) ? -1 : 1;
             }
-            else if (joystick == RG_KEY_A) {
+            else if (joystick == RG_KEY_A || (joystick == RG_KEY_RIGHT && gui_find_tab(gui.selected_tab, 1, false) == gui.selected_tab)) {
                 // A group of one opens at once
                 if (classic || gui.pick_system || gui_find_tab(gui.selected_tab, 1, false) == gui.selected_tab)
                     gui.browse = true;
@@ -757,6 +809,10 @@ static void options_handler(rg_gui_option_t *dest)
         {0, _("Preview"),      "-", RG_DIALOG_FLAG_NORMAL, &show_preview_cb},
         {0, _("Scroll mode"),  "-", RG_DIALOG_FLAG_NORMAL, &scroll_mode_cb},
         {0, "Screen saver",    "-", RG_DIALOG_FLAG_NORMAL, &screensaver_cb},
+        {0, "Slideshow",       "-", strcmp(gui_get_current_tab()->name, "pictures") == 0 ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, &pictures_slideshow_cb},
+        #ifdef RG_PROJECT_NAME_SUFFIX
+        {0, "Boot screen",     "-", RG_DIALOG_FLAG_NORMAL, &boot_screen_cb},
+        #endif
         {0, _("Start screen"), "-", RG_DIALOG_FLAG_NORMAL, &start_screen_cb},
         {0, _("Hide tabs"),    "-", RG_DIALOG_FLAG_NORMAL, &toggle_tabs_cb},
         #ifdef RG_ENABLE_NETWORKING
@@ -768,10 +824,9 @@ static void options_handler(rg_gui_option_t *dest)
     memcpy(dest, options, sizeof(options));
 }
 
+// The rows of MENU, in the order people need them. Debug menu, About and Reset settings follow in rg_gui_about_menu().
 static void about_handler(rg_gui_option_t *dest)
 {
-    *dest++ = (rg_gui_option_t){0, "System", NULL, RG_DIALOG_FLAG_NORMAL, &system_cb};
-    *dest++ = (rg_gui_option_t){0, _("Build CRC cache"), NULL, RG_DIALOG_FLAG_NORMAL, &prebuild_cache_cb};
     #ifdef RG_SLEEP_WAKE_GPIO
     *dest++ = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
     #endif
@@ -780,14 +835,16 @@ static void about_handler(rg_gui_option_t *dest)
         *dest++ = (rg_gui_option_t){0, _("USB drive mode"), NULL, RG_DIALOG_FLAG_NORMAL, &usbdrive_cb};
     if (usbpad_available())
         *dest++ = (rg_gui_option_t){0, _("USB gamepad"), NULL, RG_DIALOG_FLAG_NORMAL, &usbpad_cb};
-#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
-    *dest++ = (rg_gui_option_t){0, "Bench", NULL, RG_DIALOG_FLAG_NORMAL, &bench_cb};
-#endif
-    if (updater_can_install())
-        *dest++ = (rg_gui_option_t){0, _("Install update from card"), NULL, RG_DIALOG_FLAG_NORMAL, &install_update_cb};
+    *dest++ = (rg_gui_option_t){0, "System", NULL, RG_DIALOG_FLAG_NORMAL, &system_cb};
     #if defined(RG_ENABLE_NETWORKING) && RG_UPDATER_ENABLE
     *dest++ = (rg_gui_option_t){0, _("Check for updates"), NULL, RG_DIALOG_FLAG_NORMAL, &updater_cb};
     #endif
+    if (updater_can_install())
+        *dest++ = (rg_gui_option_t){0, _("Install update from card"), NULL, RG_DIALOG_FLAG_NORMAL, &install_update_cb};
+    *dest++ = (rg_gui_option_t){0, _("Build CRC cache"), NULL, RG_DIALOG_FLAG_NORMAL, &prebuild_cache_cb};
+#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
+    *dest++ = (rg_gui_option_t){0, "Bench", NULL, RG_DIALOG_FLAG_NORMAL, &bench_cb};
+#endif
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 

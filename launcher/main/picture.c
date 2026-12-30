@@ -1,6 +1,6 @@
 // Loads a picture file and makes it fit the screen. Each screen pixel becomes the average of the picture's pixels that fall
 // on it. JPEG files are decoded block by block and PNG files line by line, so a large picture needs little more memory
-// than a small one.
+// than a small one. The rows of screen pixels are finished from the top down, so only a few of them are open at a time.
 #include <lodepng.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -25,9 +25,14 @@ typedef struct
     uint32_t a, b, c, count; // red, green, blue or Y, Cb, Cr
 } cell_t;
 
+#define OPEN_ROWS 20 // a row of JPEG blocks is 16 lines high, and these fall on 16 rows at the most
+
 typedef struct
 {
-    cell_t *cells;     // width x height
+    cell_t *cells;     // OPEN_ROWS rows, used in turn
+    int done;          // rows that are drawn
+    uint16_t *pixels;  // where to
+    int to_width, to_height;
     uint16_t *columns; // the cell for every x of the picture
     int width, height; // on the screen, before turning
     int source_width, source_height;
@@ -38,8 +43,9 @@ typedef struct
 static const char *NO_MEMORY = "Not enough memory";
 static const char *DAMAGED = "The file is damaged";
 
-static const char *fit_open(fit_t *fit, int source_width, int source_height, int width, int height)
+static const char *fit_open(fit_t *fit, int source_width, int source_height)
 {
+    int width = fit->to_width, height = fit->to_height;
     if (source_width < 1 || source_height < 1 || source_width > 65535 || source_height > 65535)
         return DAMAGED;
     if (fit->turn >= 5) // these swap width and height
@@ -65,7 +71,7 @@ static const char *fit_open(fit_t *fit, int source_width, int source_height, int
     fit->width = fit->width < 1 ? 1 : fit->width;
     fit->height = fit->height < 1 ? 1 : fit->height;
 
-    fit->cells = calloc(fit->width * fit->height, sizeof(cell_t));
+    fit->cells = calloc(fit->width * OPEN_ROWS, sizeof(cell_t));
     fit->columns = malloc(source_width * sizeof(uint16_t));
     if (!fit->cells || !fit->columns)
         return NO_MEMORY;
@@ -82,53 +88,56 @@ static inline void fit_add(cell_t *cell, int a, int b, int c)
     cell->count++;
 }
 
-static inline cell_t *fit_row(const fit_t *fit, int y)
-{
-    return fit->cells + (int64_t)y * fit->height / fit->source_height * fit->width;
-}
-
 static inline int clip(int value)
 {
     return value < 0 ? 0 : value > 255 ? 255 : value;
 }
 
-static void fit_draw(const fit_t *fit, uint16_t *pixels, int width, int height)
+// Draws the next row and makes its place free for another
+static void fit_draw_row(fit_t *fit)
 {
-    const int W = fit->width - 1, H = fit->height - 1;
-    const int left = (width - (fit->turn >= 5 ? fit->height : fit->width)) / 2;
-    const int top = (height - (fit->turn >= 5 ? fit->width : fit->height)) / 2;
+    const int W = fit->width - 1, H = fit->height - 1, y = fit->done++;
+    const int left = (fit->to_width - (fit->turn >= 5 ? fit->height : fit->width)) / 2;
+    const int top = (fit->to_height - (fit->turn >= 5 ? fit->width : fit->height)) / 2;
+    cell_t *cell = fit->cells + y % OPEN_ROWS * fit->width;
 
-    for (int y = 0; y <= H; y++)
+    for (int x = 0; x <= W; x++, cell++)
     {
-        for (int x = 0; x <= W; x++)
+        if (!cell->count) // the file ended too early
+            continue;
+        int r = (cell->a + cell->count / 2) / cell->count;
+        int g = (cell->b + cell->count / 2) / cell->count;
+        int b = (cell->c + cell->count / 2) / cell->count;
+        if (fit->ycc)
         {
-            const cell_t *cell = &fit->cells[y * fit->width + x];
-            if (!cell->count) // the file ended too early
-                continue;
-            int r = (cell->a + cell->count / 2) / cell->count;
-            int g = (cell->b + cell->count / 2) / cell->count;
-            int b = (cell->c + cell->count / 2) / cell->count;
-            if (fit->ycc)
-            {
-                const int luma = r, cb = g - 128, cr = b - 128;
-                r = clip(luma + (1436 * cr) / 1024);
-                g = clip(luma - (352 * cb + 731 * cr) / 1024);
-                b = clip(luma + (1815 * cb) / 1024);
-            }
-            int to_x = x, to_y = y;
-            switch (fit->turn)
-            {
-                case 2: to_x = W - x; break;
-                case 3: to_x = W - x, to_y = H - y; break;
-                case 4: to_y = H - y; break;
-                case 5: to_x = y, to_y = x; break;
-                case 6: to_x = H - y, to_y = x; break;
-                case 7: to_x = H - y, to_y = W - x; break;
-                case 8: to_x = y, to_y = W - x; break;
-            }
-            pixels[(top + to_y) * width + left + to_x] = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+            const int luma = r, cb = g - 128, cr = b - 128;
+            r = clip(luma + (1436 * cr) / 1024);
+            g = clip(luma - (352 * cb + 731 * cr) / 1024);
+            b = clip(luma + (1815 * cb) / 1024);
         }
+        int to_x = x, to_y = y;
+        switch (fit->turn)
+        {
+            case 2: to_x = W - x; break;
+            case 3: to_x = W - x, to_y = H - y; break;
+            case 4: to_y = H - y; break;
+            case 5: to_x = y, to_y = x; break;
+            case 6: to_x = H - y, to_y = x; break;
+            case 7: to_x = H - y, to_y = W - x; break;
+            case 8: to_x = y, to_y = W - x; break;
+        }
+        fit->pixels[(top + to_y) * fit->to_width + left + to_x] = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+        *cell = (cell_t){0};
     }
+}
+
+// The cells for line y of the picture. The lines come in order, or at least by rows of JPEG blocks.
+static inline cell_t *fit_row(fit_t *fit, int y)
+{
+    const int row = (int64_t)y * fit->height / fit->source_height;
+    while (row >= fit->done + OPEN_ROWS)
+        fit_draw_row(fit);
+    return fit->cells + row % OPEN_ROWS * fit->width;
 }
 
 static size_t read_source(JDEC *jd, uint8_t *buffer, size_t length)
@@ -176,7 +185,7 @@ static int read_orientation(FILE *fp)
     return 1;
 }
 
-static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
+static const char *load_jpeg(FILE *fp, fit_t *fit)
 {
     JDEC jd;
     void *work = malloc(JPEGFRAME_WORK_SIZE);
@@ -187,7 +196,7 @@ static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
     fit->ycc = true;
     fseek(fp, 0, SEEK_SET);
     const JRESULT result = jd_prepare(&jd, read_source, work, JPEGFRAME_WORK_SIZE, fp);
-    const char *reason = result == JDR_OK ? fit_open(fit, jd.width, jd.height, width, height)
+    const char *reason = result == JDR_OK ? fit_open(fit, jd.width, jd.height)
                          : result == JDR_FMT3 ? "This kind of JPEG can't be shown.\nSave it as a baseline JPEG."
                                               : DAMAGED;
     if (reason)
@@ -202,6 +211,7 @@ static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
     const int step = coarse ? 8 : 1, middle = coarse ? 4 : 0;
     const int mx = jd.msx * 8, my = jd.msy * 8;
     unsigned restart = 0, restarts = 0;
+    bool any = false;
     for (int y = 0; y < jd.height; y += my)
     {
         for (int x = 0; x < jd.width; x += mx)
@@ -214,6 +224,7 @@ static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
             }
             if (jd_mcu_load(&jd) != JDR_OK)
                 goto done;
+            any = true;
             const jd_yuv_t *luma = jd.mcubuf, *chroma = luma + jd.msx * jd.msy * 64;
             for (int iy = middle; iy < my && y + iy < jd.height; iy += step)
             {
@@ -229,10 +240,10 @@ static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
     }
 done:
     free(work);
-    return fit->cells[0].count ? NULL : DAMAGED; // nothing at all
+    return any ? NULL : DAMAGED; // nothing at all
 }
 
-static inline void fit_add_row(const fit_t *fit, int y, const uint8_t *rgba)
+static inline void fit_add_row(fit_t *fit, int y, const uint8_t *rgba)
 {
     cell_t *row = fit_row(fit, y);
     for (int x = 0; x < fit->source_width; x++, rgba += 4)
@@ -297,7 +308,7 @@ static bool unfilter(int type, uint8_t *line, const uint8_t *above, size_t lengt
 }
 
 // Unpacks and shrinks the picture line by line, so that its height doesn't matter for the memory
-static const char *load_png(FILE *fp, fit_t *fit, int width, int height)
+static const char *load_png(FILE *fp, fit_t *fit)
 {
     enum { INPUT = 8192, CHUNK = 12 + 256 * 3 }; // CHUNK: the largest palette with its head and checksum
     const char *reason = DAMAGED;
@@ -317,7 +328,7 @@ static const char *load_png(FILE *fp, fit_t *fit, int width, int height)
     fseek(fp, 0, SEEK_SET);
     if (fread(input, 1, 33, fp) != 33 || lodepng_inspect(&w, &h, &state, input, 33) != 0)
         goto done;
-    if ((reason = fit_open(fit, w, h, width, height)))
+    if ((reason = fit_open(fit, w, h)))
         goto done;
     if (state.info_png.interlace_method)
     {
@@ -416,10 +427,10 @@ done:
     return reason;
 }
 
-const char *picture_load(const char *path, uint16_t *pixels, int width, int height)
+const char *picture_load(const char *path, uint16_t *pixels, int width, int height, int *shown_width, int *shown_height)
 {
     uint8_t magic[4] = {0};
-    fit_t fit = {.turn = 1};
+    fit_t fit = {.turn = 1, .pixels = pixels, .to_width = width, .to_height = height};
     const char *reason = "This is not a JPEG or PNG file";
 
     memset(pixels, 0, width * height * sizeof(uint16_t));
@@ -430,14 +441,43 @@ const char *picture_load(const char *path, uint16_t *pixels, int width, int heig
     if (fread(magic, 1, 4, fp) == 4)
     {
         if (magic[0] == 0xFF && magic[1] == 0xD8)
-            reason = load_jpeg(fp, &fit, width, height);
+            reason = load_jpeg(fp, &fit);
         else if (memcmp(magic, "\x89PNG", 4) == 0)
-            reason = load_png(fp, &fit, width, height);
+            reason = load_png(fp, &fit);
     }
     fclose(fp);
-    if (!reason)
-        fit_draw(&fit, pixels, width, height);
+    while (!reason && fit.done < fit.height)
+        fit_draw_row(&fit);
+    *shown_width = fit.turn >= 5 ? fit.height : fit.width;
+    *shown_height = fit.turn >= 5 ? fit.width : fit.height;
     free(fit.cells);
     free(fit.columns);
     return reason;
+}
+
+void picture_window(const uint16_t *from, int from_width, int from_height, int total_width, int total_height,
+                    uint16_t *out, int width, int height, int *x, int *y)
+{
+    const int room_x = total_width - width, room_y = total_height - height;
+    *x = *x > room_x ? room_x : *x;
+    *y = *y > room_y ? room_y : *y;
+    *x = room_x < 0 ? room_x / 2 : *x < 0 ? 0 : *x; // a side smaller than the screen stays in the middle
+    *y = room_y < 0 ? room_y / 2 : *y < 0 ? 0 : *y;
+    from += (height * 2 - from_height) / 2 * width * 2 + (width * 2 - from_width) / 2;
+
+    for (int row = 0; row < height; row++, out += width)
+    {
+        const int at_y = *y + row;
+        if (at_y < 0 || at_y >= total_height)
+        {
+            memset(out, 0, width * sizeof(uint16_t));
+            continue;
+        }
+        const uint16_t *line = from + at_y * from_height / total_height * width * 2;
+        for (int column = 0; column < width; column++)
+        {
+            const int at_x = *x + column;
+            out[column] = at_x < 0 || at_x >= total_width ? 0 : line[at_x * from_width / total_width];
+        }
+    }
 }

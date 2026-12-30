@@ -6,6 +6,7 @@ class TComponentGroup :
 	public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TComponentGroup(TPinballTable* table, int groupIndex);
 	~TComponentGroup() override;
 	int Message(int code, float value) override;

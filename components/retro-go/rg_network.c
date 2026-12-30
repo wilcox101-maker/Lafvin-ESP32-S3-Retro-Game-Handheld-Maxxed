@@ -422,6 +422,11 @@ try_again:
         {
             esp_http_client_set_redirection(req->client);
             esp_http_client_close(req->client);
+            if (req->config.https_only && esp_http_client_get_transport_type(req->client) != HTTP_TRANSPORT_OVER_SSL)
+            {
+                RG_LOGE("Redirected to an address without https");
+                goto fail;
+            }
             req->redirections++;
             goto try_again;
         }

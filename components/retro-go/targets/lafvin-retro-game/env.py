@@ -1,6 +1,11 @@
 # This file is injected late into rg_tool.py, you can run arbitrary python code here
 # For example override python variables or set environment variables with os.putenv
 
+# Versions count on from the builds before: PROJECT_VER=1.0.20-beta makes remaxxed-1.0.20-beta.img. The kit's update list
+# has room for 27 characters of the name. No spaces: GitHub changes them.
+PROJECT_NAME = "Retro-Go-ReMaxxed"
+IMG_FILE = "remaxxed-{version}.img"
+
 # Espressif chip in the device
 IDF_TARGET = "esp32s3"
 # .fw file format, if supported by the device

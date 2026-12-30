@@ -1,4 +1,5 @@
 #include "rg_system.h"
+#include "rg_recovery.h"
 #include "rg_gui.h"
 #include "rg_btpad.h"
 
@@ -732,7 +733,7 @@ void rg_gui_draw_status_bars(void)
     else if (app->romPath)
         snprintf(footer, max_len, "%s", app->romPath);
     else
-        snprintf(footer, max_len, "Retro-Go %s", app->version);
+        snprintf(footer, max_len, RG_PROJECT_NAME " %s", app->version);
 
     // FIXME: Respect gui.margins (draw black background full screen_width, but pad the text if needed)
     rg_gui_draw_text(0, RG_GUI_TOP, gui.screen_width, header, C_WHITE, C_BLACK, 0);
@@ -752,18 +753,77 @@ static size_t get_dialog_items_count(const rg_gui_option_t *options)
     return opt - options;
 }
 
+// Breaks lines that are too long between two words; draw_text would do it in the middle of one. Free the result.
+static char *wrap_words(const char *text, int width)
+{
+    char *out = strdup(text);
+    if (!out)
+        return NULL;
+    const int monospace = gui.font->type == 0 ? gui.font->width : 0;
+    char *space = NULL; // the last space of this line, a place to break it
+    int x = 2, x_space = 0;
+    for (const char *ptr = out; *ptr;)
+    {
+        char *at = (char *)ptr;
+        const int chr = rg_utf8_decode(&ptr);
+        if (chr == '\n')
+        {
+            space = NULL;
+            x = 2;
+            continue;
+        }
+        x += monospace ?: get_glyph(NULL, gui.font, gui.font_height, chr);
+        if (chr == ' ')
+        {
+            space = at;
+            x_space = x;
+        }
+        else if (x > width && space)
+        {
+            *space = '\n';
+            space = NULL;
+            x = 2 + x - x_space;
+        }
+    }
+    return out;
+}
+
+static rg_rect_t draw_dialog(const char *title, const rg_gui_option_t *options, size_t options_count, int sel, bool measure);
+
 rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, size_t options_count, int sel) // const rg_rect_t *rect,
+{
+    // A question must be seen together with its answers. If a text that comes first doesn't fit above them it was
+    // scrolled away (kit, 1.0.20-beta: "Not signed", Yes, No, and nothing else), so it gets a smaller font instead.
+    static const int8_t smaller[RG_FONT_MAX] = {-1, RG_FONT_BASIC_8, RG_FONT_BASIC_12, -1, RG_FONT_DEJAVU_12, -1, RG_FONT_VERA_11};
+    const int font = gui.font_index;
+    if (options_count && options[0].flags == RG_DIALOG_FLAG_MESSAGE)
+    {
+        while (draw_dialog(title, options, options_count, sel, true).height > gui.screen_height * 97 / 100 && smaller[gui.font_index] >= 0)
+            rg_gui_use_font(smaller[gui.font_index]);
+    }
+    rg_rect_t rect = draw_dialog(title, options, options_count, sel, false);
+    rg_gui_use_font(font);
+    return rect;
+}
+
+// With measure nothing is drawn, and the height is what it would take without scrolling
+static rg_rect_t draw_dialog(const char *title, const rg_gui_option_t *options, size_t options_count, int sel, bool measure)
 {
     RG_ASSERT_ARG(options || options_count == 0);
 
+    // A dialog that starts with a text may take nearly the whole screen
+    const bool message = options_count && options[0].flags == RG_DIALOG_FLAG_MESSAGE && options[0].label && !options[0].value;
+
     const int sep_width = TEXT_RECT(": ", 0).width;
     const int font_height = gui.font_height;
-    const int max_box_width = 0.82f * gui.screen_width;
-    const int max_box_height = 0.82f * gui.screen_height;
+    const int max_box_width = (message ? 0.97f : 0.82f) * gui.screen_width;
+    const int max_box_height = (message ? 0.97f : 0.82f) * gui.screen_height;
     const int box_padding = 6;
     const int row_padding_y = 0; // now handled by draw_text
     const int row_padding_x = 8;
-    const int max_inner_width = max_box_width - sep_width - (row_padding_x + box_padding) * 2;
+    const int max_inner_width = max_box_width - (message ? 0 : sep_width) - (row_padding_x + box_padding) * 2;
+    char *wrapped = message ? wrap_words(options[0].label, max_inner_width) : NULL;
+#define LABEL(i) ((i) == 0 && wrapped ? wrapped : options[i].label)
 
     int box_x, box_y;
     int box_width = box_padding * 2;
@@ -783,7 +843,7 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
             continue;
         }
 
-        rg_rect_t label = TEXT_RECT(options[i].label, max_inner_width);
+        rg_rect_t label = TEXT_RECT(LABEL(i), max_inner_width);
         rg_rect_t value = {0};
 
         inner_width = RG_MAX(inner_width, label.width);
@@ -808,6 +868,11 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
     inner_width = RG_MIN(inner_width, max_box_width);
     col2_width = inner_width - col1_width - sep_width;
     box_width += inner_width + row_padding_x * 2;
+    if (measure)
+    {
+        free(wrapped);
+        return (rg_rect_t){0, 0, box_width, box_height};
+    }
     box_height = RG_MIN(box_height, max_box_height);
     box_x = (gui.screen_width - box_width) / 2;
     box_y = (gui.screen_height - box_height) / 2;
@@ -879,7 +944,7 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
         }
         else
         {
-            height = rg_gui_draw_text(xx, yy, inner_width, options[i].label, fg, bg, RG_TEXT_MULTILINE).height;
+            height = rg_gui_draw_text(xx, yy, inner_width, LABEL(i), fg, bg, RG_TEXT_MULTILINE).height;
         }
 
         rg_gui_draw_rect(x, yy, row_padding_x, height, 0, 0, bg);
@@ -921,6 +986,8 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
         rg_gui_draw_rect(x + 2, y - 0, 2, 2, 0, 0, gui.style.scrollbar);
     }
 
+    free(wrapped);
+#undef LABEL
     return (rg_rect_t){box_x, box_y, box_width, box_height};
 }
 
@@ -1737,42 +1804,78 @@ static rg_gui_event_t auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t even
 
 static rg_gui_event_t timezone_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
-    const char utc_offsets[][10] = {"UTC-12:00", "UTC-11:00", "UTC-10:00", "UTC-09:00", "UTC-09:30", "UTC-08:00",
-                                    "UTC-07:00", "UTC-06:00", "UTC-05:00", "UTC-04:00", "UTC-03:30", "UTC-03:00",
-                                    "UTC-02:00", "UTC-01:00", "UTC+00:00", "UTC+01:00", "UTC+02:00", "UTC+03:00",
-                                    "UTC+03:30", "UTC+04:00", "UTC+04:30", "UTC+05:00", "UTC+05:30", "UTC+06:00",
-                                    "UTC+06:30", "UTC+07:00", "UTC+08:00", "UTC+09:00", "UTC+09:30", "UTC+10:00",
-                                    "UTC+10:30", "UTC+11:00", "UTC+12:00", "UTC+13:00", "UTC+14:00"};
-    int index = 14, old_index = index;
-    char *TZ = rg_system_get_timezone();
-    if (TZ && strncmp(TZ, "UTC", 3) == 0)
+    // From west to east. The named zones change to summer time and back by themselves (POSIX rules as in tzdata 2026f),
+    // the UTC ones never do. In a POSIX zone the sign is the other way round: UTC+05:00 is five hours behind UTC.
+    static const struct {const char *name, *tz;} zones[] = {
+        {"UTC-12:00", "UTC+12:00"},
+        {"UTC-11:00", "UTC+11:00"},
+        {"UTC-10:00", "UTC+10:00"},
+        {"UTC-09:30", "UTC+09:30"},
+        {"UTC-09:00", "UTC+09:00"},
+        {"Alaska", "AKST9AKDT,M3.2.0,M11.1.0"},
+        {"UTC-08:00", "UTC+08:00"},
+        {"US Pacific", "PST8PDT,M3.2.0,M11.1.0"},
+        {"UTC-07:00", "UTC+07:00"},
+        {"US Mountain", "MST7MDT,M3.2.0,M11.1.0"},
+        {"UTC-06:00", "UTC+06:00"},
+        {"US Central", "CST6CDT,M3.2.0,M11.1.0"},
+        {"UTC-05:00", "UTC+05:00"},
+        {"US Eastern", "EST5EDT,M3.2.0,M11.1.0"},
+        {"UTC-04:00", "UTC+04:00"},
+        {"Atlantic Canada", "AST4ADT,M3.2.0,M11.1.0"},
+        {"UTC-03:30", "UTC+03:30"},
+        {"Newfoundland", "NST3:30NDT,M3.2.0,M11.1.0"},
+        {"UTC-03:00", "UTC+03:00"},
+        {"UTC-02:00", "UTC+02:00"},
+        {"UTC-01:00", "UTC+01:00"},
+        {"UTC+00:00", "UTC-00:00"},
+        {"UK, Ireland", "GMT0BST,M3.5.0/1,M10.5.0"},
+        {"UTC+01:00", "UTC-01:00"},
+        {"Central Europe", "CET-1CEST,M3.5.0,M10.5.0/3"},
+        {"UTC+02:00", "UTC-02:00"},
+        {"Eastern Europe", "EET-2EEST,M3.5.0/3,M10.5.0/4"},
+        {"UTC+03:00", "UTC-03:00"},
+        {"UTC+03:30", "UTC-03:30"},
+        {"UTC+04:00", "UTC-04:00"},
+        {"UTC+04:30", "UTC-04:30"},
+        {"UTC+05:00", "UTC-05:00"},
+        {"UTC+05:30", "UTC-05:30"},
+        {"UTC+06:00", "UTC-06:00"},
+        {"UTC+06:30", "UTC-06:30"},
+        {"UTC+07:00", "UTC-07:00"},
+        {"UTC+08:00", "UTC-08:00"},
+        {"UTC+09:00", "UTC-09:00"},
+        {"UTC+09:30", "UTC-09:30"},
+        {"Adelaide", "ACST-9:30ACDT,M10.1.0,M4.1.0/3"},
+        {"UTC+10:00", "UTC-10:00"},
+        {"Sydney, Melbourne", "AEST-10AEDT,M10.1.0,M4.1.0/3"},
+        {"UTC+10:30", "UTC-10:30"},
+        {"UTC+11:00", "UTC-11:00"},
+        {"UTC+12:00", "UTC-12:00"},
+        {"New Zealand", "NZST-12NZDT,M9.5.0,M4.1.0/3"},
+        {"UTC+13:00", "UTC-13:00"},
+        {"UTC+14:00", "UTC-14:00"},
+    };
+    int index = 0;
+    char *tz = rg_system_get_timezone();
+    const char *current = !tz || strcmp(tz, "EST+5") == 0 ? "UTC+05:00" : tz; // EST+5 is the setting of a new card
+    for (size_t i = 0; i < RG_COUNT(zones); ++i)
     {
-        // TZ has inverted offset for whatever reason
-        TZ[3] = TZ[3] == '-' ? '+' : '-';
-        for (size_t i = 0; i < RG_COUNT(utc_offsets); ++i)
-        {
-            if (strcmp(TZ, utc_offsets[i]) == 0)
-            {
-                index = old_index = i;
-                break;
-            }
-        }
+        if (strcmp(zones[i].tz, "UTC-00:00") == 0 || strcmp(zones[i].tz, current) == 0)
+            index = i;
+        if (strcmp(zones[i].tz, current) == 0)
+            break;
     }
-    free(TZ);
-    if (event == RG_DIALOG_NEXT && index < RG_COUNT(utc_offsets) - 1)
-        index++;
-    else if (event == RG_DIALOG_PREV && index > 0)
-        index--;
-    if (index != old_index)
+    free(tz);
+    if ((event == RG_DIALOG_NEXT && index < RG_COUNT(zones) - 1) || (event == RG_DIALOG_PREV && index > 0))
     {
-        char *TZ = strdup(utc_offsets[index]);
-        TZ[3] = TZ[3] == '-' ? '+' : '-';
-        rg_system_set_timezone(TZ);
-        free(TZ);
+        index += event == RG_DIALOG_NEXT ? 1 : -1;
+        rg_system_set_timezone(zones[index].tz);
+        strcpy(option->value, zones[index].name);
         if (gui.show_clock)
             return RG_DIALOG_REDRAW;
     }
-    strcpy(option->value, utc_offsets[index]);
+    strcpy(option->value, zones[index].name);
     return RG_DIALOG_VOID;
 }
 
@@ -2155,7 +2258,7 @@ static void btpad_learn_buttons(void)
             rg_btpad_set_button(key, __builtin_ctz(buttons) + 1);
     }
     rg_settings_commit();
-    rg_gui_alert(_("Bluetooth pad"), "Buttons saved. The direction pad\nand left stick need no setting up.");
+    rg_gui_alert(_("Bluetooth pad"), "Buttons saved. The direction pad and left stick need no setting up.");
 }
 
 static rg_gui_event_t btpad_learn_cb(rg_gui_option_t *option, rg_gui_event_t event)
@@ -2183,7 +2286,7 @@ static rg_gui_event_t btpad_pair_cb(rg_gui_option_t *option, rg_gui_event_t even
         if (count < 0)
             rg_gui_alert(_("Bluetooth pad"), "Switch Bluetooth pad on first.");
         else if (count == 0)
-            rg_gui_alert(_("Bluetooth pad"), "No Bluetooth LE pad found.\nPads that only speak the older\nBluetooth Classic cannot work.");
+            rg_gui_alert(_("Bluetooth pad"), "No Bluetooth LE pad found.\nPads that only speak the older Bluetooth Classic cannot work.");
         else
         {
             for (int i = 0; i < count; i++)
@@ -2266,25 +2369,25 @@ void rg_gui_options_menu(void)
         {0, _("Audio out"),     "-", RG_DIALOG_FLAG_NORMAL, &audio_update_cb},
         RG_DIALOG_END,
     };
-    const rg_gui_option_t misc_options[] = {
-        {0, _("Font type"),     "-", RG_DIALOG_FLAG_NORMAL, &font_type_cb},
+    const rg_gui_option_t misc_options[] = { // what is changed often comes first
         {0, _("Theme"),         "-", RG_DIALOG_FLAG_NORMAL, &theme_cb},
-        {0, _("Show clock"),    "-", RG_DIALOG_FLAG_NORMAL, &show_clock_cb},
-        {0, _("Timezone"),      "-", RG_DIALOG_FLAG_NORMAL, &timezone_cb},
-        {0, _("Language"),      "-", RG_DIALOG_FLAG_NORMAL, &language_cb},
-        #ifdef RG_SLEEP_WAKE_GPIO
-        {0, _("Auto sleep"),    "-", RG_DIALOG_FLAG_NORMAL, &auto_sleep_cb},
-        #endif
-        #if defined(RG_GPIO_LED) || defined(RG_GPIO_LED_WS2812) // Only show disk LED option if disk LED GPIO pin is defined
-        {0, _("LED options"),   NULL, RG_DIALOG_FLAG_NORMAL, &led_indicator_cb},
-        #endif
         #ifdef RG_ENABLE_NETWORKING
         {0, _("Wi-Fi options"), NULL, RG_DIALOG_FLAG_NORMAL, &wifi_cb},
         #endif
         #ifdef RG_BTPAD_AVAILABLE
         {0, _("Bluetooth pad"), NULL, RG_DIALOG_FLAG_NORMAL, &btpad_cb},
         #endif
+        #ifdef RG_SLEEP_WAKE_GPIO
+        {0, _("Auto sleep"),    "-", RG_DIALOG_FLAG_NORMAL, &auto_sleep_cb},
+        #endif
+        #if defined(RG_GPIO_LED) || defined(RG_GPIO_LED_WS2812) // Only show disk LED option if disk LED GPIO pin is defined
+        {0, _("LED options"),   NULL, RG_DIALOG_FLAG_NORMAL, &led_indicator_cb},
+        #endif
         {0, _("Launcher options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
+        {0, _("Font type"),     "-", RG_DIALOG_FLAG_NORMAL, &font_type_cb},
+        {0, _("Show clock"),    "-", RG_DIALOG_FLAG_NORMAL, &show_clock_cb},
+        {0, _("Timezone"),      "-", RG_DIALOG_FLAG_NORMAL, &timezone_cb},
+        {0, _("Language"),      "-", RG_DIALOG_FLAG_NORMAL, &language_cb},
         RG_DIALOG_END,
     };
     const rg_gui_option_t game_options[] = {
@@ -2293,11 +2396,11 @@ void rg_gui_options_menu(void)
         {0, _("Filter"),        "-", RG_DIALOG_FLAG_NORMAL, &filter_update_cb},
         {0, _("Border"),        "-", RG_DIALOG_FLAG_NORMAL, &border_update_cb},
         {0, _("Speed"),         "-", RG_DIALOG_FLAG_NORMAL, &speedup_update_cb},
+        {0, _("Emulator options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
         // {0, _("Misc options"),  NULL, RG_DIALOG_FLAG_NORMAL, &misc_options_cb},
         #if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3 // && !RG_BUILD_RELEASE
         {0, _("Overclock"),     "-", RG_DIALOG_FLAG_NORMAL, &overclock_cb},
         #endif
-        {0, _("Emulator options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
         RG_DIALOG_END,
     };
 
@@ -2338,46 +2441,62 @@ int rg_gui_get_quick_options(rg_gui_option_t *dest, int max)
     return count;
 }
 
-void rg_gui_about_menu(void)
+// "About" in a game's menu, and the launcher's MENU button. There the app's own rows come first, in the order people need
+// them, and the version has a page of its own. Reset settings is the last row of both.
+static void about_menu(bool launcher)
 {
     const rg_app_t *app = rg_system_get_app();
     bool have_option_btn = rg_input_key_is_present(RG_KEY_OPTION);
 
     // TODO: Add indicator whether or not the build is a release, and if it's official (built by me)
-    rg_gui_option_t options[20] = {
+    const rg_gui_option_t info_rows[] = {
         {0, _("Version"), (char *)app->version, RG_DIALOG_FLAG_NORMAL, NULL},
         {0, _("Date"), (char *)app->buildDate, RG_DIALOG_FLAG_NORMAL, NULL},
         {0, _("Target"), (char *)RG_TARGET_NAME, RG_DIALOG_FLAG_NORMAL, NULL},
         {0, _("Website"), (char *)RG_PROJECT_WEBSITE, RG_DIALOG_FLAG_NORMAL, NULL},
+    #ifdef RG_PROJECT_CREDITS_ITEM
         RG_DIALOG_SEPARATOR,
+        {1, "Credits", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+    #endif
+        RG_DIALOG_END,
+    };
+    const rg_gui_option_t last_rows[] = {
         {4, _("Options"), NULL, have_option_btn ? RG_DIALOG_FLAG_HIDDEN : RG_DIALOG_FLAG_NORMAL , NULL},
-        // {1, _("View credits", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {2, _("Debug menu"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+        {5, _("About"), (char *)app->version, launcher ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
         {3, _("Reset settings"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_END,
     };
+    rg_gui_option_t options[24] = {RG_DIALOG_END};
 
+    if (!launcher)
+        memcpy(options, info_rows, sizeof(info_rows));
     if (app->handlers.about)
         app->handlers.about(options + get_dialog_items_count(options));
+    memcpy(options + get_dialog_items_count(options), last_rows, sizeof(last_rows));
 
+    int selected = 0;
     while (true)
     {
-        switch (rg_gui_dialog(_("About Retro-Go"), options, 4))
+        const intptr_t choice = rg_gui_dialog(launcher ? "Menu" : _("About " RG_PROJECT_NAME), options, selected);
+        for (int i = 0; choice > 0 && options[i].label; ++i) // come back to the same row
+            if (options[i].arg == choice)
+                selected = i;
+        switch (choice)
         {
             case 1:
                 // FIXME: This should probably be a regular dialog so that it's scrollable!
                 rg_gui_alert("Credits", RG_PROJECT_CREDITS);
                 break;
+            case 5:
+                while (rg_gui_dialog(_("About " RG_PROJECT_NAME), info_rows, 0) == 1)
+                    rg_gui_alert("Credits", RG_PROJECT_CREDITS);
+                break;
             case 2:
                 rg_gui_debug_menu();
                 break;
             case 3:
-                if (rg_gui_confirm(_("Reset all settings?"), NULL, false)) {
-                    rg_storage_delete(RG_BASE_PATH_CACHE);
-                    rg_settings_reset();
-                    rg_system_restart();
-                    return;
-                }
+                rg_recovery_reset_settings();
                 break;
             case 4:
                 rg_gui_options_menu();
@@ -2386,6 +2505,11 @@ void rg_gui_about_menu(void)
                 return;
         }
     }
+}
+
+void rg_gui_about_menu(void)
+{
+    about_menu(rg_system_get_app()->isLauncher);
 }
 
 void rg_gui_debug_menu(void)
@@ -2397,6 +2521,7 @@ void rg_gui_debug_menu(void)
     char battery_info[20], frame_time[20], overclock[20];
     char app_name[32], network_str[64];
 
+    const char *factory = RG_APP_FACTORY; // most devices have none
     const rg_gui_option_t options[] = {
         {0x100, "Screen res", screen_res,   RG_DIALOG_FLAG_NORMAL, NULL},
         {0x000, "Source res", source_res,   RG_DIALOG_FLAG_NORMAL, NULL},
@@ -2413,7 +2538,7 @@ void rg_gui_debug_menu(void)
         {0x000, "Blit time ", frame_time,   RG_DIALOG_FLAG_NORMAL, NULL},
         {0x000, "Overclock",  overclock,    RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_SEPARATOR,
-        {0x001, "Reboot to firmware",   NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+        {0x001, "Reboot to firmware",   NULL, factory ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
         {0x002, "Clear cache    ",      NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {0x003, "Save screenshot",      NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {0x004, "Save trace",           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
@@ -2552,24 +2677,46 @@ void rg_gui_game_menu(void)
 {
     const char *rom_path = rg_system_get_app()->romPath;
     bool have_option_btn = rg_input_key_is_present(RG_KEY_OPTION);
-    const rg_gui_option_t choices[] = {
-        {1000, _("Save & Continue"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {2000, _("Save & Quit"),     NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #ifdef RG_SLEEP_WAKE_GPIO
-        {2500, _("Save & Sleep"),    NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #endif
-        {2600, "Save & Shut down",   NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {3001, _("Load game"),       NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {3000, _("Reset"),           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #ifdef RG_ENABLE_NETPLAY
-        {5000, _("Netplay"),         NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #endif
-        {5500, _("Options"),         NULL, have_option_btn ? RG_DIALOG_FLAG_HIDDEN : RG_DIALOG_FLAG_NORMAL, NULL},
-        {6000, _("About"),           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {7000, _("Quit"),            NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        RG_DIALOG_END
-    };
+    const rg_handlers_t *handlers = &rg_system_get_app()->handlers;
+    rg_gui_option_t choices[16], *choice = choices;
     int slot, sel;
+
+    #define ADD_CHOICE(id, label) *choice++ = (rg_gui_option_t){id, label, NULL, RG_DIALOG_FLAG_NORMAL, NULL}
+    if (handlers->saveState)
+    {
+        ADD_CHOICE(1000, _("Save & Continue"));
+        ADD_CHOICE(2000, _("Save & Quit"));
+        #ifdef RG_SLEEP_WAKE_GPIO
+        ADD_CHOICE(2500, _("Save & Sleep"));
+        #endif
+        ADD_CHOICE(2600, "Save & Shut down");
+    }
+    else // there is nothing to save, so say so and offer what works without
+    {
+        ADD_CHOICE(1500, _("Continue"));
+        #ifdef RG_SLEEP_WAKE_GPIO
+        ADD_CHOICE(2501, _("Sleep"));
+        #endif
+        ADD_CHOICE(2601, "Shut down");
+    }
+    if (handlers->loadState)
+        ADD_CHOICE(3001, _("Load game"));
+    if (handlers->reset)
+        ADD_CHOICE(3000, _("Reset"));
+    #ifdef RG_ENABLE_NETPLAY
+    ADD_CHOICE(5000, _("Netplay"));
+    #endif
+    if (!have_option_btn)
+        ADD_CHOICE(5500, _("Options"));
+    ADD_CHOICE(6000, _("About"));
+    ADD_CHOICE(7000, _("Quit"));
+    #undef ADD_CHOICE
+    if (!handlers->saveState)
+    {
+        *choice++ = (rg_gui_option_t){0, "", NULL, RG_DIALOG_FLAG_MESSAGE, NULL};
+        *choice++ = (rg_gui_option_t){0, handlers->saveHelp ?: "This game can't be saved.\nIt starts over next time.", NULL, RG_DIALOG_FLAG_MESSAGE, NULL};
+    }
+    *choice = (rg_gui_option_t)RG_DIALOG_END;
 
     rg_audio_set_mute(true);
 
@@ -2591,6 +2738,10 @@ void rg_gui_game_menu(void)
         case 2000: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_exit(); break;
         case 2500: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_sleep(); break;
         case 2600: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_shutdown(); break;
+    #ifdef RG_SLEEP_WAKE_GPIO
+        case 2501: rg_system_sleep(); break;
+    #endif
+        case 2601: rg_system_shutdown(); break;
         case 3001: if ((slot = rg_gui_savestate_menu(_("Load"), rom_path)) >= 0) rg_emu_load_state(slot); break;
         case 3002: rg_emu_reset(false); break;
         case 3003: rg_emu_reset(true); break;

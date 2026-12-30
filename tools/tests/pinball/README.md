@@ -37,3 +37,15 @@ Skulduggery is the same with `PIRATES.DAT`. With `-DFT_TRACE`, a file named by `
 clock passes them; that reaches rules a made-up player rarely gets to. Last runs (2026-12-29): 60000 frames of `soak`
 with both sanitizers and the sounds, no fault in the table code; a script through eleven modes hitting every part
 twice in each, no fault. `CADET.DAT`, 20000 frames of `soak`: every picture identical to main's build.
+
+## Save and load
+
+`save_test.cpp` checks that a loaded game goes on exactly as the saved one did. Build it like the harness, with
+`save_test.cpp` in place of `harness.cpp`, and run it twice in one empty folder:
+
+    /tmp/save_test /path/to/DRAGON.DAT write 60000
+    /tmp/save_test /path/to/DRAGON.DAT check 60000
+
+The first run plays and saves every ten seconds or so. The second starts afresh, loads each save, saves it again (the
+file must be the same), plays on to the next save and compares every picture and then the whole state. **Run it after
+any change to a part's fields.** A field that `saved_state.cpp` does not name shows up here as a difference.

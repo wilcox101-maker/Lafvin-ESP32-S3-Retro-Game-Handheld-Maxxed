@@ -7,6 +7,7 @@
 #include "pb.h"
 #include "proj.h"
 #include "render.h"
+#include "surround.h"
 #include "TBall.h"
 #include "TLine.h"
 #include "TPinballTable.h"
@@ -32,6 +33,7 @@ TTableLayer::TTableLayer(TPinballTable* table): TCollisionComponent(table, -1, f
 	rect.YPosition = 0;
 	rect.Width = bmp->Width;
 	rect.Height = bmp->Height;
+	surround::draw(render::vscreen, bmp, visual.ZMap);
 	render::create_sprite(VisualTypes::None, bmp, visual.ZMap, 0, 0, &rect);
 
 	PinballTable->SoundIndex1 = visual.SoundIndex4;

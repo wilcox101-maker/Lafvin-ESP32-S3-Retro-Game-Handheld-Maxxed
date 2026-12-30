@@ -74,9 +74,10 @@ IDF = [
 # Extra apps in store/: the start code and what every one of them links from ESP-IDF. Add an app's own parts here
 APPS = [
     ("The extra apps and their start code, by wilcox101-maker (MIT)", "extras/LICENCE.txt", "all"),
-    ("Fonts of Desk clock, Book reader and Save keeper: Noto, by Google (OFL 1.1)", "extras/apps-common/fonts/OFL.txt", "all"),
+    ("Fonts of Desk clock, Book reader, Save keeper and Markdown notes: Noto, by Google (OFL 1.1)", "extras/apps-common/fonts/OFL.txt", "all"),
+    ("MD4C in Markdown notes, by Martin Mitáš (MIT)", "extras/markdown/MD4C-LICENCE.md", "all"),
 ]
-APPS_IDF = ("ESP-IDF", "newlib", "FreeRTOS", "FatFs")
+APPS_IDF = ("ESP-IDF", "newlib", "FreeRTOS", "wpa_supplicant", "FatFs")  # wpa_supplicant: Kit test looks for Wi-Fi networks
 USB = [("TinyUSB, by Ha Thach (MIT)", "launcher/managed_components/espressif__tinyusb/LICENSE", "all")]
 
 BSD3 = """Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
@@ -107,7 +108,8 @@ CORES = [
     ("MD_OLD_68K", "Gwenesis", ("cpus/M68K/m68k.h", "old 68000"), ("cpus/m68000/m68kcpu.h", "68000")),
 ]
 
-INTRO = """Licences of the LAFVIN kit firmware
+INTRO = """Licences of Retro-Go ReMaxxed, firmware for the LAFVIN Retro Game Kit
+Based on Retro-Go 1.46 by ducalex and its contributors: https://github.com/ducalex/retro-go
 
 @
 
@@ -116,8 +118,8 @@ at the tag or commit the image was built from. Built with ESP-IDF v5.3.2 (https:
 What goes where: docs/lafvin/licences.md in that repository.
 
 Changed files are marked in each part's README or in the repository's history. There is no warranty.
-Not connected with LAFVIN, Retro-Go or any console or game maker; their names are their owners' trademarks and only
-say what the firmware runs on or works with.
+Not connected with LAFVIN, the Retro-Go project, My Arcade's Gamestation Retro Go or any console or game maker;
+their names are their owners' trademarks and only say what the firmware runs on or works with.
 """
 
 

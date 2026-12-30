@@ -1,0 +1,7 @@
+# The Wi-Fi scan must not write to the flash: no stored settings and no stored radio calibration
+CONFIG_ESP_WIFI_NVS_ENABLED=n
+CONFIG_ESP_PHY_CALIBRATION_AND_DATA_STORAGE=n
+# It only listens, so leave out what is for joining a network
+CONFIG_ESP_WIFI_ENABLE_WPA3_SAE=n
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n

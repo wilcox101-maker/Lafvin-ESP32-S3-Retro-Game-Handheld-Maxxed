@@ -3,6 +3,11 @@ set(COMPONENT_ADD_INCLUDEDIRS ".")
 register_component()
 rg_setup_compile_options(-O2 -Wno-error=format -Wno-error=char-subscripts)
 
+# USB drive mode answers for the card itself (usbdrive.c)
+if("${IDF_TARGET}" STREQUAL "esp32s3")
+    target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=tud_msc_read10_cb" "-Wl,--wrap=tud_msc_write10_cb")
+endif()
+
 # STORETEST=1: extra apps start themselves and the results go to the serial port (store_selftest.c)
 if("$ENV{STORETEST}" STREQUAL "1")
     set(STORE_MEMORY "$ENV{STORE_FREE_KB}+0" "$ENV{STORE_LARGEST_KB}+0") # an empty one becomes 0

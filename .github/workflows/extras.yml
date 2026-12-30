@@ -11,6 +11,9 @@ on:
     - 'launcher/main/extras.*'
     - '.github/workflows/extras.yml'
 
+permissions:
+  contents: read
+
 jobs:
   apps:
     runs-on: ubuntu-latest
@@ -25,10 +28,13 @@ jobs:
       run: |
         curl -fsSL -o /tmp/miniz.zip https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip
         python3 -m zipfile -e /tmp/miniz.zip /tmp/miniz
-        for app in desk-clock book-reader save-keeper; do
+        for app in desk-clock book-reader save-keeper markdown; do
           for look in 0 1 2 3; do tools/tests/apps/run.sh $app /tmp/$app-$look $look; done
         done
         tools/tests/apps/save-keeper/cut.sh /tmp/cut
+        tools/tests/apps/markdown/cut.sh /tmp/markdown-cut
+        tools/tests/apps/markdown/hostile.sh /tmp/hostile 300
+        tools/tests/apps/kit-test/run.sh /tmp/kit-test-pages
 
     - name: Build the apps and check them as the launcher does
       shell: bash
@@ -36,7 +42,7 @@ jobs:
         . "$IDF_PATH/export.sh"
         gcc -g -fsanitize=address,undefined -DEXTRAS_HOST_TEST -Ilauncher/main -Icomponents/retro-go/libs/cJSON \
           tools/tests/test_extras.c launcher/main/extras.c components/retro-go/libs/cJSON/cJSON.c -lm -o /tmp/test_extras
-        for app in desk-clock book-reader save-keeper; do
+        for app in desk-clock book-reader save-keeper markdown kit-test; do
           (cd extras/$app && idf.py build)
           /tmp/test_extras extras/$app/build/$app.bin $app
         done

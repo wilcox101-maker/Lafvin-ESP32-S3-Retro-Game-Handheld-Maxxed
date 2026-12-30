@@ -16,6 +16,7 @@ DEFAULT_BAUD = os.getenv("RG_TOOL_BAUD", "1152000")
 DEFAULT_PORT = os.getenv("RG_TOOL_PORT", "COM3")
 DEFAULT_APPS = os.getenv("RG_TOOL_APPS", "launcher retro-core prboom-go gwenesis fmsx")
 PROJECT_NAME = os.getenv("PROJECT_NAME", "Retro-Go")
+IMG_FILE = "{name}_{version}_{target}.img"  # a target's env.py can choose another name
 PROJECT_ICON = os.getenv("PROJECT_ICON", "assets/icon.raw")
 PROJECT_APPS = {
   # Project name  Type, SubType, Size
@@ -126,6 +127,11 @@ def build_app(app, device_type, with_profiling=False, no_networking=False, is_re
     args.append(f"-DRG_BUILD_RELEASE={1 if is_release else 0}")
     args.append(f"-DRG_ENABLE_PROFILING={1 if with_profiling else 0}")
     args.append(f"-DRG_ENABLE_NETWORKING={0 if no_networking else 1}")
+    # The target's sdkconfig, then what the target wants different in this app only (<app>.sdkconfig)
+    configs = [os.path.abspath(f"components/retro-go/targets/{device_type}/{name}") for name in ("sdkconfig", f"{app}.sdkconfig")]
+    configs = [path for path in configs if os.path.exists(path)]
+    if configs:
+        os.putenv("SDKCONFIG_DEFAULTS", ";".join(configs))
     with open("partitions.csv", "w") as f:
         f.write("# This table isn't used, it's just needed to avoid esp-idf build failures.\n")
         f.write("dummy, app, ota_0, 65536, 3145728\n")
@@ -198,8 +204,6 @@ if os.path.exists(f"components/retro-go/targets/{args.target}/env.py"):
         if os.getenv("IDF_TARGET") != prev_idf_target:
             IDF_TARGET = os.getenv("IDF_TARGET")
 
-if os.path.exists(f"components/retro-go/targets/{args.target}/sdkconfig"):
-    os.putenv("SDKCONFIG_DEFAULTS", os.path.abspath(f"components/retro-go/targets/{args.target}/sdkconfig"))
 os.putenv("IDF_TARGET", IDF_TARGET)
 
 command = args.command
@@ -227,13 +231,13 @@ try:
 
     if command in ["build-img", "release", "install"]:
         print("=== Step: Packing ===\n")
-        img_file = ("%s_%s_%s.img" % (PROJECT_NAME, PROJECT_VER, args.target)).lower()
+        img_file = IMG_FILE.format(name=PROJECT_NAME, version=PROJECT_VER, target=args.target).lower()
         build_image(apps, img_file, IDF_TARGET, args.fatsize, args.target, PROJECT_VER)
 
     if command in ["install"]:
         print("=== Step: Flashing entire image to device ===\n")
         # Should probably show a warning here and ask for confirmation...
-        img_file = ("%s_%s_%s.img" % (PROJECT_NAME, PROJECT_VER, args.target)).lower()
+        img_file = IMG_FILE.format(name=PROJECT_NAME, version=PROJECT_VER, target=args.target).lower()
         flash_image(img_file, args.port, args.baud)
 
     if command in ["flash", "run", "profile"]:

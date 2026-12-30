@@ -63,6 +63,9 @@ typedef enum
     RG_BOOT_SLOT2     = 0x20,
     RG_BOOT_SLOT3     = 0x30,
     RG_BOOT_SLOT_MASK = 0xF0,
+
+    RG_BOOT_SAFE      = 0x100, // from recovery mode to the updater: start without the other settings
+    RG_BOOT_UNSIGNED  = 0x200, // to the updater: the user was asked about an unsigned file and said yes
     // bits 8-31: unused...
 } rg_boot_flags_t;
 
@@ -138,6 +141,7 @@ typedef struct
     void (*options)(rg_gui_option_t *dest);                          // Add extra options to rg_gui_options_menu()
     void (*about)(rg_gui_option_t *dest);                            // Add extra options to rg_gui_about_menu()
     void (*configLoaded)(const char *configNs);                      // which system starts; memory is still in large pieces
+    const char *saveHelp; // two short lines for the game menu where there is no saveState, NULL for the usual ones
 } rg_handlers_t;
 
 typedef struct
@@ -180,6 +184,7 @@ typedef struct
     bool lowMemoryMode;
     bool enWatchdog;
     bool isColdBoot;
+    bool isPowerOn; // power was switched on or RESET pressed: the chip reports both the same way
     bool isLauncher;
     // bool isOfficial;
     bool isRelease;

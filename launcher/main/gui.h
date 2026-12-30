@@ -115,7 +115,7 @@ typedef enum {
     GROUP_COMPUTERS,
     GROUP_PORTS,
     GROUP_MEDIA,
-    GROUP_EXTRAS,
+    GROUP_APPS,
     GROUP_COUNT,
 } tab_group_t;
 
@@ -151,6 +151,7 @@ typedef struct {
     int color_theme;
     int start_screen;
     int show_preview;
+    int boot_screen;  // milliseconds the name shows when switched on, 0 = off
     int screensaver;  // minutes without a key before the screen saver starts, 0 = off
     int scroll_mode;
     int layout;       // LAYOUT_*
@@ -174,10 +175,11 @@ typedef struct {
     const char *details; // sample rate and so on
     int track, tracks;   // from 1
     int position, duration; // seconds, duration 0 = unknown
-    int volume;          // percent
+    const char *volume;  // "80%"
     bool paused;
     const char *status;  // instead of "Playing", or NULL
     bool is_radio;       // there is no place in it to go to
+    bool can_save;       // START keeps the station
 } gui_player_t;
 
 // One page of figures: rows with a bar first, then short facts
@@ -204,7 +206,7 @@ tab_t *gui_add_tab(const char *name, const char *desc, void *arg, void *event_ha
 tab_t *gui_get_tab(int index);
 tab_t *gui_get_current_tab(void);
 tab_t *gui_set_current_tab(int index);
-void gui_sort_tabs(void);
+void gui_sort_tabs(bool from_start);
 const char *gui_get_group_name(tab_group_t group);
 int gui_find_tab(int from, int step, bool other_group);
 void gui_set_status(tab_t *tab, const char *left, const char *right);
@@ -225,6 +227,9 @@ void gui_save_config(void);
 void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
+#define BOOT_SCREEN_STEP 500 // milliseconds
+#define BOOT_SCREEN_MAX 10000
+void gui_boot_screen(void);
 void gui_draw_player(const gui_player_t *player);
 void gui_draw_figures(const gui_figures_t *figures);
 #ifdef RG_GUI_DUMP_FRAMES

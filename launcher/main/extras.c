@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define SECTOR_SIZE 0x1000
 #define BLOCK_SIZE  0x10000
@@ -146,26 +147,53 @@ static bool only_has(const char *text, const char *allowed)
     return text[strspn(text, allowed)] == 0;
 }
 
-// Copies a text field. False when it is too long to fit, or has control characters that would upset the screen.
+// Copies a text field. False when it is too long to fit, or has control characters that would upset the screen. What
+// makes text run from right to left or can't be seen (U+200B to U+200F, U+202A to U+202E, U+2060 to U+206F, U+FEFF)
+// could make a name or address look like another one.
 static bool get_text(const cJSON *json, const char *key, char *out, size_t size, bool needed)
 {
-    const char *text = cJSON_GetStringValue(cJSON_GetObjectItem(json, key));
+    const char *text = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(json, key));
     out[0] = 0;
     if (!text || !text[0])
         return !needed;
     if (strlen(text) >= size)
         return false;
     for (const char *c = text; *c; c++)
-        if ((unsigned char)*c < ' ')
+    {
+        const unsigned char *u = (const unsigned char *)c;
+        if (u[0] < ' ' || u[0] == 0x7F || (u[0] == 0xC2 && u[1] < 0xA0))
             return false;
+        if (u[0] == 0xE2 && ((u[1] == 0x80 && ((u[2] >= 0x8B && u[2] <= 0x8F) || (u[2] >= 0xAA && u[2] <= 0xAE))) ||
+                             (u[1] == 0x81 && u[2] >= 0xA0 && u[2] <= 0xAF)))
+            return false;
+        if (u[0] == 0xEF && u[1] == 0xBB && u[2] == 0xBF)
+            return false;
+    }
     strcpy(out, text);
     return true;
+}
+
+// cJSON takes the first of two fields with one name, other programs the last: they would see another app
+static bool has_doubles(const cJSON *json)
+{
+    int fields = 0;
+    for (const cJSON *a = json ? json->child : NULL; a; a = a->next)
+    {
+        if (++fields > 50) // no list has that many, and comparing all of them would take long
+            return true;
+        for (const cJSON *b = a->next; b; b = b->next)
+            if (strcasecmp(a->string, b->string) == 0)
+                return true;
+    }
+    return false;
 }
 
 static const char *read_entry(const cJSON *json, extra_t *app, uint32_t slot_size)
 {
     static const char *const lower = "abcdefghijklmnopqrstuvwxyz0123456789-";
     memset(app, 0, sizeof(*app));
+    if (has_doubles(json))
+        return "field (twice)";
     if (!get_text(json, "id", app->id, sizeof(app->id), true) || !only_has(app->id, lower) ||
         strcmp(app->id, "list") == 0) // list.json is the store list itself
         return "id";
@@ -189,7 +217,7 @@ static const char *read_entry(const cJSON *json, extra_t *app, uint32_t slot_siz
     if (!get_text(json, "extensions", app->extensions, sizeof(app->extensions), app->folder[0] != 0) ||
         !only_has(app->extensions, "abcdefghijklmnopqrstuvwxyz0123456789 "))
         return "extensions";
-    const double size = cJSON_GetNumberValue(cJSON_GetObjectItem(json, "size"));
+    const double size = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(json, "size"));
     if (!(size >= SECTOR_SIZE && size <= slot_size))
         return "size";
     app->size = (uint32_t)size;
@@ -220,12 +248,12 @@ int extras_parse_list(const char *json, extra_t *out, int max, uint32_t slot_siz
 {
     int count = 0;
     cJSON *root = too_deep(json) ? NULL : cJSON_Parse(json);
-    const cJSON *format = cJSON_GetObjectItem(root, "format");
-    const char *kit = cJSON_GetStringValue(cJSON_GetObjectItem(root, "kit"));
-    const cJSON *apps = cJSON_GetObjectItem(root, "apps"), *item;
+    const cJSON *format = cJSON_GetObjectItemCaseSensitive(root, "format");
+    const char *kit = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "kit"));
+    const cJSON *apps = cJSON_GetObjectItemCaseSensitive(root, "apps"), *item;
 
     *error = NULL;
-    if (!root || !cJSON_IsNumber(format) || !cJSON_IsArray(apps))
+    if (!cJSON_IsObject(root) || has_doubles(root) || !cJSON_IsNumber(format) || !cJSON_IsArray(apps))
         *error = "The list can't be read.";
     else if (format->valueint != 1)
         *error = "The list needs a newer firmware.";
@@ -241,7 +269,7 @@ int extras_parse_list(const char *json, extra_t *out, int max, uint32_t slot_siz
     {
         if (count >= max)
             break;
-        const char *bad = read_entry(item, &out[count], slot_size);
+        const char *bad = !cJSON_IsObject(item) ? "entry" : read_entry(item, &out[count], slot_size);
         for (int i = 0; !bad && i < count; i++)
             if (strcmp(out[i].id, out[count].id) == 0)
                 bad = "id (twice)";
@@ -252,6 +280,15 @@ int extras_parse_list(const char *json, extra_t *out, int max, uint32_t slot_siz
     }
     cJSON_Delete(root);
     return count;
+}
+
+uint32_t extras_list_number(const char *json)
+{
+    cJSON *root = too_deep(json) ? NULL : cJSON_Parse(json);
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, "number");
+    const double number = cJSON_IsNumber(item) ? item->valuedouble : 0;
+    cJSON_Delete(root);
+    return number >= 1 && number <= INT32_MAX && number == (uint32_t)number ? (uint32_t)number : 0;
 }
 
 char *extras_make_list(const extra_t *app)

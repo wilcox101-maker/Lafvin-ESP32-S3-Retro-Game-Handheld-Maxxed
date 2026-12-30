@@ -18,6 +18,17 @@ typedef struct
 // Reads the text of an .m3u or .pls file. The names and addresses point into text, which is changed. Returns how many.
 int station_parse_list(char *text, station_t *stations, int max);
 
+typedef struct
+{
+    const char *genre, *name, *url;
+} listed_station_t;
+
+// Reads the list behind "Find stations": an .m3u file with a line "#EXTGRP:<genre>" before the stations of each genre.
+// The texts point into text, which is changed. Stations without a genre or name are left out. Returns how many.
+int station_parse_catalogue(char *text, listed_station_t *stations, int max);
+// Makes a file name for the card, without folder and extension. size: at least 2
+void station_file_name(const char *name, char *out, size_t size);
+
 // Takes the song titles out of a stream ("ICY" metadata): after every interval bytes of sound comes one byte, and 16
 // times that many bytes of text such as StreamTitle='Artist - Song';
 typedef struct

@@ -43,10 +43,10 @@ sets it to always (Carousel) or never (Browser) open first.
 | Computers | Commodore 64, MSX |
 | Ports | DOOM, Quake, Tyrian |
 | Media | Music |
-| Extras | Apps ([extra apps from outside the firmware](apps.md)) |
+| Apps | Apps ([extra apps from outside the firmware](apps.md)) |
 
 - UP and DOWN choose a group, A or RIGHT goes to its systems, A opens one, B or LEFT goes back. A group with one
-  system opens at once.
+  system, such as Arcade or Apps, opens at once.
 - SELECT and START still step through every system, now in the order above.
 - Classic keeps its carousel, with the group's name above the system: UP and DOWN go to the next group, LEFT and RIGHT
   to the next system.
@@ -77,6 +77,18 @@ The open system's icon shows in all four looks. They have not been seen on the k
 ![The three icons](images/console-icons-large.png)
 
 ![The icons in Classic, Side wheel, Terminal and Neon grid](images/console-icons.png)
+
+## Switching on
+
+The name shows for 3.5 seconds in the chosen look, just for fun. Any button skips it and does nothing else. Launcher
+options > Boot screen sets the time from Off to 10.0 seconds, in steps of half a second. Then the
+launcher opens at the top of the systems page. That is only for switching on and RESET: after a game its list opens as
+before, and waking from sleep has no boot screen. (Espressif's `reset_reason.c` reports RESET and power the same way.) A
+game that was running when the power went still starts again by itself; Launcher options > Startup app changes that.
+Other systems do it alike: Batocera shows its splash at boot only and can be told to leave it out.
+Seen on a PC only, not yet on the kit.
+
+![The boot screen in Classic, Side wheel, Terminal and Neon grid](images/boot-screens.png)
 
 ## Screen saver
 

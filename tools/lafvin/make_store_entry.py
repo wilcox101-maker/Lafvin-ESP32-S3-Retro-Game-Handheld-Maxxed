@@ -3,23 +3,19 @@
 
   make_store_entry.py kit-test.bin --name "Kit test" --about "..." --licence MIT --source URL --download URL
       checks a built app the way the kit does and prints its entry; --list prints a whole list with it
-  make_store_entry.py --check store/apps.json [--fetch]
-      checks a list; --fetch also downloads every app and checks its size, checksum and contents
+  make_store_entry.py --check store/apps.json [--official] [--fetch]
+      checks a list by the rules in store_list.py. --official: our own list, so stricter, and every app's file must lie
+      beside it and match, and so must the signature once store/keys has the public keys; --fetch: download the apps and check those instead
 """
 import argparse
 import hashlib
 import json
-import re
+import os
 import sys
 import urllib.request
 
-KIT = "lafvin-retro-game"
-SLOT = 1920 * 1024
-LIST_MAX = 64 * 1024
-APPS_MAX = 32
-# Field: longest text the kit keeps (launcher/main/extras.h), and whether it may be missing
-FIELDS = {"id": (15, False), "name": (31, False), "version": (15, False), "about": (199, True), "licence": (63, False),
-          "source": (159, False), "download": (255, False), "sha256": (64, False), "folder": (15, True), "extensions": (31, True)}
+from store_list import KIT, LIST_MAX, SLOT, check_entry, read_list
+from store_signature import SIG_MAX, Trouble, key_files, signature_ok
 
 
 def text(data):
@@ -41,52 +37,30 @@ def check_app(data):
     return text(data[324:340]), text(data[48:80])
 
 
-def check_entry(entry):
-    for field, (longest, optional) in FIELDS.items():
-        value = entry.get(field, "" if optional else None)
-        if not isinstance(value, str) or (not value and not optional):
-            raise ValueError("%s is missing" % field)
-        if len(value.encode()) > longest:
-            raise ValueError("%s is longer than %d bytes" % (field, longest))
-        if re.search(r"[\x00-\x1f]", value):
-            raise ValueError("%s has a line break or control character" % field)
-    if set(entry) - set(FIELDS) - {"size"}:
-        raise ValueError("unknown fields: %s" % ", ".join(set(entry) - set(FIELDS) - {"size"}))
-    for field, pattern in {"id": "[a-z0-9-]+", "folder": "[a-z0-9-]*", "sha256": "[0-9a-f]{64}",
-                           "source": r"https://\S+", "download": r"https://\S+", "extensions": "[a-z0-9 ]*"}.items():
-        if not re.fullmatch(pattern, entry.get(field, "")):
-            raise ValueError("%s: %r is not allowed" % (field, entry.get(field)))
-    if entry["id"] == "list":
-        raise ValueError("this id is taken")
-    if not isinstance(entry.get("size"), int) or not 0 < entry["size"] <= SLOT:
-        raise ValueError("size is missing or too large")
-    if bool(entry.get("folder")) != bool(entry.get("extensions")):
-        raise ValueError("folder and extensions go together")
-
-
-def check_list(path, fetch):
-    raw = open(path, "rb").read()
-    data = json.loads(raw)
-    if len(raw) > LIST_MAX or data.get("format") != 1 or data.get("kit") != KIT or not isinstance(data.get("apps"), list):
-        raise ValueError("not a list for this kit, or too long")
-    if len(data["apps"]) > APPS_MAX:
-        raise ValueError("more than %d apps" % APPS_MAX)
-    seen = set()
-    for entry in data["apps"]:
+def check_list(path, fetch, official, signed=False):
+    with open(path, "rb") as f:
+        apps = read_list(f.read(LIST_MAX + 1), official)
+    keys = os.path.join(os.path.dirname(path), "keys")
+    if signed and os.path.isdir(keys):
+        with open(path, "rb") as f, open(path + ".sig", "rb") as g:
+            if not signature_ok(f.read(LIST_MAX), g.read(SIG_MAX + 1), key_files(keys)):
+                raise ValueError("the signature doesn't fit the list; the owner has to sign it again (docs/lafvin/signing.md)")
+    for entry in apps:
         try:
-            check_entry(entry)
-            if entry["id"] in seen:
-                raise ValueError("listed twice")
-            seen.add(entry["id"])
             if fetch:
                 app = urllib.request.urlopen(entry["download"], timeout=60).read(SLOT + 1)
-                if len(app) != entry["size"] or hashlib.sha256(app).hexdigest() != entry["sha256"]:
-                    raise ValueError("the download is not the file in the entry")
-                if check_app(app)[0] != entry["id"]:
-                    raise ValueError("the download holds a different app")
-        except ValueError as e:
-            raise ValueError("%s: %s" % (entry.get("id", "?"), e))
-    return len(data["apps"])
+            elif official:  # the file that is about to be published, beside the list
+                with open(os.path.join(os.path.dirname(path), "%s-%s.bin" % (entry["id"], entry["version"])), "rb") as f:
+                    app = f.read(SLOT + 1)
+            else:
+                continue
+            if len(app) != entry["size"] or hashlib.sha256(app).hexdigest() != entry["sha256"]:
+                raise ValueError("the app is not the file in the entry")
+            if check_app(app) != (entry["id"], entry["version"]):
+                raise ValueError("the file holds a different app or version")
+        except (ValueError, OSError) as e:
+            raise ValueError("%s: %s" % (entry["id"], e))
+    return len(apps)
 
 
 def main():
@@ -94,13 +68,14 @@ def main():
     parser.add_argument("app", nargs="?")
     parser.add_argument("--check", metavar="LIST")
     parser.add_argument("--fetch", action="store_true")
+    parser.add_argument("--official", action="store_true")
     parser.add_argument("--list", action="store_true")
     for name in ("name", "about", "licence", "source", "download", "folder", "extensions"):
         parser.add_argument("--" + name, default="")
     args = parser.parse_args()
     try:
         if args.check:
-            print("%s: %d apps, all good" % (args.check, check_list(args.check, args.fetch)))
+            print("%s: %d apps, all good" % (args.check, check_list(args.check, args.fetch, args.official, args.official)))
             return
         if not args.app:
             parser.error("an app or --check is needed")
@@ -112,7 +87,7 @@ def main():
             entry.update(folder=args.folder, extensions=args.extensions)
         check_entry(entry)
         print(json.dumps({"format": 1, "kit": KIT, "apps": [entry]} if args.list else entry, indent=2, ensure_ascii=False))
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, Trouble) as e:
         sys.exit("%s: %s" % (args.check or args.app, e))
 
 

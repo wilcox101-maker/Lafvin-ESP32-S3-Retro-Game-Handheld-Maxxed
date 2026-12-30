@@ -4,12 +4,15 @@
 class TPinballTable;
 class TPinballComponent;
 
+class saved_state;
+
 namespace ft_dragon
 {
 	void make_links(TPinballTable* table);
 	void clear_links();
 	void handler(int code, TPinballComponent* part);
 	void table_event(int code);
+	void fields(saved_state& s); // the rules' own notes, for save and load
 	// The tune the rules want (number N of SOUND/TABCN.MID); the music player picks it up
 	extern int music_wanted;
 }

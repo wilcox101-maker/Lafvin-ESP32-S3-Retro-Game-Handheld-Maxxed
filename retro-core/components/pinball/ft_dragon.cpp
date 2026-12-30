@@ -12,6 +12,7 @@
 // Copyright (C) 2026 wilcox101-maker. Licence: MIT, as the engine (see LICENSE).
 #include "pch.h"
 #include "ft_dragon.h"
+#include "saved_state.h"
 
 #include "ft_text.h"
 #include "pb.h"
@@ -3171,6 +3172,14 @@ void ft_dragon::make_links(TPinballTable* table)
 	Multiplier = 1;
 	LastScorer = nullptr;
 	SaverState = DrainState = EndOfBall = BallGone = HeldBall = JawOpen = 0;
+}
+
+void ft_dragon::fields(saved_state& s)
+{
+	s(Mode, SavedMode, Multiplier, SaverState, DrainState, EndOfBall, BallGone, HeldBall, JawOpen, FireDirection);
+	s(BumperHits, TreasuresFound, PrisonLockWas, DragonTime, DragonIntro, BallInJaw, EggsToSpend, EggTreasure);
+	s(BonusFast, BonusStep, BonusTotal, music_wanted);
+	s.part(LastScorer);
 }
 
 void ft_dragon::clear_links()

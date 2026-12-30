@@ -1,0 +1,43 @@
+name: submission
+
+# Builds the apps that a pull request adds or changes (docs/lafvin/submit-an-app.md), also one from a stranger's fork.
+# That runs code nobody has read yet, so: pull_request and never pull_request_target, a token that can only read and is
+# not left behind for the build, no secrets, no cache, and nothing built here is ever listed.
+on:
+  pull_request:
+    paths:
+    - 'extras/**'
+    - 'tools/lafvin/check_submission.py'
+    - '.github/workflows/submission.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  submission:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.3.2
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Look at the folders
+      shell: bash
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE" # the container's user is not the folder's owner
+        python3 tools/tests/test_check_submission.py
+        python3 tools/lafvin/check_submission.py --changed > /tmp/apps
+        cat /tmp/apps
+        while read -r app; do python3 tools/lafvin/check_submission.py "$app"; done < /tmp/apps
+
+    - name: Build the apps and check them as the kit does
+      shell: bash
+      run: |
+        . "$IDF_PATH/export.sh" > /dev/null
+        while read -r app; do
+          (cd "$app" && idf.py build < /dev/null)
+          python3 tools/lafvin/check_submission.py --built "$app"
+        done < /tmp/apps

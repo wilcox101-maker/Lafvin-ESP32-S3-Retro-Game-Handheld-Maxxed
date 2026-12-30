@@ -36,8 +36,8 @@ static bool save_state_handler(const char *filename)
     if (f)
     {
         system_save_state(f);
-        fclose(f);
-        return true;
+        const bool ok = !ferror(f);
+        return fclose(f) == 0 && ok; // false when the card is full
     }
     return false;
 }

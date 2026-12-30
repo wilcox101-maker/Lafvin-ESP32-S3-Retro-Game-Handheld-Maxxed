@@ -21,6 +21,7 @@ retro_gui_t gui;
 #define SETTING_COLOR_THEME     "ColorTheme"
 #define SETTING_SHOW_PREVIEW    "ShowPreview"
 #define SETTING_SCREENSAVER     "ScreenSaver"
+#define SETTING_BOOT_SCREEN     "BootScreen"
 #define SETTING_SCROLL_MODE     "ScrollMode"
 #define SETTING_LAYOUT          "Layout"
 #define SETTING_HIDE_TAB(name)  strcat((char[99]){"HideTab."}, (name))
@@ -44,6 +45,7 @@ void gui_init(bool cold_boot)
         .start_screen = rg_settings_get_number(NS_APP, SETTING_START_SCREEN, START_SCREEN_AUTO),
         .show_preview = rg_settings_get_number(NS_APP, SETTING_SHOW_PREVIEW, PREVIEW_MODE_SAVE_COVER),
         .scroll_mode  = rg_settings_get_number(NS_APP, SETTING_SCROLL_MODE, SCROLL_MODE_CENTER),
+        .boot_screen  = RG_MAX(RG_MIN(rg_settings_get_number(NS_APP, SETTING_BOOT_SCREEN, 3500), BOOT_SCREEN_MAX), 0),
         .screensaver  = rg_settings_get_number(NS_APP, SETTING_SCREENSAVER, 2),
         .layout       = rg_gui_get_look(), // kept by rg_gui so every app's menus match
         .width        = rg_display_get_width(),
@@ -95,7 +97,7 @@ static const struct {const char *name; tab_group_t group;} tab_groups[] = {
     {"pictures", GROUP_MEDIA},
     {"radio",    GROUP_MEDIA},
     {"browser",  GROUP_MEDIA},
-    {"apps",     GROUP_EXTRAS},
+    {"apps",     GROUP_APPS},
 };
 
 static int tab_rank(const char *name)
@@ -121,13 +123,14 @@ const char *gui_get_group_name(tab_group_t group)
         case GROUP_COMPUTERS: return "Computers";
         case GROUP_PORTS:     return "Ports";
         case GROUP_MEDIA:     return "Media";
-        case GROUP_EXTRAS:    return "Extras";
+        case GROUP_APPS:      return "Apps";
         default:              return "";
     }
 }
 
-// Puts the tabs in the order of their groups, once all of them are added, and opens the one last used
-void gui_sort_tabs(void)
+// Puts the tabs in the order of their groups, once all of them are added, and opens the one last used. From_start: the
+// first one, so that the console starts at the top of the systems page when it is switched on.
+void gui_sort_tabs(bool from_start)
 {
     // The number saved by an older version counts in the order the tabs were added, so look it up before sorting
     const tab_t *selected = gui_get_tab(gui.selected_tab);
@@ -158,7 +161,7 @@ void gui_sort_tabs(void)
     gui.selected_tab = 0;
     for (size_t i = 0; i < gui.tabs_count; ++i)
     {
-        if (gui.tabs[i] == selected)
+        if (gui.tabs[i] == selected && !from_start)
             gui.selected_tab = i;
     }
 }
@@ -374,6 +377,7 @@ void gui_save_config(void)
     rg_settings_set_number(NS_APP, SETTING_START_SCREEN, gui.start_screen);
     rg_settings_set_number(NS_APP, SETTING_SHOW_PREVIEW, gui.show_preview);
     rg_settings_set_number(NS_APP, SETTING_SCROLL_MODE, gui.scroll_mode);
+    rg_settings_set_number(NS_APP, SETTING_BOOT_SCREEN, gui.boot_screen);
     rg_settings_set_number(NS_APP, SETTING_SCREENSAVER, gui.screensaver);
     rg_settings_set_number(NS_APP, SETTING_COLOR_THEME, gui.color_theme);
     rg_settings_set_number(NS_APP, SETTING_STARTUP_MODE, gui.startup_mode);
@@ -609,6 +613,12 @@ static bool needs_name(const tab_t *tab)
     return tab->banner && strchr(tab->desc, ' ');
 }
 
+// What A does with the chosen line, for the hints at the bottom
+static const char *action_name(const tab_t *tab)
+{
+    return strcmp(tab->name, "apps") == 0 || strcmp(tab->name, "pictures") == 0 ? "open" : "play";
+}
+
 // The full name of the system that the chosen game in Favorites or Recently played belongs to, or NULL
 static const char *selected_system(const tab_t *tab)
 {
@@ -686,7 +696,9 @@ static void draw_wheel(tab_t *tab)
     const char *status = tab->status[1].left; // the count is on the left already
     draw_name(split + 2, note_y, gui.width - split - 4, gui.height - line - 4 - note_y, (*status || !system) ? status : system,
               greys[3], C_NONE, paper, false, RG_TEXT_ALIGN_CENTER);
-    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  B systems", greys[2], paper, RG_TEXT_ALIGN_CENTER);
+    char hints[50];
+    snprintf(hints, sizeof(hints), "A %s  B systems", action_name(tab));
+    rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, hints, greys[2], paper, RG_TEXT_ALIGN_CENTER);
     rg_gui_draw_icons();
 }
 
@@ -724,13 +736,17 @@ static void draw_terminal(tab_t *tab)
     }
     else
     {
-        term_text(cw, y, "RETRO-GO", magenta, black);
+        term_text(cw, y, RG_PROJECT_NAME, magenta, black);
         y += ch;
     }
 
     memset(rule, '=', cols);
     rule[cols] = 0;
     term_text(0, y, rule, grey, black);
+#ifdef RG_PROJECT_NAME_SUFFIX
+    if (y > 2 * ch) // the banner only says RETRO-GO
+        term_text(cw * (cols - (int)strlen(RG_PROJECT_NAME_SUFFIX) - 2), y, " " RG_PROJECT_NAME_SUFFIX " ", magenta, black);
+#endif
     y += ch;
 
     // Systems as a row of tabs with their full names: the open one in brackets, then those that fit whole
@@ -797,7 +813,8 @@ static void draw_terminal(tab_t *tab)
     term_text(0, y, rule, grey, black);
     y += ch;
     x = term_text(cw, y, "A", cyan, black);
-    x = term_text(x, y, ":play ", grey, black);
+    snprintf(buffer, sizeof(buffer), ":%s ", action_name(tab));
+    x = term_text(x, y, buffer, grey, black);
     x = term_text(x, y, "B", cyan, black);
     x = term_text(x, y, ":systems ", grey, black);
     x = term_text(x, y, "MENU", cyan, black);
@@ -975,7 +992,9 @@ static void draw_neon(tab_t *tab)
 
     rg_gui_draw_rect(0, H - foot, W, foot, 0, 0, panel);
     rg_gui_draw_rect(0, H - foot, W, 1, 0, 0, cyan);
-    rg_gui_draw_text(6, H - foot + 3, W - 12, "A play  B systems  SEL/START next", rose, panel, 0);
+    char hints[50];
+    snprintf(hints, sizeof(hints), "A %s  B systems  SEL/START next", action_name(tab));
+    rg_gui_draw_text(6, H - foot + 3, W - 12, hints, rose, panel, 0);
     rg_gui_draw_icons();
 }
 
@@ -1058,6 +1077,13 @@ static void draw_systems(tab_t *current)
     }
 
     const int height = H - foot - 2 - top;
+    // A group of one has nothing to choose: it opens from the left, and isn't listed again when it has the group's name
+    const bool alone = systems_count == 1;
+    if (alone)
+        gui.pick_system = false;
+    if (alone && strcmp(current->desc, gui_get_group_name(current->group)) == 0)
+        systems_count = 0;
+
     // All groups at once: draw_name takes a smaller font if the user's is too tall for that
     const int step = RG_MAX(terminal ? line : 9, RG_MIN(line + 6, height / GROUP_COUNT));
     const int rows = RG_MAX(height / step, 1);
@@ -1084,7 +1110,7 @@ static void draw_systems(tab_t *current)
         }
     }
 
-    const char *hints = gui.pick_system ? "A open  B groups  UP/DOWN system" : "A choose  UP/DOWN group";
+    const char *hints = gui.pick_system ? "A open  B groups  UP/DOWN system" : alone ? "A open  UP/DOWN group" : "A choose  UP/DOWN group";
     rg_gui_draw_text(terminal ? 0 : 6, H - foot + 3, W - 6, hints, hint, foot_back, flags);
     if (terminal)
         rg_gui_use_font(user_font);
@@ -1145,8 +1171,9 @@ void gui_redraw(void)
             draw_name(LOGO_WIDTH + 12, (gui.height + HEADER_HEIGHT) / 2 - 16, gui.width - LOGO_WIDTH - 16, 18, tab->desc,
                       gui.theme->foreground, C_NONE, C_TRANSPARENT, false, 0);
         // The group stands above the system: UP and DOWN go to the next group, LEFT and RIGHT to the next system
-        rg_gui_draw_text(LOGO_WIDTH + 12, (gui.height - HEADER_HEIGHT) / 2 - 18, 0, gui_get_group_name(tab->group),
-                         gui.theme->foreground, C_TRANSPARENT, 0);
+        if (strcmp(tab->desc, gui_get_group_name(tab->group)) != 0)
+            rg_gui_draw_text(LOGO_WIDTH + 12, (gui.height - HEADER_HEIGHT) / 2 - 18, 0, gui_get_group_name(tab->group),
+                             gui.theme->foreground, C_TRANSPARENT, 0);
         // gui_draw_tab_indicator();
     }
 
@@ -1207,7 +1234,7 @@ static void player_terminal(const gui_player_t *p, const char *times)
         term_text(cw, y, buffer, magenta, black);
     y += ch;
     x = term_text(cw, y, times, yellow, black);
-    snprintf(buffer, sizeof(buffer), "  volume %d%%", p->volume);
+    snprintf(buffer, sizeof(buffer), "  volume %s", p->volume);
     term_text(x, y, buffer, cyan, black);
     y += ch;
     term_text(cw, y, p->details, grey, black);
@@ -1215,7 +1242,7 @@ static void player_terminal(const gui_player_t *p, const char *times)
     y = gui.height - ch * 4;
     term_text(cw, y, rule, grey, black);
     term_text(cw, y + ch, "A:pause  B:stop  UP/DOWN:volume", grey, black);
-    term_text(cw, y + ch * 2, p->is_radio ? "LEFT/RIGHT:station  SEL:dark" : "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
+    term_text(cw, y + ch * 2, p->can_save ? "LEFT/RIGHT:station START:save SEL:dark" : p->is_radio ? "LEFT/RIGHT:station  SEL:dark" : "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
     rg_gui_use_font(user_font);
 }
 
@@ -1283,7 +1310,7 @@ void gui_draw_player(const gui_player_t *p)
 
         // From the bottom of the card up: volume, times, progress
         y = top + box_h - line - 5;
-        snprintf(buffer, sizeof(buffer), _("Volume %d%%"), p->volume);
+        snprintf(buffer, sizeof(buffer), _("Volume %s"), p->volume);
         rg_gui_draw_text(x, y, w / 2, buffer, dim, card, 0);
         rg_gui_draw_text(x + w / 2, y, w - w / 2, p->details, dim, card, RG_TEXT_ALIGN_RIGHT);
         y -= line + 2;
@@ -1301,7 +1328,9 @@ void gui_draw_player(const gui_player_t *p)
 
         const rg_color_t hint = gui.layout == LAYOUT_WHEEL ? RGB565(160, 160, 160) : dim;
         rg_gui_draw_text(box_x, H - foot + 3, box_w, "A pause  B stop  UP/DOWN volume", hint, C_TRANSPARENT, 0);
-        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, p->is_radio ? "LEFT/RIGHT station  SELECT dark" : "LEFT/RIGHT track, hold to seek  SELECT dark", hint, C_TRANSPARENT, 0);
+        const char *keys = p->can_save ? "LEFT/RIGHT station  START save  SELECT dark"
+                         : p->is_radio ? "LEFT/RIGHT station  SELECT dark" : "LEFT/RIGHT track, hold to seek  SELECT dark";
+        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, keys, hint, C_TRANSPARENT, 0);
     }
     rg_gui_set_surface(NULL);
 #ifdef RG_GUI_DUMP_FRAMES
@@ -1518,7 +1547,7 @@ void gui_draw_video_bar(rg_surface_t *picture, const char *title, const char *no
 // Any key ends it; the key does nothing else. Auto sleep still counts from the last key.
 void gui_screensaver(void)
 {
-    static const char *const word = "RETRO-GO";
+    static const char *const word = RG_PROJECT_NAME;
     const int W = gui.width, H = gui.height;
     const int64_t started = rg_input_get_last_activity();
     int x = W / 4, y = H / 4, dx = 2, dy = 1, frame = 0, tint = 0;
@@ -1542,7 +1571,7 @@ void gui_screensaver(void)
             static const rg_color_t tints[6] = {RGB565(255, 85, 255), RGB565(85, 255, 255), RGB565(255, 255, 85),
                                                 RGB565(85, 255, 85), C_WHITE, RGB565(255, 85, 85)};
             rg_gui_draw_rect(0, 0, W, H, 0, 0, C_BLACK);
-            rg_gui_draw_text(x, y, 0, "> RETRO-GO_", tints[tint % 6], C_BLACK, 0);
+            rg_gui_draw_text(x, y, 0, "> " RG_PROJECT_NAME "_", tints[tint % 6], C_BLACK, 0);
         }
         else
         {
@@ -1573,6 +1602,122 @@ void gui_screensaver(void)
     gui.joystick = 0;
     gui.idle_counter = 0;
     gui_redraw();
+}
+
+// One line of 8 big letters, made of squares. Only the first columns are drawn, 0 to 48.
+static void boot_word(int x, int y, int size, const char *word, int columns, rg_color_t color)
+{
+    static const struct {char letter; uint8_t rows[7];} letters[] = { // 5 squares wide, the highest bit is on the left
+        {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}}, {'A', {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}},
+        {'D', {0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E}}, {'E', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},
+        {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0E}}, {'M', {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}},
+        {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}}, {'R', {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11}},
+        {'T', {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}}, {'X', {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}},
+    };
+    for (int i = 0; word[i]; i++)
+    {
+        for (size_t l = 0; l < RG_COUNT(letters); l++)
+        {
+            if (letters[l].letter != word[i])
+                continue;
+            for (int cell = 0; cell < 35; cell++)
+            {
+                const int column = i * 6 + cell % 5;
+                if (column < columns && x + column * size >= 0 && (letters[l].rows[cell / 5] & (0x10 >> (cell % 5))))
+                    rg_gui_draw_rect(x + column * size, y + cell / 5 * size, size, size, 0, 0, color);
+            }
+        }
+    }
+}
+
+// Just for fun when the console is switched on: the name, in the chosen look. Any key ends it and does nothing else.
+void gui_boot_screen(void)
+{
+    static const char *const words[2] = {"RETRO-GO", "REMAXXED"};
+    const int W = gui.width, H = gui.height;
+    const int size = RG_MAX(RG_MIN(W * 5 / 320, H * 5 / 240), 1), word_w = 47 * size, x = (W - word_w) / 2;
+    const int64_t started = rg_system_timer();
+    const int moving = RG_MAX(RG_MIN(gui.boot_screen * 5 / 9, 2000), 1);
+    int now = 0, frame = 0;
+    const char *version = rg_system_get_app()->version;
+
+    while (now < gui.boot_screen && !rg_input_read_gamepad())
+    {
+        const int percent = RG_MIN(now * 100 / moving, 100); // the rest of the time it stands still
+        const int columns = 48 * percent / 100;
+
+        rg_display_sync(true);
+        rg_gui_set_surface(gui.surface);
+        if (gui.layout == LAYOUT_NEON)
+        {
+            const int size = RG_MAX(RG_MIN(W * 4 / 320, H * 4 / 240), 1), x = (W - 47 * size) / 2; // stays above the sun
+            const int away = (W + x) * (100 - percent) * (100 - percent) / 10000; // slows down as it arrives
+            const int y = H * 8 / 240;
+            neon_backdrop(now / 60, H);
+            for (int i = 0; i < 2; i++)
+            {
+                const int word_x = x + (i ? away : -away), word_y = y + i * size * 8;
+                boot_word(word_x + 2, word_y + 2, size, words[i], 48, RGB565(20, 8, 48));
+                boot_word(word_x, word_y, size, words[i], 48, i ? RGB565(255, 40, 180) : RGB565(90, 250, 255));
+            }
+            rg_gui_draw_text(0, H - 24, W, version, RGB565(90, 250, 255), C_TRANSPARENT, RG_TEXT_ALIGN_CENTER);
+        }
+        else if (gui.layout == LAYOUT_TERMINAL)
+        {
+            const rg_color_t grey = RGB565(120, 120, 120), green = RGB565(85, 255, 85), yellow = RGB565(255, 255, 85);
+            const int user_font = rg_gui_use_font(1);
+            const int line = rg_gui_draw_text(0, 0, 0, "M", 0, 0, RG_TEXT_MONOSPACE | RG_TEXT_NO_PADDING | RG_TEXT_DUMMY_DRAW).height + 3;
+            const rg_stats_t stats = rg_system_get_stats();
+            char text[64];
+            int y = 8;
+
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, C_BLACK);
+            snprintf(text, sizeof(text), RG_PROJECT_NAME " %s", version);
+            term_text(8, y, text, C_WHITE, C_BLACK);
+            snprintf(text, sizeof(text), "MEMORY %d KB", (stats.totalMemoryInt + stats.totalMemoryExt) / 1024 * RG_MIN(percent * 2, 100) / 100);
+            y += line;
+            int end = term_text(8, y, text, grey, C_BLACK);
+            if (percent >= 50)
+                term_text(end, y, " OK", green, C_BLACK);
+            y += line;
+            if (percent >= 60)
+            {
+                end = term_text(8, y, "CARD", grey, C_BLACK);
+                term_text(end, y, " OK", green, C_BLACK);
+            }
+            for (int i = 0; i < 2; i++)
+                boot_word(x, H * 80 / 240 + i * size * 9, size, words[i], columns, i ? RGB565(85, 255, 255) : RGB565(255, 85, 255));
+            if (percent >= 100)
+                term_text(8, H - line * 2, "PRESS ANY KEY", yellow, C_BLACK);
+            if ((now / 200) & 1)
+                rg_gui_draw_rect(8 + (percent >= 100 ? 14 * 8 : 0), H - line * 2, 8, line - 3, 0, 0, yellow);
+            rg_gui_use_font(user_font);
+        }
+        else
+        {
+            const bool wheel = gui.layout == LAYOUT_WHEEL;
+            const rg_color_t back = wheel ? RGB565(28, 28, 28) : C_BLACK, ink = wheel ? RGB565(255, 204, 51) : C_WHITE;
+            const int y = (H - size * 16) / 2 - 8, pad = size * 3;
+            rg_gui_draw_rect(0, 0, W, H, 0, 0, back);
+            boot_word(x, y, size, words[0], columns, ink);
+            // The second word is cut out of a bar that opens with it
+            if (columns > 0)
+                rg_gui_draw_rect(x - pad, y + size * 10 - pad / 2, (word_w + pad * 2) * percent / 100, size * 7 + pad, 0, 0, ink);
+            boot_word(x, y + size * 10, size, words[1], columns, back);
+            rg_gui_draw_text(0, H - 24, W, version, wheel ? RGB565(160, 160, 160) : C_DARK_GRAY, back, RG_TEXT_ALIGN_CENTER);
+        }
+        rg_gui_set_surface(NULL);
+#ifdef RG_GUI_DUMP_FRAMES
+        dump_frame("boot", now);
+#endif
+        rg_display_submit(gui.surface, 0);
+        frame++;
+        rg_system_tick(0);
+        rg_task_delay(10);
+        now = (rg_system_timer() - started) / 1000;
+    }
+    RG_LOGI("Boot screen: %d pictures in %d ms\n", frame, now);
+    rg_input_wait_for_key(RG_KEY_ANY, false, 2000);
 }
 
 void gui_draw_preview(tab_t *tab)
