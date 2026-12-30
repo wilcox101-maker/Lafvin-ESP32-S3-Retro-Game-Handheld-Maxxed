@@ -1737,42 +1737,78 @@ static rg_gui_event_t auto_sleep_cb(rg_gui_option_t *option, rg_gui_event_t even
 
 static rg_gui_event_t timezone_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
-    const char utc_offsets[][10] = {"UTC-12:00", "UTC-11:00", "UTC-10:00", "UTC-09:00", "UTC-09:30", "UTC-08:00",
-                                    "UTC-07:00", "UTC-06:00", "UTC-05:00", "UTC-04:00", "UTC-03:30", "UTC-03:00",
-                                    "UTC-02:00", "UTC-01:00", "UTC+00:00", "UTC+01:00", "UTC+02:00", "UTC+03:00",
-                                    "UTC+03:30", "UTC+04:00", "UTC+04:30", "UTC+05:00", "UTC+05:30", "UTC+06:00",
-                                    "UTC+06:30", "UTC+07:00", "UTC+08:00", "UTC+09:00", "UTC+09:30", "UTC+10:00",
-                                    "UTC+10:30", "UTC+11:00", "UTC+12:00", "UTC+13:00", "UTC+14:00"};
-    int index = 14, old_index = index;
-    char *TZ = rg_system_get_timezone();
-    if (TZ && strncmp(TZ, "UTC", 3) == 0)
+    // From west to east. The named zones change to summer time and back by themselves (POSIX rules as in tzdata 2026f),
+    // the UTC ones never do. In a POSIX zone the sign is the other way round: UTC+05:00 is five hours behind UTC.
+    static const struct {const char *name, *tz;} zones[] = {
+        {"UTC-12:00", "UTC+12:00"},
+        {"UTC-11:00", "UTC+11:00"},
+        {"UTC-10:00", "UTC+10:00"},
+        {"UTC-09:30", "UTC+09:30"},
+        {"UTC-09:00", "UTC+09:00"},
+        {"Alaska", "AKST9AKDT,M3.2.0,M11.1.0"},
+        {"UTC-08:00", "UTC+08:00"},
+        {"US Pacific", "PST8PDT,M3.2.0,M11.1.0"},
+        {"UTC-07:00", "UTC+07:00"},
+        {"US Mountain", "MST7MDT,M3.2.0,M11.1.0"},
+        {"UTC-06:00", "UTC+06:00"},
+        {"US Central", "CST6CDT,M3.2.0,M11.1.0"},
+        {"UTC-05:00", "UTC+05:00"},
+        {"US Eastern", "EST5EDT,M3.2.0,M11.1.0"},
+        {"UTC-04:00", "UTC+04:00"},
+        {"Atlantic Canada", "AST4ADT,M3.2.0,M11.1.0"},
+        {"UTC-03:30", "UTC+03:30"},
+        {"Newfoundland", "NST3:30NDT,M3.2.0,M11.1.0"},
+        {"UTC-03:00", "UTC+03:00"},
+        {"UTC-02:00", "UTC+02:00"},
+        {"UTC-01:00", "UTC+01:00"},
+        {"UTC+00:00", "UTC-00:00"},
+        {"UK, Ireland", "GMT0BST,M3.5.0/1,M10.5.0"},
+        {"UTC+01:00", "UTC-01:00"},
+        {"Central Europe", "CET-1CEST,M3.5.0,M10.5.0/3"},
+        {"UTC+02:00", "UTC-02:00"},
+        {"Eastern Europe", "EET-2EEST,M3.5.0/3,M10.5.0/4"},
+        {"UTC+03:00", "UTC-03:00"},
+        {"UTC+03:30", "UTC-03:30"},
+        {"UTC+04:00", "UTC-04:00"},
+        {"UTC+04:30", "UTC-04:30"},
+        {"UTC+05:00", "UTC-05:00"},
+        {"UTC+05:30", "UTC-05:30"},
+        {"UTC+06:00", "UTC-06:00"},
+        {"UTC+06:30", "UTC-06:30"},
+        {"UTC+07:00", "UTC-07:00"},
+        {"UTC+08:00", "UTC-08:00"},
+        {"UTC+09:00", "UTC-09:00"},
+        {"UTC+09:30", "UTC-09:30"},
+        {"Adelaide", "ACST-9:30ACDT,M10.1.0,M4.1.0/3"},
+        {"UTC+10:00", "UTC-10:00"},
+        {"Sydney, Melbourne", "AEST-10AEDT,M10.1.0,M4.1.0/3"},
+        {"UTC+10:30", "UTC-10:30"},
+        {"UTC+11:00", "UTC-11:00"},
+        {"UTC+12:00", "UTC-12:00"},
+        {"New Zealand", "NZST-12NZDT,M9.5.0,M4.1.0/3"},
+        {"UTC+13:00", "UTC-13:00"},
+        {"UTC+14:00", "UTC-14:00"},
+    };
+    int index = 0;
+    char *tz = rg_system_get_timezone();
+    const char *current = !tz || strcmp(tz, "EST+5") == 0 ? "UTC+05:00" : tz; // EST+5 is the setting of a new card
+    for (size_t i = 0; i < RG_COUNT(zones); ++i)
     {
-        // TZ has inverted offset for whatever reason
-        TZ[3] = TZ[3] == '-' ? '+' : '-';
-        for (size_t i = 0; i < RG_COUNT(utc_offsets); ++i)
-        {
-            if (strcmp(TZ, utc_offsets[i]) == 0)
-            {
-                index = old_index = i;
-                break;
-            }
-        }
+        if (strcmp(zones[i].tz, "UTC-00:00") == 0 || strcmp(zones[i].tz, current) == 0)
+            index = i;
+        if (strcmp(zones[i].tz, current) == 0)
+            break;
     }
-    free(TZ);
-    if (event == RG_DIALOG_NEXT && index < RG_COUNT(utc_offsets) - 1)
-        index++;
-    else if (event == RG_DIALOG_PREV && index > 0)
-        index--;
-    if (index != old_index)
+    free(tz);
+    if ((event == RG_DIALOG_NEXT && index < RG_COUNT(zones) - 1) || (event == RG_DIALOG_PREV && index > 0))
     {
-        char *TZ = strdup(utc_offsets[index]);
-        TZ[3] = TZ[3] == '-' ? '+' : '-';
-        rg_system_set_timezone(TZ);
-        free(TZ);
+        index += event == RG_DIALOG_NEXT ? 1 : -1;
+        rg_system_set_timezone(zones[index].tz);
+        strcpy(option->value, zones[index].name);
         if (gui.show_clock)
             return RG_DIALOG_REDRAW;
     }
-    strcpy(option->value, utc_offsets[index]);
+    strcpy(option->value, zones[index].name);
     return RG_DIALOG_VOID;
 }
 
@@ -2266,25 +2302,25 @@ void rg_gui_options_menu(void)
         {0, _("Audio out"),     "-", RG_DIALOG_FLAG_NORMAL, &audio_update_cb},
         RG_DIALOG_END,
     };
-    const rg_gui_option_t misc_options[] = {
-        {0, _("Font type"),     "-", RG_DIALOG_FLAG_NORMAL, &font_type_cb},
+    const rg_gui_option_t misc_options[] = { // what is changed often comes first
         {0, _("Theme"),         "-", RG_DIALOG_FLAG_NORMAL, &theme_cb},
-        {0, _("Show clock"),    "-", RG_DIALOG_FLAG_NORMAL, &show_clock_cb},
-        {0, _("Timezone"),      "-", RG_DIALOG_FLAG_NORMAL, &timezone_cb},
-        {0, _("Language"),      "-", RG_DIALOG_FLAG_NORMAL, &language_cb},
-        #ifdef RG_SLEEP_WAKE_GPIO
-        {0, _("Auto sleep"),    "-", RG_DIALOG_FLAG_NORMAL, &auto_sleep_cb},
-        #endif
-        #if defined(RG_GPIO_LED) || defined(RG_GPIO_LED_WS2812) // Only show disk LED option if disk LED GPIO pin is defined
-        {0, _("LED options"),   NULL, RG_DIALOG_FLAG_NORMAL, &led_indicator_cb},
-        #endif
         #ifdef RG_ENABLE_NETWORKING
         {0, _("Wi-Fi options"), NULL, RG_DIALOG_FLAG_NORMAL, &wifi_cb},
         #endif
         #ifdef RG_BTPAD_AVAILABLE
         {0, _("Bluetooth pad"), NULL, RG_DIALOG_FLAG_NORMAL, &btpad_cb},
         #endif
+        #ifdef RG_SLEEP_WAKE_GPIO
+        {0, _("Auto sleep"),    "-", RG_DIALOG_FLAG_NORMAL, &auto_sleep_cb},
+        #endif
+        #if defined(RG_GPIO_LED) || defined(RG_GPIO_LED_WS2812) // Only show disk LED option if disk LED GPIO pin is defined
+        {0, _("LED options"),   NULL, RG_DIALOG_FLAG_NORMAL, &led_indicator_cb},
+        #endif
         {0, _("Launcher options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
+        {0, _("Font type"),     "-", RG_DIALOG_FLAG_NORMAL, &font_type_cb},
+        {0, _("Show clock"),    "-", RG_DIALOG_FLAG_NORMAL, &show_clock_cb},
+        {0, _("Timezone"),      "-", RG_DIALOG_FLAG_NORMAL, &timezone_cb},
+        {0, _("Language"),      "-", RG_DIALOG_FLAG_NORMAL, &language_cb},
         RG_DIALOG_END,
     };
     const rg_gui_option_t game_options[] = {
@@ -2293,11 +2329,11 @@ void rg_gui_options_menu(void)
         {0, _("Filter"),        "-", RG_DIALOG_FLAG_NORMAL, &filter_update_cb},
         {0, _("Border"),        "-", RG_DIALOG_FLAG_NORMAL, &border_update_cb},
         {0, _("Speed"),         "-", RG_DIALOG_FLAG_NORMAL, &speedup_update_cb},
+        {0, _("Emulator options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
         // {0, _("Misc options"),  NULL, RG_DIALOG_FLAG_NORMAL, &misc_options_cb},
         #if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3 // && !RG_BUILD_RELEASE
         {0, _("Overclock"),     "-", RG_DIALOG_FLAG_NORMAL, &overclock_cb},
         #endif
-        {0, _("Emulator options"), NULL, RG_DIALOG_FLAG_NORMAL, &app_options_cb},
         RG_DIALOG_END,
     };
 
@@ -2338,37 +2374,56 @@ int rg_gui_get_quick_options(rg_gui_option_t *dest, int max)
     return count;
 }
 
-void rg_gui_about_menu(void)
+// "About" in a game's menu, and the launcher's MENU button. There the app's own rows come first, in the order people need
+// them, and the version has a page of its own. Reset settings is the last row of both.
+static void about_menu(bool launcher)
 {
     const rg_app_t *app = rg_system_get_app();
     bool have_option_btn = rg_input_key_is_present(RG_KEY_OPTION);
 
     // TODO: Add indicator whether or not the build is a release, and if it's official (built by me)
-    rg_gui_option_t options[20] = {
+    const rg_gui_option_t info_rows[] = {
         {0, _("Version"), (char *)app->version, RG_DIALOG_FLAG_NORMAL, NULL},
         {0, _("Date"), (char *)app->buildDate, RG_DIALOG_FLAG_NORMAL, NULL},
         {0, _("Target"), (char *)RG_TARGET_NAME, RG_DIALOG_FLAG_NORMAL, NULL},
         {0, _("Website"), (char *)RG_PROJECT_WEBSITE, RG_DIALOG_FLAG_NORMAL, NULL},
-        RG_DIALOG_SEPARATOR,
-        {4, _("Options"), NULL, have_option_btn ? RG_DIALOG_FLAG_HIDDEN : RG_DIALOG_FLAG_NORMAL , NULL},
     #ifdef RG_PROJECT_CREDITS_ITEM
+        RG_DIALOG_SEPARATOR,
         {1, "Credits", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
     #endif
+        RG_DIALOG_END,
+    };
+    const rg_gui_option_t last_rows[] = {
+        {4, _("Options"), NULL, have_option_btn ? RG_DIALOG_FLAG_HIDDEN : RG_DIALOG_FLAG_NORMAL , NULL},
         {2, _("Debug menu"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+        {5, _("About"), (char *)app->version, launcher ? RG_DIALOG_FLAG_NORMAL : RG_DIALOG_FLAG_HIDDEN, NULL},
         {3, _("Reset settings"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_END,
     };
+    rg_gui_option_t options[24] = {RG_DIALOG_END};
 
+    if (!launcher)
+        memcpy(options, info_rows, sizeof(info_rows));
     if (app->handlers.about)
         app->handlers.about(options + get_dialog_items_count(options));
+    memcpy(options + get_dialog_items_count(options), last_rows, sizeof(last_rows));
 
+    int selected = 0;
     while (true)
     {
-        switch (rg_gui_dialog(_("About " RG_PROJECT_NAME), options, 4))
+        const intptr_t choice = rg_gui_dialog(launcher ? "Menu" : _("About " RG_PROJECT_NAME), options, selected);
+        for (int i = 0; choice > 0 && options[i].label; ++i) // come back to the same row
+            if (options[i].arg == choice)
+                selected = i;
+        switch (choice)
         {
             case 1:
                 // FIXME: This should probably be a regular dialog so that it's scrollable!
                 rg_gui_alert("Credits", RG_PROJECT_CREDITS);
+                break;
+            case 5:
+                while (rg_gui_dialog(_("About " RG_PROJECT_NAME), info_rows, 0) == 1)
+                    rg_gui_alert("Credits", RG_PROJECT_CREDITS);
                 break;
             case 2:
                 rg_gui_debug_menu();
@@ -2388,6 +2443,11 @@ void rg_gui_about_menu(void)
                 return;
         }
     }
+}
+
+void rg_gui_about_menu(void)
+{
+    about_menu(rg_system_get_app()->isLauncher);
 }
 
 void rg_gui_debug_menu(void)

@@ -772,10 +772,9 @@ static void options_handler(rg_gui_option_t *dest)
     memcpy(dest, options, sizeof(options));
 }
 
+// The rows of MENU, in the order people need them. Debug menu, About and Reset settings follow in rg_gui_about_menu().
 static void about_handler(rg_gui_option_t *dest)
 {
-    *dest++ = (rg_gui_option_t){0, "System", NULL, RG_DIALOG_FLAG_NORMAL, &system_cb};
-    *dest++ = (rg_gui_option_t){0, _("Build CRC cache"), NULL, RG_DIALOG_FLAG_NORMAL, &prebuild_cache_cb};
     #ifdef RG_SLEEP_WAKE_GPIO
     *dest++ = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
     #endif
@@ -784,14 +783,16 @@ static void about_handler(rg_gui_option_t *dest)
         *dest++ = (rg_gui_option_t){0, _("USB drive mode"), NULL, RG_DIALOG_FLAG_NORMAL, &usbdrive_cb};
     if (usbpad_available())
         *dest++ = (rg_gui_option_t){0, _("USB gamepad"), NULL, RG_DIALOG_FLAG_NORMAL, &usbpad_cb};
-#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
-    *dest++ = (rg_gui_option_t){0, "Bench", NULL, RG_DIALOG_FLAG_NORMAL, &bench_cb};
-#endif
-    if (updater_can_install())
-        *dest++ = (rg_gui_option_t){0, _("Install update from card"), NULL, RG_DIALOG_FLAG_NORMAL, &install_update_cb};
+    *dest++ = (rg_gui_option_t){0, "System", NULL, RG_DIALOG_FLAG_NORMAL, &system_cb};
     #if defined(RG_ENABLE_NETWORKING) && RG_UPDATER_ENABLE
     *dest++ = (rg_gui_option_t){0, _("Check for updates"), NULL, RG_DIALOG_FLAG_NORMAL, &updater_cb};
     #endif
+    if (updater_can_install())
+        *dest++ = (rg_gui_option_t){0, _("Install update from card"), NULL, RG_DIALOG_FLAG_NORMAL, &install_update_cb};
+    *dest++ = (rg_gui_option_t){0, _("Build CRC cache"), NULL, RG_DIALOG_FLAG_NORMAL, &prebuild_cache_cb};
+#if defined(RG_SCREEN_SPEED_SELECTABLE) || defined(RG_STORAGE_SDMMC_TRIAL)
+    *dest++ = (rg_gui_option_t){0, "Bench", NULL, RG_DIALOG_FLAG_NORMAL, &bench_cb};
+#endif
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 

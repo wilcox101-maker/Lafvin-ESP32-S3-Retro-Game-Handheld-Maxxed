@@ -127,6 +127,11 @@ def build_app(app, device_type, with_profiling=False, no_networking=False, is_re
     args.append(f"-DRG_BUILD_RELEASE={1 if is_release else 0}")
     args.append(f"-DRG_ENABLE_PROFILING={1 if with_profiling else 0}")
     args.append(f"-DRG_ENABLE_NETWORKING={0 if no_networking else 1}")
+    # The target's sdkconfig, then what the target wants different in this app only (<app>.sdkconfig)
+    configs = [os.path.abspath(f"components/retro-go/targets/{device_type}/{name}") for name in ("sdkconfig", f"{app}.sdkconfig")]
+    configs = [path for path in configs if os.path.exists(path)]
+    if configs:
+        os.putenv("SDKCONFIG_DEFAULTS", ";".join(configs))
     with open("partitions.csv", "w") as f:
         f.write("# This table isn't used, it's just needed to avoid esp-idf build failures.\n")
         f.write("dummy, app, ota_0, 65536, 3145728\n")
@@ -199,8 +204,6 @@ if os.path.exists(f"components/retro-go/targets/{args.target}/env.py"):
         if os.getenv("IDF_TARGET") != prev_idf_target:
             IDF_TARGET = os.getenv("IDF_TARGET")
 
-if os.path.exists(f"components/retro-go/targets/{args.target}/sdkconfig"):
-    os.putenv("SDKCONFIG_DEFAULTS", os.path.abspath(f"components/retro-go/targets/{args.target}/sdkconfig"))
 os.putenv("IDF_TARGET", IDF_TARGET)
 
 command = args.command
