@@ -9,6 +9,10 @@
 #include "arcade.h"
 #include "z80.h"
 
+#ifndef Z80_BEGIN
+#define Z80_BEGIN(c, code) // Called with the first byte of every instruction
+#endif
+
 #define CF 0x01
 #define NF 0x02
 #define PF 0x04
@@ -564,6 +568,7 @@ void ARC_HOT z80_run(z80_t *c, int cycles)
             break;
         }
         uint8_t op = fetch(c);
+        Z80_BEGIN(c, op);
         c->r.r++;
     dispatch:
         switch (op)
