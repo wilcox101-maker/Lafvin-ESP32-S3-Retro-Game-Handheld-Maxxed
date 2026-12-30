@@ -753,18 +753,77 @@ static size_t get_dialog_items_count(const rg_gui_option_t *options)
     return opt - options;
 }
 
+// Breaks lines that are too long between two words; draw_text would do it in the middle of one. Free the result.
+static char *wrap_words(const char *text, int width)
+{
+    char *out = strdup(text);
+    if (!out)
+        return NULL;
+    const int monospace = gui.font->type == 0 ? gui.font->width : 0;
+    char *space = NULL; // the last space of this line, a place to break it
+    int x = 2, x_space = 0;
+    for (const char *ptr = out; *ptr;)
+    {
+        char *at = (char *)ptr;
+        const int chr = rg_utf8_decode(&ptr);
+        if (chr == '\n')
+        {
+            space = NULL;
+            x = 2;
+            continue;
+        }
+        x += monospace ?: get_glyph(NULL, gui.font, gui.font_height, chr);
+        if (chr == ' ')
+        {
+            space = at;
+            x_space = x;
+        }
+        else if (x > width && space)
+        {
+            *space = '\n';
+            space = NULL;
+            x = 2 + x - x_space;
+        }
+    }
+    return out;
+}
+
+static rg_rect_t draw_dialog(const char *title, const rg_gui_option_t *options, size_t options_count, int sel, bool measure);
+
 rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, size_t options_count, int sel) // const rg_rect_t *rect,
+{
+    // A question must be seen together with its answers. If a text that comes first doesn't fit above them it was
+    // scrolled away (kit, 1.0.20-beta: "Not signed", Yes, No, and nothing else), so it gets a smaller font instead.
+    static const int8_t smaller[RG_FONT_MAX] = {-1, RG_FONT_BASIC_8, RG_FONT_BASIC_12, -1, RG_FONT_DEJAVU_12, -1, RG_FONT_VERA_11};
+    const int font = gui.font_index;
+    if (options_count && options[0].flags == RG_DIALOG_FLAG_MESSAGE)
+    {
+        while (draw_dialog(title, options, options_count, sel, true).height > gui.screen_height * 97 / 100 && smaller[gui.font_index] >= 0)
+            rg_gui_use_font(smaller[gui.font_index]);
+    }
+    rg_rect_t rect = draw_dialog(title, options, options_count, sel, false);
+    rg_gui_use_font(font);
+    return rect;
+}
+
+// With measure nothing is drawn, and the height is what it would take without scrolling
+static rg_rect_t draw_dialog(const char *title, const rg_gui_option_t *options, size_t options_count, int sel, bool measure)
 {
     RG_ASSERT_ARG(options || options_count == 0);
 
+    // A dialog that starts with a text may take nearly the whole screen
+    const bool message = options_count && options[0].flags == RG_DIALOG_FLAG_MESSAGE && options[0].label && !options[0].value;
+
     const int sep_width = TEXT_RECT(": ", 0).width;
     const int font_height = gui.font_height;
-    const int max_box_width = 0.82f * gui.screen_width;
-    const int max_box_height = 0.82f * gui.screen_height;
+    const int max_box_width = (message ? 0.97f : 0.82f) * gui.screen_width;
+    const int max_box_height = (message ? 0.97f : 0.82f) * gui.screen_height;
     const int box_padding = 6;
     const int row_padding_y = 0; // now handled by draw_text
     const int row_padding_x = 8;
-    const int max_inner_width = max_box_width - sep_width - (row_padding_x + box_padding) * 2;
+    const int max_inner_width = max_box_width - (message ? 0 : sep_width) - (row_padding_x + box_padding) * 2;
+    char *wrapped = message ? wrap_words(options[0].label, max_inner_width) : NULL;
+#define LABEL(i) ((i) == 0 && wrapped ? wrapped : options[i].label)
 
     int box_x, box_y;
     int box_width = box_padding * 2;
@@ -784,7 +843,7 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
             continue;
         }
 
-        rg_rect_t label = TEXT_RECT(options[i].label, max_inner_width);
+        rg_rect_t label = TEXT_RECT(LABEL(i), max_inner_width);
         rg_rect_t value = {0};
 
         inner_width = RG_MAX(inner_width, label.width);
@@ -809,6 +868,11 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
     inner_width = RG_MIN(inner_width, max_box_width);
     col2_width = inner_width - col1_width - sep_width;
     box_width += inner_width + row_padding_x * 2;
+    if (measure)
+    {
+        free(wrapped);
+        return (rg_rect_t){0, 0, box_width, box_height};
+    }
     box_height = RG_MIN(box_height, max_box_height);
     box_x = (gui.screen_width - box_width) / 2;
     box_y = (gui.screen_height - box_height) / 2;
@@ -880,7 +944,7 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
         }
         else
         {
-            height = rg_gui_draw_text(xx, yy, inner_width, options[i].label, fg, bg, RG_TEXT_MULTILINE).height;
+            height = rg_gui_draw_text(xx, yy, inner_width, LABEL(i), fg, bg, RG_TEXT_MULTILINE).height;
         }
 
         rg_gui_draw_rect(x, yy, row_padding_x, height, 0, 0, bg);
@@ -922,6 +986,8 @@ rg_rect_t rg_gui_draw_dialog(const char *title, const rg_gui_option_t *options, 
         rg_gui_draw_rect(x + 2, y - 0, 2, 2, 0, 0, gui.style.scrollbar);
     }
 
+    free(wrapped);
+#undef LABEL
     return (rg_rect_t){box_x, box_y, box_width, box_height};
 }
 
@@ -2192,7 +2258,7 @@ static void btpad_learn_buttons(void)
             rg_btpad_set_button(key, __builtin_ctz(buttons) + 1);
     }
     rg_settings_commit();
-    rg_gui_alert(_("Bluetooth pad"), "Buttons saved. The direction pad\nand left stick need no setting up.");
+    rg_gui_alert(_("Bluetooth pad"), "Buttons saved. The direction pad and left stick need no setting up.");
 }
 
 static rg_gui_event_t btpad_learn_cb(rg_gui_option_t *option, rg_gui_event_t event)
@@ -2220,7 +2286,7 @@ static rg_gui_event_t btpad_pair_cb(rg_gui_option_t *option, rg_gui_event_t even
         if (count < 0)
             rg_gui_alert(_("Bluetooth pad"), "Switch Bluetooth pad on first.");
         else if (count == 0)
-            rg_gui_alert(_("Bluetooth pad"), "No Bluetooth LE pad found.\nPads that only speak the older\nBluetooth Classic cannot work.");
+            rg_gui_alert(_("Bluetooth pad"), "No Bluetooth LE pad found.\nPads that only speak the older Bluetooth Classic cannot work.");
         else
         {
             for (int i = 0; i < count; i++)

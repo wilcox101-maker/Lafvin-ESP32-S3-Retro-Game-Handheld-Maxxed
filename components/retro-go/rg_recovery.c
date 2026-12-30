@@ -123,7 +123,7 @@ bool rg_recovery_have_backup(void)
 
 void rg_recovery_backup_settings(void)
 {
-    if (!rg_gui_confirm("Back up settings", "Keeps your settings, favourites\nand Wi-Fi password in one file\non the card. An older backup\nis replaced.", true))
+    if (!rg_gui_confirm("Back up settings", "Keeps your settings, favourites and Wi-Fi password in one file on the card. An older backup is replaced.", true))
         return;
     rg_settings_commit();
     const char *error = rg_backup_make(BACKUP_FILE, RG_BASE_PATH_CONFIG, version(), now());
@@ -166,7 +166,7 @@ void rg_recovery_restore_settings(void)
 
 void rg_recovery_reset_settings(void)
 {
-    if (!rg_gui_confirm("Reset all settings", "Back to how the kit was at first.\nFavourites and Wi-Fi go too.\nGames and saves stay.\n\nA backup is made, Restore\nsettings can undo this.", false))
+    if (!rg_gui_confirm("Reset all settings", "Back to how the kit was at first?\nFavourites and Wi-Fi go too.\nGames and saves stay.\n\nA backup is made, Restore settings can undo this.", false))
         return;
     rg_settings_commit();
     if (rg_storage_exists(RG_BASE_PATH_CONFIG))
@@ -185,7 +185,7 @@ void rg_recovery_reset_settings(void)
 
 bool rg_recovery_allow_unsigned(void)
 {
-    return rg_gui_confirm("Not signed", "This file has no signature, so the\nkit can't tell who made it.\nInstall it only if you made it\nor trust where it comes from.\n\nGo on with it?", false);
+    return rg_gui_confirm("Not signed", "Install this file anyway? It has no signature, so the kit can't tell who made it.\n\nYes only if you made it or trust where it comes from.", false);
 }
 
 #ifdef HAVE_INSTALLER
@@ -249,7 +249,7 @@ static void install(const image_t *image)
     if (info.signature == RG_UPDATE_NOT_SIGNED && !rg_recovery_allow_unsigned())
         return;
     char message[220];
-    snprintf(message, sizeof(message), "Install %s?\nThe file is complete%s.\n%sGames, saves and settings stay.\n\nKeep the power on until it\nsays it is done.",
+    snprintf(message, sizeof(message), "Install %s?\nThe file is complete%s.\n%sGames, saves and settings stay.\n\nKeep the power on until it says it is done.",
              info.version, info.signature == RG_UPDATE_SIGNED ? " and genuine" : "",
              info.timestamp < RG_BUILD_TIME ? "It is older than the installed one.\n" : "");
     if (!rg_gui_confirm("Restore firmware", message, false))
@@ -275,7 +275,7 @@ void rg_recovery_restore_firmware(void)
     qsort(list.images, list.count, sizeof(image_t), &newest_first);
 
     if (list.count == 0)
-        rg_gui_alert("Restore firmware", "There is no firmware on the card.\nPut a firmware file (.img) in its\nfolder retro-go/firmware.");
+        rg_gui_alert("Restore firmware", "There is no firmware on the card.\nPut a firmware file (.img) in its folder retro-go/firmware.");
     for (int first = 0; first < list.count;)
     {
         entry_t entries[PER_PAGE + 1] = {0};
@@ -327,7 +327,7 @@ void rg_recovery_run(bool launcher_broken)
     if (launcher_broken)
     {
         rg_display_clear(C_BLACK);
-        rg_gui_alert("The launcher keeps crashing", "It crashed 3 times in a row, so the\nkit opened its recovery page.\nGames and saves are still there.\n\nTry a reset of the settings first,\nthen Restore firmware.");
+        rg_gui_alert("The launcher keeps crashing", "It crashed 3 times in a row, so the kit opened its recovery page. Games and saves are still there.\n\nTry a reset of the settings first, then Restore firmware.");
     }
 
     while (true)

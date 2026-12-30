@@ -256,7 +256,7 @@ static rg_gui_event_t bench_screen_cb(rg_gui_option_t *option, rg_gui_event_t ev
     {
         int next = mhz == 40 ? 80 : 40;
         char message[160];
-        snprintf(message, sizeof(message), "Start again with the screen at %d MHz?\nIf the picture is wrong, switch the\nboard off and on: it comes back at %d.", next, mhz);
+        snprintf(message, sizeof(message), "Start again with the screen at %d MHz?\nIf the picture is wrong, switch the board off and on: it comes back at %d.", next, mhz);
         if (rg_gui_confirm("Screen speed", message, false))
         {
             if (next == 40)
@@ -415,7 +415,7 @@ static rg_gui_event_t sleep_cb(rg_gui_option_t *option, rg_gui_event_t event)
     if (event == RG_DIALOG_ENTER)
     {
         rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
-        if (rg_gui_confirm(_("Sleep"), "The console sleeps until you\npress MENU.\n\nSleep now?", true))
+        if (rg_gui_confirm(_("Sleep"), "The console sleeps until you press MENU.\n\nSleep now?", true))
         {
             rg_settings_commit();
             rg_system_sleep();
@@ -431,7 +431,7 @@ static rg_gui_event_t shutdown_cb(rg_gui_option_t *option, rg_gui_event_t event)
     if (event == RG_DIALOG_ENTER)
     {
         rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
-        if (rg_gui_confirm("Shut down", "Saves settings and releases the\ncard. Only RESET or power\nstarts the console again.\n\nShut down now?", true))
+        if (rg_gui_confirm("Shut down", "Saves settings and releases the card. Only RESET or power starts the console again.\n\nShut down now?", true))
         {
             gui_save_config();
             rg_system_shutdown();
