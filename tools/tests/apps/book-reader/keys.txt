@@ -41,6 +41,15 @@ press DOWN
 press A
 wait 100
 shot menu-paper
+press DOWN
+hold LEFT 1500
+wait 100
+shot menu-dark
+hold RIGHT 1500
+press A
+press A
+wait 100
+shot menu-bright
 press B
 wait 100
 shot paper

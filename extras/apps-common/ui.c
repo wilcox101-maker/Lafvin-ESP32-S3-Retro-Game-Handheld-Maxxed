@@ -322,19 +322,49 @@ static void panel(int x, int y, int width, int height)
     ui_frame(x, y, width, height, ui_color.accent);
 }
 
+int ui_turn(int value, int count, int step)
+{
+    return (value + (step < 0 ? count - 1 : 1)) % count;
+}
+
+void ui_change_light(int step)
+{
+    if (step < 0)
+        ui_light = ui_light > 10 ? (ui_light - 1) / 10 * 10 : 4;
+    else if (ui_light < 100)
+        ui_light = ui_light / 10 * 10 + 10;
+    else if (step > 1)
+        ui_light = 10;
+    plat_light(ui_light);
+}
+
 int ui_menu(const char *title, const char *const *items, int count, int selected)
 {
+    int step;
+    return ui_menu_set(title, items, count, selected, 0, &step);
+}
+
+int ui_menu_set(const char *title, const char *const *items, int count, int selected, uint32_t settings, int *step)
+{
     const int line = ui_font_height(ui_font) + 4, most = 200 / line - 1, shown = count < most ? count : most;
+    static int kept; // the width before a step, so that the box doesn't jump with the length of a value
     int width = ui_width(ui_font_title, title) + 24, first = 0, result = -1;
     for (int i = 0; i < count; i++)
-        if (ui_width(ui_font, items[i]) + 32 > width)
-            width = ui_width(ui_font, items[i]) + 32;
+    {
+        const int wanted = ui_width(ui_font, items[i]) + (settings >> i & 1 ? 64 : 32);
+        if (wanted > width)
+            width = wanted;
+    }
     if (width < 160)
         width = 160;
     if (width > 304)
         width = 304;
+    if (width < kept)
+        width = kept;
+    kept = 0;
     const int height = (shown + 1) * line + 14, x = (KIT_WIDTH - width) / 2, y = (KIT_HEIGHT - height) / 2;
 
+    *step = 0;
     keep_page();
     if (selected < 0 || selected >= count)
         selected = 0;
@@ -348,11 +378,13 @@ int ui_menu(const char *title, const char *const *items, int count, int selected
         ui_text_fit(ui_font_title, x + 12, y + 4, width - 24, ui_color.title, title);
         for (int i = 0; i < shown; i++)
         {
-            const bool marked = first + i == selected;
+            const bool marked = first + i == selected, setting = settings >> (first + i) & 1;
             const int top = y + 8 + (i + 1) * line;
             if (marked)
                 ui_box(x + 4, top, width - 8, line, ui_color.mark);
-            ui_text_fit(ui_font, x + 12, top + 2, width - 24, marked ? ui_color.mark_text : ui_color.text, items[first + i]);
+            ui_text_fit(ui_font, x + 12, top + 2, width - (setting ? 56 : 24), marked ? ui_color.mark_text : ui_color.text, items[first + i]);
+            if (marked && setting)
+                ui_text(ui_font, x + width - 12 - ui_width(ui_font, "< >"), top + 2, ui_color.mark_text, "< >");
         }
         if (first > 0)
             ui_text(ui_font, x + width - 14, y + 6, ui_color.dim, "-");
@@ -364,6 +396,13 @@ int ui_menu(const char *title, const char *const *items, int count, int selected
             selected = (selected + count - 1) % count;
         else if (keys & KIT_DOWN)
             selected = (selected + 1) % count;
+        else if (settings >> selected & 1 && keys & (KIT_LEFT | KIT_RIGHT | KIT_A))
+        {
+            kept = width;
+            *step = keys & KIT_LEFT ? -1 : keys & KIT_RIGHT ? 1 : 2;
+            memcpy(ui_screen, behind, KIT_WIDTH * KIT_HEIGHT * 2); // not shown: the menu comes back at once
+            return selected;
+        }
         else if (keys & KIT_LEFT)
             selected = selected > shown ? selected - shown : 0;
         else if (keys & KIT_RIGHT)

@@ -15,10 +15,12 @@
 #define APP_DATA CARD "/retro-go/app-data"
 int64_t plat_ms(void);                  // since the start, never jumps
 time_t plat_time(void);                 // the clock on the wall
+int64_t plat_time_ms(void);             // the same in thousandths of a second
 void plat_set_time(time_t now);
 void plat_delay(int ms);
 uint32_t plat_buttons(void);
 void plat_show(const uint16_t *screen);
+void plat_show_part(const uint16_t *screen, int x, int y, int width, int height); // the rest stays as it was sent
 void plat_light(int percent);
 void plat_sound(const int16_t *samples, size_t frames, int volume);
 bool plat_card_space(uint64_t *total, uint64_t *free);
@@ -67,6 +69,12 @@ void ui_release(void);  // waits until no button is held
 
 // These draw over the page and put it back. -1 when left with B, MENU or UI_BREAK.
 int ui_menu(const char *title, const char *const *items, int count, int selected);
+// A menu with settings in it: bit n of `settings` is set for a row whose value changes in place. There LEFT, RIGHT and A
+// return the row with *step -1, 1 or 2 (A: on, and round at the end); every other choice has step 0. After a step the
+// caller changes the value, draws its page without ui_present(), and opens the menu again: to the player it never closed.
+int ui_menu_set(const char *title, const char *const *items, int count, int selected, uint32_t settings, int *step);
+int ui_turn(int value, int count, int step);    // the next of `count` choices, for such a step
+void ui_change_light(int step);                 // the screen's light, 4 to 100 %; stops at the ends except on A
 bool ui_ask(const char *title, const char *text, const char *yes); // starts on "No"
 void ui_tell(const char *title, const char *text);
 void ui_busy(const char *what, int percent); // percent -1: no bar

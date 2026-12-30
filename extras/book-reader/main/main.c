@@ -363,7 +363,6 @@ static void draw_page(void)
     const int width = ui_width(ui_font, text), y = KIT_HEIGHT - 1 - ui_font_height(ui_font);
     ui_text(ui_font, KIT_WIDTH - LEFT - width, y, faint, text);
     ui_text_fit(ui_font, LEFT, y, KIT_WIDTH - 2 * LEFT - width - 10, faint, chapter_title());
-    ui_present();
 }
 
 // ---- Menus ----
@@ -406,18 +405,18 @@ static bool go_to(void)
 
 enum {STAY, LIBRARY, LEAVE};
 
-static int menu(void)
+static int use_menu(void)
 {
     static const char *const sizes[] = {"Letters: small", "Letters: medium", "Letters: large"};
     static const char *const color_names[] = {"Colours: as the launcher", "Colours: light", "Colours: night"};
-    int row = 0;
+    int row = 0, step;
     while (true)
     {
         char light[24];
         snprintf(light, sizeof(light), "Light: %d %%", ui_light);
-        const char *const all[] = {"Chapters", "Go to ...", sizes[set.size], color_names[set.color], light, "Close the book", "Back to the launcher"};
+        const char *const all[] = {"Chapters", "Go to ...", sizes[set.size], color_names[set.color], light, "Close the book", "Exit"};
         const int hidden = now.book->chapters ? 0 : 1; // no list of chapters, no line for it
-        row = ui_menu(now.book->title, all + hidden, 7 - hidden, row);
+        row = ui_menu_set(now.book->title, all + hidden, 7 - hidden, row, (1 << 2 | 1 << 3 | 1 << 4) >> hidden, &step);
         switch (row < 0 ? -1 : row + hidden)
         {
         case 0:
@@ -429,16 +428,15 @@ static int menu(void)
                 return STAY;
             break;
         case 2:
-            set.size = (set.size + 1) % 3;
+            set.size = ui_turn(set.size, 3, step);
             open_at(now.pages[now.page].start);
             break;
         case 3:
-            set.color = (set.color + 1) % COLORS;
+            set.color = ui_turn(set.color, COLORS, step);
             choose_colors();
             break;
         case 4:
-            ui_light = ui_light >= 100 ? 10 : ui_light / 10 * 10 + 10;
-            plat_light(ui_light);
+            ui_change_light(step);
             break;
         case 5:
             return LIBRARY;
@@ -448,8 +446,15 @@ static int menu(void)
             return STAY;
         }
         draw_page();
-        save_settings();
     }
+}
+
+static int menu(void)
+{
+    const int size = set.size, color = set.color, choice = use_menu();
+    if (size != set.size || color != set.color) // once, not at every step
+        save_settings();
+    return choice;
 }
 
 // ---- Reading ----
@@ -488,6 +493,7 @@ static bool read_book(const char *path) // true: leave the app
     while (open)
     {
         draw_page();
+        ui_present();
         if (now.damaged && !told)
         {
             told = true;
@@ -664,7 +670,7 @@ void kit_main(void)
             keys = ui_list(top ? "Books" : strrchr(shelf.path, '/') + 1, right, top ? "A open   OPTION light/dark   MENU" : "A open   B back   OPTION light/dark", rows, &row, shelf_row, NULL);
         else
         {
-            ui_page(top ? "Books" : strrchr(shelf.path, '/') + 1, NULL, top ? "MENU leave" : "B back   MENU leave");
+            ui_page(top ? "Books" : strrchr(shelf.path, '/') + 1, NULL, top ? "MENU exit" : "B back   MENU exit");
             ui_text_wrap(ui_font, 16, 60, 288, ui_color.text,
                 "No books here yet.\n\nPut EPUB books or text files (.epub, .txt) into the folder \"books\" on the card. "
                 "Thousands of free ones are at gutenberg.org and standardebooks.org.");
@@ -675,7 +681,7 @@ void kit_main(void)
             light_or_dark();
         else if (keys & KIT_MENU)
         {
-            const char *const items[] = {"Back to the launcher"};
+            const char *const items[] = {"Exit"};
             if (ui_menu("Book reader", items, 1, 0) == 0)
                 break;
         }

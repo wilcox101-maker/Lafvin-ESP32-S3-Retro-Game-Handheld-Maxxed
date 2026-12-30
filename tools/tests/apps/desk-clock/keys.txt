@@ -5,6 +5,11 @@ shot clock
 press OPTION
 wait 100
 shot analog
+# the second hand between two seconds
+wait 250
+shot sweep1
+wait 250
+shot sweep2
 press OPTION
 wait 100
 shot segments
@@ -77,6 +82,23 @@ press LEFT
 press MENU
 press DOWN
 press A
+# the menu stays open while its settings change, and the page and the light follow
+wait 100
+shot menu-twelve
+press DOWN
+press DOWN
+press DOWN
+press RIGHT
+press RIGHT
+wait 100
+shot menu-light
+press LEFT
+press UP
+press A
+wait 100
+shot menu-face
+press LEFT
+press B
 wait 100
 shot twelve
 press OPTION
@@ -111,10 +133,14 @@ wait 25000
 shot night
 press A
 wait 100
+# with the timer running it asks before it ends
+press START
+press START
+press A
 press MENU
 press UP
 press A
 wait 100
-shot leave
+shot exit
 press UP
 press A
