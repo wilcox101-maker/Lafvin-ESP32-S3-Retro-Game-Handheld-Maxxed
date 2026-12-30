@@ -94,5 +94,6 @@ The project's name is the app's id. `kit_main()` is the app's own start, and ret
 ## Tests
 
 - `tools/tests/test_extras.c`, on a PC: list rules, damaged files, and a power cut after every single write.
-- `tools/lafvin/store_qemu.sh`, in the chip emulator: copy and start, start without a copy, a crashing app, a damaged
+- `tools/lafvin/store_qemu.sh`, in the chip emulator: the list and an app over TLS from a stand-in for GitHub, with a wrong
+  server, a missing, an empty and a cut list, and a wrong file; then copy and start, start without a copy, a crashing app, a damaged
   file. The emulator has no screen, sound, buttons, card or Wi-Fi.

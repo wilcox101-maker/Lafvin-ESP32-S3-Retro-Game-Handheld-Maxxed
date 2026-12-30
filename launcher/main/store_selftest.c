@@ -1,13 +1,21 @@
-// STORETEST=1 at build time: extra apps start themselves, one step per start of the launcher, and the results go to
-// the serial port. For tools/lafvin/store_qemu.sh, never in a build for a kit.
+// STORETEST=1 at build time: an extra app is downloaded, installed and started without a button, one step per start of
+// the launcher, and the results go to the serial port. For tools/lafvin/store_qemu.sh, never in a build for a kit.
 #ifdef STORE_SELFTEST
 #include <rg_system.h>
+#include <esp_eth.h>
+#include <esp_event.h>
+#include <esp_heap_caps.h>
+#include <esp_netif.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "store.h"
 
 #define STEP_PATH RG_BASE_PATH "/apps/step.txt"
 #define APP_PATH  RG_BASE_PATH "/apps/kit-test.bin"
+#define SERVER    "https://10.0.2.2:"
 
 static void flip_byte(void)
 {
@@ -27,10 +35,87 @@ static void step_done(int step)
     fclose(fp);
 }
 
+static void got_ip(void *up, esp_event_base_t base, int32_t id, void *data)
+{
+    xSemaphoreGive((SemaphoreHandle_t)up);
+}
+
+// QEMU has no Wi-Fi, but a network card
+static void connect_cable(void)
+{
+    SemaphoreHandle_t up = xSemaphoreCreateBinary();
+    esp_netif_init();
+    esp_event_loop_create_default();
+    const esp_netif_config_t netif_config = ESP_NETIF_DEFAULT_ETH();
+    const eth_mac_config_t mac_config = ETH_MAC_DEFAULT_CONFIG();
+    eth_phy_config_t phy_config = ETH_PHY_DEFAULT_CONFIG();
+    phy_config.autonego_timeout_ms = 100;
+    const esp_eth_config_t config = ETH_DEFAULT_CONFIG(esp_eth_mac_new_openeth(&mac_config), esp_eth_phy_new_dp83848(&phy_config));
+    esp_eth_handle_t handle;
+    ESP_ERROR_CHECK(esp_eth_driver_install(&config, &handle));
+    esp_netif_attach(esp_netif_new(&netif_config), esp_eth_new_netif_glue(handle));
+    esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, got_ip, up);
+    esp_eth_start(handle);
+    if (!xSemaphoreTake(up, pdMS_TO_TICKS(20000)))
+        printf("STORETEST no network\n");
+}
+
+static void print_memory(const char *when)
+{
+    printf("STORETEST fast memory %s: %d KB free, largest piece %d KB, never below %d KB\n", when,
+           (int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024,
+           (int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024,
+           (int)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024);
+}
+
+// Takes fast memory until only this much is left, as Wi-Fi and the kit's drivers do on the kit
+static void fill_memory(int free_kb, int largest_kb)
+{
+    while ((int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) > largest_kb * 1024 &&
+           heap_caps_malloc(4096, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA))
+        ;
+    while ((int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) > free_kb * 1024 &&
+           heap_caps_malloc(1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA))
+        ;
+}
+
+static void list(const char *what, const char *url)
+{
+    int count = 0;
+    const char *error = store_fetch_list(url, &count);
+    if (error)
+        printf("STORETEST list, %s: %s\n", what, error);
+    else
+        printf("STORETEST list, %s: %d apps\n", what, count);
+}
+
+static void downloads(void)
+{
+    const char *error;
+    connect_cable();
+#if STORE_FREE_KB
+    print_memory("at the start");
+    fill_memory(STORE_FREE_KB, STORE_LARGEST_KB);
+#endif
+    print_memory("before");
+    list("missing", SERVER "8443/none.json");
+    list("no server", SERVER "8445/apps.json");
+    list("wrong certificate", SERVER "8444/apps.json");
+    list("cut short", SERVER "8443/short.json");
+    list("empty", SERVER "8443/empty.json");
+    list("good", RG_EXTRAS_LIST_URL);
+    error = store_fetch_app("other");
+    printf("STORETEST install, not the listed file: %s\n", error ?: "INSTALLED");
+    error = store_fetch_app("kit-test");
+    printf("STORETEST install: %s\n", error ?: "ok");
+    print_memory("after");
+}
+
 void store_selftest(void)
 {
     static const char *const games[] = {"/sd/roms/test/Spiel \xC3\xA4.bin", "", "crash"};
     int step = 0;
+    const char *error;
     FILE *fp = fopen(STEP_PATH, "r");
     if (fp)
     {
@@ -38,28 +123,35 @@ void store_selftest(void)
         fclose(fp);
     }
     printf("STORETEST step %d, installed: %s\n", step, store_get_installed(0) ? store_get_installed(0)->id : "none");
-    if (step == 3)
+    if (step == 0)
     {
-        const char *error = store_prepare_app("nothing", "");
+        downloads();
+    }
+    else if (step <= 3)
+    {
+        const int64_t start = rg_system_timer();
+        error = store_prepare_app("kit-test", games[step - 1]);
+        printf("STORETEST ready after %d ms: %s\n", (int)((rg_system_timer() - start) / 1000), error ?: "ok");
+        step_done(step);
+        if (!error)
+            rg_system_switch_app(EXTRAS_PARTITION, NULL, NULL, 0);
+    }
+    else if (step == 4)
+    {
+        error = store_prepare_app("nothing", "");
         printf("STORETEST unknown app: %s\n", error ?: "STARTED");
         flip_byte();
         error = store_prepare_app("kit-test", "");
         printf("STORETEST damaged app: %s\n", error ?: "STARTED");
         flip_byte();
-        step_done(step);
-        rg_system_restart();
     }
-    if (step >= 4)
+    else
     {
-        const char *error = store_prepare_app("kit-test", "");
+        error = store_prepare_app("kit-test", "");
         printf("STORETEST repaired app: %s\nSTORETEST done\n", error ?: "started");
         return;
     }
-    const int64_t start = rg_system_timer();
-    const char *error = store_prepare_app("kit-test", games[step]);
-    printf("STORETEST ready after %d ms: %s\n", (int)((rg_system_timer() - start) / 1000), error ?: "ok");
     step_done(step);
-    if (!error)
-        rg_system_switch_app(EXTRAS_PARTITION, NULL, NULL, 0);
+    rg_system_restart();
 }
 #endif

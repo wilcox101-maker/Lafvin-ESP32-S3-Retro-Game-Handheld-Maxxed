@@ -10,4 +10,8 @@ void store_start_app(const char *id, const char *game); // game: a path, or NULL
 
 // Everything store_start_app does up to the restart. NULL when the app starts next, otherwise the reason.
 const char *store_prepare_app(const char *id, const char *game);
+// Read a list from an address, and install an app that is in the list. NULL when it worked, otherwise the reason.
+const char *store_fetch_list(const char *url, int *count);
+const char *store_fetch_app(const char *id);
+
 void store_selftest(void); // STORETEST=1 builds only

@@ -172,8 +172,10 @@ static const char *download(const char *url, const char *path, uint32_t max, con
     uint32_t received = 0;
     int len = 0;
 
+#ifndef STORE_SELFTEST // there it is a cable
     if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
         return "Wi-Fi is not connected.\nSwitch it on under Options > Wi-Fi.";
+#endif
     rg_gui_draw_message("Connecting...");
     rg_http_req_t *req = rg_network_http_open(url, NULL);
     if (!req)
@@ -210,45 +212,37 @@ static const char *download(const char *url, const char *path, uint32_t max, con
     return error;
 }
 
-static void refresh_list(tab_t *tab)
+const char *store_fetch_list(const char *url, int *count)
 {
     static const char *const temp = APPS_PATH "/list.tmp";
     extra_t *fresh = calloc(EXTRAS_MAX, sizeof(extra_t));
-    const char *error = "Out of memory.";
-    int count = -1;
+    const char *error;
 
+    if (!fresh)
+        return "Out of memory.";
     rg_storage_mkdir(APPS_PATH);
-    if (fresh && !(error = download(RG_EXTRAS_LIST_URL, temp, EXTRAS_LIST_MAX, "Reading the list")))
-        count = read_list(temp, fresh, EXTRAS_MAX, &error);
-    gui_redraw();
-    if (count >= 0)
+    if (!(error = download(url, temp, EXTRAS_LIST_MAX, "Reading the list")))
+        *count = read_list(temp, fresh, EXTRAS_MAX, &error);
+    if (!error)
     {
         // Only a list that can be read replaces the old one
         remove(LIST_PATH);
         rename(temp, LIST_PATH);
         memcpy(store->listed, fresh, EXTRAS_MAX * sizeof(extra_t));
-        store->listed_count = count;
-        fill_tab(tab);
-        if (count == 0)
-            rg_gui_alert("Apps", "The list is empty for now.");
+        store->listed_count = *count;
     }
     else
-    {
         remove(temp);
-        rg_gui_alert("Apps", error);
-    }
     free(fresh);
+    return error;
 }
 
-static void install(tab_t *tab, const extra_t *app)
+const char *store_fetch_app(const char *id)
 {
-    char temp[RG_PATH_MAX + 1], path[RG_PATH_MAX + 1], note[RG_PATH_MAX + 1], message[400];
-    const bool games = app->folder[0];
-    snprintf(message, sizeof(message), "%s %s\n\nNot part of this firmware, with a\nlicence of its own:\n%s\n\nDownload %d KB and install it?",
-             app->name, app->version, app->licence, (int)(app->size / 1024));
-    if (!rg_gui_confirm("Install", message, true))
-        return;
-
+    char temp[RG_PATH_MAX + 1], path[RG_PATH_MAX + 1], note[RG_PATH_MAX + 1];
+    const extra_t *app = find(store->listed, store->listed_count, id);
+    if (!app)
+        return "The app is not in the list.";
     app_path(temp, app->id, "tmp");
     app_path(path, app->id, "bin");
     app_path(note, app->id, "json");
@@ -267,25 +261,48 @@ static void install(tab_t *tab, const extra_t *app)
     }
     if (error)
         remove(temp);
+    find_installed();
+    return error;
+}
+
+static void refresh_list(tab_t *tab)
+{
+    int count = 0;
+    const char *error = store_fetch_list(RG_EXTRAS_LIST_URL, &count);
+    fill_tab(tab);
+    gui_redraw();
+    if (error || count == 0)
+        rg_gui_alert("Apps", error ?: "The list is empty for now.");
+}
+
+static void install(tab_t *tab, const extra_t *listed)
+{
+    char message[400];
+    const extra_t app = *listed; // the rows are made anew below
+    snprintf(message, sizeof(message), "%s %s\n\nNot part of this firmware, with a\nlicence of its own:\n%s\n\nDownload %d KB and install it?",
+             app.name, app.version, app.licence, (int)(app.size / 1024));
+    if (!rg_gui_confirm("Install", message, true))
+        return;
+
+    const char *error = store_fetch_app(app.id);
+    fill_tab(tab);
     gui_redraw();
     if (error)
     {
         rg_gui_alert("Not installed", error);
         return;
     }
-    if (games)
+    if (app.folder[0])
     {
         char folder[RG_PATH_MAX + 1];
-        snprintf(folder, sizeof(folder), RG_BASE_PATH_ROMS "/%s", app->folder);
+        snprintf(folder, sizeof(folder), RG_BASE_PATH_ROMS "/%s", app.folder);
         rg_storage_mkdir(folder);
-        snprintf(message, sizeof(message), "%s is installed.\nPut your own games in roms/%s.\nThe launcher starts again now.", app->name, app->folder);
+        snprintf(message, sizeof(message), "%s is installed.\nPut your own games in roms/%s.\nThe launcher starts again now.", app.name, app.folder);
         rg_gui_alert("Installed", message);
         gui_save_config();
         rg_system_restart(); // tabs are only made at the start
     }
-    find_installed();
-    fill_tab(tab);
-    rg_gui_alert("Installed", app->name);
+    rg_gui_alert("Installed", app.name);
 }
 #endif
 

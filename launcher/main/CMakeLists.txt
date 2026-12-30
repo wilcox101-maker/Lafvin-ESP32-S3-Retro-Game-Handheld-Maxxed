@@ -5,7 +5,10 @@ rg_setup_compile_options(-O2 -Wno-error=format -Wno-error=char-subscripts)
 
 # STORETEST=1: extra apps start themselves and the results go to the serial port (store_selftest.c)
 if("$ENV{STORETEST}" STREQUAL "1")
-    component_compile_options(-DSTORE_SELFTEST)
+    set(STORE_MEMORY "$ENV{STORE_FREE_KB}+0" "$ENV{STORE_LARGEST_KB}+0") # an empty one becomes 0
+    list(GET STORE_MEMORY 0 STORE_FREE)
+    list(GET STORE_MEMORY 1 STORE_LARGEST)
+    component_compile_options(-DSTORE_SELFTEST "-DSTORE_FREE_KB=(${STORE_FREE})" "-DSTORE_LARGEST_KB=(${STORE_LARGEST})")
 endif()
 
 # add_custom_command(OUTPUT images.c
