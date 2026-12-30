@@ -1,8 +1,10 @@
-// The surround of the table: see surround.h. All drawn from sums; nothing in it comes from the game's own art except the
-// tint, which is the table's average colour.
+// The surround of the table: see surround.h. All drawn from sums; nothing in it comes from the game's own art.
 // Copyright (C) 2026 wilcox101-maker. Licence: MIT, as the engine (see LICENSE).
 #include "pch.h"
 #include "surround.h"
+#include <array>
+#include "GroupData.h"
+#include "pb.h"
 
 gdrv_bitmap8* surround::picture = nullptr;
 
@@ -12,7 +14,9 @@ struct edge_line
 	float at(float y) const { return base + slope * y; }
 };
 static edge_line left_side, right_side;
-static float tint[3];
+// Brown wood, and the light on its edges. (The first version took the table's average colour: dark red on Dragon's
+// Keep, purple on Space Cadet. On the kit that did not look like wood.)
+static const float wood[3] = {0.80f, 0.47f, 0.20f}, shine[3] = {1.0f, 0.82f, 0.58f};
 static int screen_h;
 
 static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -65,31 +69,35 @@ ColorRgba surround::colour(int x, int y)
 	ColorRgba c{};
 	uint8_t v[3];
 	for (int i = 0; i < 3; i++)
-		v[i] = static_cast<uint8_t>(255 * clamp01(tint[i] * t + white));
+		v[i] = static_cast<uint8_t>(255 * clamp01(wood[i] * t + shine[i] * white));
 	c.rgba.Red = v[0], c.rgba.Green = v[1], c.rgba.Blue = v[2];
 	return c;
 }
 
-// The palette's nearest colour, remembered for each step of 8
-static uint8_t nearest(int r, int g, int b, std::vector<int16_t>& known)
+// The palette entries that none of the table's pictures use. There are always some: Windows keeps 1-9 and 246-254 for
+// itself, so the game's artists had to leave them alone.
+static std::vector<uint8_t> free_colours()
 {
-	r = std::max(0, std::min(r, 255)) >> 3, g = std::max(0, std::min(g, 255)) >> 3, b = std::max(0, std::min(b, 255)) >> 3;
-	auto& found = known[r << 10 | g << 5 | b];
-	if (found < 0)
-	{
-		int best = 1 << 30;
-		for (int i = 0; i < 256; i++)
+	bool used[256]{};
+	used[0] = used[255] = true; // black, and "nothing here"
+	for (const auto group : pb::record_table->Groups)
+		for (int i = 0; i <= 2; i++)
 		{
-			auto c = gdrv::current_palette[i].rgba;
-			int dr = c.Red - (r * 8 + 4), dg = c.Green - (g * 8 + 4), db = c.Blue - (b * 8 + 4);
-			int miss = dr * dr * 2 + dg * dg * 4 + db * db;
-			// 255 without depth means "nothing here" to zdrv::paint
-			if (i != 255 && miss < best)
-				best = miss, found = static_cast<int16_t>(i);
+			auto bmp = group->GetBitmap(i);
+			if (!bmp || bmp->BitmapType == BitmapTypes::None)
+				continue;
+			for (int y = 0; y < bmp->Height; y++)
+				for (int x = 0; x < bmp->Width; x++)
+					used[bmp->BmpBufPtr1[y * bmp->Stride + x]] = true;
 		}
-	}
-	return static_cast<uint8_t>(found);
+	std::vector<uint8_t> found;
+	for (int i = 0; i < 256; i++)
+		if (!used[i])
+			found.push_back(static_cast<uint8_t>(i));
+	return found;
 }
+
+static int brightness(ColorRgba c) { return c.rgba.Red * 2 + c.rgba.Green * 4 + c.rgba.Blue; }
 
 void surround::draw(gdrv_bitmap8* screen, gdrv_bitmap8* table, zmap_header_type* depth)
 {
@@ -120,24 +128,15 @@ void surround::draw(gdrv_bitmap8* screen, gdrv_bitmap8* table, zmap_header_type*
 		visit(at.first, at.second - 1), visit(at.first, at.second + 1);
 	}
 
-	// The table's two sides and its average colour
+	// The table's two sides
 	std::vector<int> left(h, w), right(h, w);
-	float sum[3] = {1, 1, 1};
 	for (int y = 0; y < h; y++)
 		for (int x = 0; x < w; x++)
 			if (!mark(x, y))
-			{
-				left[y] = std::min(left[y], x);
-				right[y] = std::min(right[y], -x);
-				auto c = gdrv::current_palette[pixel(x, y)].rgba;
-				sum[0] += c.Red, sum[1] += c.Green, sum[2] += c.Blue;
-			}
+				left[y] = std::min(left[y], x), right[y] = std::min(right[y], -x);
 	left_side = lean_on(left);
 	right_side = lean_on(right);
 	right_side = {-right_side.base, -right_side.slope};
-	float most = std::max(sum[0], std::max(sum[1], sum[2])), least = std::min(sum[0], std::min(sum[1], sum[2]));
-	for (int i = 0; i < 3; i++)
-		tint[i] = 0.35f + 0.65f * (sum[i] - least) / (most - least + 1), tint[i] *= 0.8f;
 
 	// The panel's box on the screen: the surround stays out of it
 	int x0 = screen->Width, x1 = -1, y0 = screen->Height, y1 = -1;
@@ -146,8 +145,58 @@ void surround::draw(gdrv_bitmap8* screen, gdrv_bitmap8* table, zmap_header_type*
 			if (screen->BmpBufPtr1[y * screen->Stride + x])
 				x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
 
-	std::vector<int16_t> known(32 * 32 * 32, -1);
-	// Few of the palette's colours are this dim, so what one dot gets wrong is passed on to its neighbours
+	// The game's own colours hold hardly any dim browns, so the entries it leaves free become shades of the wood: the
+	// surround's brightness cut into equal steps, each the average of what falls in it
+	auto shades = free_colours();
+	int steps = static_cast<int>(shades.size());
+	if (!steps)
+		return;
+	auto outside_at = [&](int x, int y)
+	{
+		return !(x >= x0 && x <= x1 && y >= y0 && y <= y1) && (x >= w || y >= h || mark(x, y));
+	};
+	// Every third dot of every third row is plenty for this
+	int least = 1 << 30, most = 0;
+	for (int y = 0; y < screen->Height; y += 3)
+		for (int x = 0; x < screen->Width; x += 3)
+			if (outside_at(x, y))
+			{
+				int b = brightness(colour(x, y));
+				least = std::min(least, b), most = std::max(most, b);
+			}
+	auto step_of = [&](int b) { return clamp01(static_cast<float>(b - least) / (most - least + 1)) * steps; };
+	std::vector<std::array<int, 4>> sums(steps);
+	for (int y = 0; y < screen->Height; y += 3)
+		for (int x = 0; x < screen->Width; x += 3)
+			if (outside_at(x, y))
+			{
+				auto c = colour(x, y);
+				auto& s = sums[std::min(static_cast<int>(step_of(brightness(c))), steps - 1)];
+				s[0] += c.rgba.Red, s[1] += c.rgba.Green, s[2] += c.rgba.Blue, s[3]++;
+			}
+	for (int i = 0; i < steps; i++)
+	{
+		auto& c = gdrv::current_palette[shades[i]];
+		int n = std::max(sums[i][3], 1);
+		c.rgba.Red = static_cast<uint8_t>(sums[i][0] / n), c.rgba.Green = static_cast<uint8_t>(sums[i][1] / n);
+		c.rgba.Blue = static_cast<uint8_t>(sums[i][2] / n), c.rgba.Alpha = 0xFF;
+		gdrv::opaque[shades[i]] = true;
+	}
+	auto nearest = [&](const int* want)
+	{
+		int best = 1 << 30;
+		uint8_t found = shades[0];
+		for (int i = 0; i < steps; i++)
+		{
+			auto c = gdrv::current_palette[shades[i]].rgba;
+			int dr = c.Red - want[0], dg = c.Green - want[1], db = c.Blue - want[2];
+			int miss = dr * dr * 2 + dg * dg * 4 + db * db;
+			if (sums[i][3] && miss < best)
+				best = miss, found = shades[i];
+		}
+		return found;
+	};
+	// What one dot gets wrong is passed on to its neighbours, so that the steps do not show
 	std::vector<int16_t> owed((screen->Width + 2) * 3), next(owed.size());
 	for (int y = 0; y < screen->Height; y++)
 	{
@@ -156,7 +205,7 @@ void surround::draw(gdrv_bitmap8* screen, gdrv_bitmap8* table, zmap_header_type*
 		for (int x = 0; x < screen->Width; x++)
 		{
 			bool panel = x >= x0 && x <= x1 && y >= y0 && y <= y1;
-			bool outside = !panel && (x >= w || y >= h || mark(x, y));
+			bool outside = outside_at(x, y);
 			// The panel is kept too: a loaded game is drawn again from this picture
 			mark(x, y) = panel ? screen->BmpBufPtr1[y * screen->Stride + x] : 0;
 			if (!outside)
@@ -164,7 +213,7 @@ void surround::draw(gdrv_bitmap8* screen, gdrv_bitmap8* table, zmap_header_type*
 			auto c = colour(x, y).rgba;
 			auto here = &owed[(x + 1) * 3], below = &next[(x + 1) * 3];
 			int want[3] = {c.Red + here[0] / 16, c.Green + here[1] / 16, c.Blue + here[2] / 16};
-			uint8_t best = nearest(want[0], want[1], want[2], known);
+			uint8_t best = nearest(want);
 			auto got = gdrv::current_palette[best].rgba;
 			int miss[3] = {want[0] - got.Red, want[1] - got.Green, want[2] - got.Blue};
 			for (int i = 0; i < 3; i++)
