@@ -68,7 +68,7 @@ void p8_port_wait_until(int64_t time)
 
 // ------------------------------------------------------------------ screen
 
-// PICO-8's 32 colours (CC0, pico-8.com's FAQ), as 0xRRGGBB
+// PICO-8's 32 colours (CC0: lexaloffle.com/pico-8.php?page=faq), as 0xRRGGBB
 static const uint32_t colours[32] = {
     0x000000, 0x1d2b53, 0x7e2553, 0x008751, 0xab5236, 0x5f574f, 0xc2c3c7, 0xfff1e8,
     0xff004d, 0xffa300, 0xffec27, 0x00e436, 0x29adff, 0x83769c, 0xff77a8, 0xffccaa,

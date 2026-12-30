@@ -38,6 +38,8 @@ FONT57 = {  # 5 wide, 7 high
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
     "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
     "6": ["01110", "10000", "10000", "11110", "10001", "10001", "01110"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
     " ": ["00000"] * 7,
 }
 FONT35 = {  # 3 wide, 5 high
@@ -50,6 +52,7 @@ FONT35 = {  # 3 wide, 5 high
     "G": ["111", "100", "101", "101", "111"], "I": ["111", "010", "010", "010", "111"],
     "L": ["100", "100", "100", "100", "111"], "M": ["101", "111", "111", "101", "101"], "N": ["111", "101", "101", "101", "101"],
     "O": ["111", "101", "101", "101", "111"], "P": ["111", "101", "111", "100", "100"],
+    "R": ["110", "101", "110", "101", "101"],
     "S": ["111", "100", "111", "001", "111"], "H": ["101", "101", "111", "101", "101"],
     "T": ["111", "010", "010", "010", "010"], "-": ["000", "000", "111", "000", "000"],
     " ": ["000"] * 5,
@@ -217,6 +220,24 @@ def logo_tyrian():
     return im
 
 
+def logo_pico8():
+    """A cartridge with a picture of our own in PICO-8's 16 colours (CC0): not Lexaloffle's logo."""
+    im, d = card("PICO-8", (255, 0, 77), "CARTS", "2015")
+    d.polygon([(9, 13), (36, 13), (36, 36), (33, 39), (12, 39), (9, 36)], fill=(95, 87, 79))    # cartridge
+    d.rectangle([12, 16, 33, 33], fill=(29, 43, 83))                                           # label
+    for x, y, c in [(14, 18, (255, 241, 232)), (30, 20, (255, 241, 232)), (18, 22, (194, 195, 199)), (27, 17, (194, 195, 199))]:
+        d.point([(x, y)], fill=c)
+    d.rectangle([12, 30, 33, 33], fill=(0, 135, 81))                                           # hills
+    d.rectangle([15, 28, 21, 29], fill=(0, 228, 54))
+    d.rectangle([26, 28, 31, 29], fill=(0, 228, 54))
+    d.rectangle([20, 21, 25, 26], fill=(255, 236, 39))                                         # a coin
+    d.rectangle([21, 20, 24, 27], fill=(255, 236, 39))
+    d.rectangle([22, 22, 23, 25], fill=(255, 163, 0))
+    for x in range(14, 32, 4):                                                                 # contacts
+        d.rectangle([x, 36, x + 1, 38], fill=(255, 163, 0))
+    return im
+
+
 def banner(name):
     im = Image.new("RGB", (272, 24), KEY)
     d = ImageDraw.Draw(im)
@@ -231,6 +252,7 @@ def background(kind):
     """320x240 in two tones like the other tabs' backgrounds: a large tilted outline of the machine."""
     base, shade = {"arc": ((142, 68, 173), (120, 52, 150)), "pin": ((22, 160, 133), (17, 135, 112)),
                    "quake": ((121, 85, 61), (98, 67, 47)),
+                   "pico8": ((126, 37, 83), (104, 28, 68)),
                    "music": ((176, 58, 106), (150, 44, 88)),
                    "tyrian": ((176, 84, 40), (152, 68, 30))}[kind]
     big = Image.new("RGB", (480, 480), base)
@@ -244,6 +266,11 @@ def background(kind):
         d.ellipse([260, 256, 278, 274], fill=base)
         d.ellipse([296, 256, 314, 274], fill=base)
         d.rectangle([205, 320, 275, 390], fill=base)
+    elif kind == "pico8":
+        d.polygon([(110, 70), (370, 70), (370, 370), (330, 410), (150, 410), (110, 370)], fill=shade)
+        d.rectangle([145, 105, 335, 295], fill=base)
+        for x in range(160, 330, 40):
+            d.rectangle([x, 340, x + 18, 385], fill=base)
     elif kind == "quake":
         d.pieslice([110, 50, 370, 310], 180, 360, fill=shade)
         d.rectangle([110, 180, 370, 430], fill=shade)
@@ -302,3 +329,6 @@ if __name__ == "__main__":
     save(banner("MUSIC"), "banner_music.png")
     save(background("music"), "background_music.png")
     save(background("tyrian"), "background_tyrian.png")
+    save(logo_pico8(), "logo_pico8.png")
+    save(banner("PICO-8"), "banner_pico8.png")
+    save(background("pico8"), "background_pico8.png")

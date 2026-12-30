@@ -381,6 +381,9 @@ static void tab_refresh(tab_t *tab, const char *selected)
                 snprintf(item->text, sizeof(item->text), "%s", file->name);
                 if ((ext = strrchr(item->text, '.')))
                     *ext = 0;
+                // PICO-8 saves carts as "name.p8.png"
+                if ((ext = strrchr(item->text, '.')) && strcmp(app->short_name, "pico8") == 0 && strcasecmp(ext, ".p8") == 0)
+                    *ext = 0;
                 item->group = 2;
                 item->arg = file;
             }
