@@ -178,6 +178,7 @@ typedef struct {
     bool paused;
     const char *status;  // instead of "Playing", or NULL
     bool is_radio;       // there is no place in it to go to
+    bool can_save;       // START keeps the station
 } gui_player_t;
 
 // One page of figures: rows with a bar first, then short facts
