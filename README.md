@@ -42,7 +42,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
 | System page: memory, card space, chip temperature, app sizes | No | Yes, MENU > System ([guide](docs/lafvin/system.md)) | Not tried; works on a PC |
-| Apps page: extra apps from outside the firmware | No | Yes ([guide](docs/lafvin/apps.md)) | Not tried, and no list is published yet; works in the chip emulator |
+| Apps page: extra apps from outside the firmware | No | Yes ([guide](docs/lafvin/apps.md)) | Not tried; works in the chip emulator |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
 | Install an update from the card | No | Yes, MENU in the launcher | Works |
 | Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases (none published yet) | No result yet |

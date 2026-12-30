@@ -3,6 +3,7 @@
 
     python tools/lafvin/make_notices.py LICENCES.txt            # after a build, with ESP-IDF's export.sh loaded
     python tools/lafvin/make_notices.py LICENCES.txt --no-idf   # this repository's parts only
+    python tools/lafvin/make_notices.py store/LICENCES.txt --apps  # the extra apps in store/ (docs/lafvin/apps.md)
 
 Many of the licences ask that their notice travels with the compiled program, and the image itself has no room for
 them. The texts are copied from the source files, so they stay what the authors wrote. What each part is, and where
@@ -67,6 +68,9 @@ IDF = [
     ("FatFs, by ChaN", "fatfs/src/ff.c", "head"),
     ("Apache NimBLE (Apache-2.0): notice", "bt/host/nimble/nimble/NOTICE", "all"),
 ]
+# Extra apps in store/: the start code and what every one of them links from ESP-IDF. Add an app's own parts here
+APPS = [("Kit test and the start code of the extra apps, by wilcox101-maker (MIT)", "extras/LICENCE.txt", "all")]
+APPS_IDF = ("ESP-IDF", "newlib", "FreeRTOS", "FatFs")
 USB = [("TinyUSB, by Ha Thach (MIT)", "launcher/managed_components/espressif__tinyusb/LICENSE", "all")]
 
 BSD3 = """Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
@@ -110,6 +114,13 @@ say what the firmware runs on or works with.
 """
 
 
+APPS_INTRO = """Licences of the extra apps for the LAFVIN kit that are in this folder
+
+Source code: https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed, folder extras.
+Built with ESP-IDF v5.3.2 (https://github.com/espressif/esp-idf). There is no warranty. Not connected with LAFVIN.
+"""
+
+
 def cut(text, how, path):
     if how == "all":
         return text.strip("\n")
@@ -131,11 +142,31 @@ def cut(text, how, path):
     return "\n".join(lines[start:end + 1])
 
 
+def write(path_out, intro, parts):
+    out = [intro]
+    for title, path, how in parts:
+        if not os.path.exists(path):
+            sys.exit(f"missing: {path}\n(for: {title})")
+        with open(path, encoding="utf-8", errors="replace") as f:
+            out.append("=" * 100 + f"\n{title}\n" + "=" * 100 + "\n\n" + cut(f.read(), how, path) + "\n")
+    out.append("=" * 100 + "\nBSD-3-Clause, for the parts that name it\n" + "=" * 100 + "\n\n" + BSD3 + "\n")
+    with open(path_out, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out))
+    print(f"{path_out}: {len(parts)} notices")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out")
     ap.add_argument("--no-idf", action="store_true", help="leave out ESP-IDF's and TinyUSB's texts (not enough for a release)")
+    ap.add_argument("--apps", action="store_true", help="the notices of the extra apps in store/, not of the firmware")
     args = ap.parse_args()
+
+    if args.apps:
+        idf = os.environ.get("IDF_PATH") or sys.exit("IDF_PATH is not set: load ESP-IDF's export.sh")
+        parts = [(t, os.path.join(ROOT, f), h) for t, f, h in APPS]
+        parts += [(t, os.path.join(idf, "components", f), h) for t, f, h in IDF if t.startswith(APPS_IDF)]
+        return write(args.out, APPS_INTRO, parts)
 
     public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES in it
     parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith("Snes9x"))]
@@ -154,16 +185,7 @@ def main():
     limits.append("some of the launcher's pictures")
     what = limits[0] if len(limits) == 1 else ", ".join(limits[:-1]) + " and " + limits[-1]
     intro = INTRO.replace("@", textwrap.fill(NOT_FOR_SALE.format(what), 110))
-    out = [intro]
-    for title, path, how in parts:
-        if not os.path.exists(path):
-            sys.exit(f"missing: {path}\n(for: {title})")
-        with open(path, encoding="utf-8", errors="replace") as f:
-            out.append("=" * 100 + f"\n{title}\n" + "=" * 100 + "\n\n" + cut(f.read(), how, path) + "\n")
-    out.append("=" * 100 + "\nBSD-3-Clause, for the parts that name it\n" + "=" * 100 + "\n\n" + BSD3 + "\n")
-    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(out))
-    print(f"{args.out}: {len(parts)} notices")
+    write(args.out, intro, parts)
 
 
 if __name__ == "__main__":
