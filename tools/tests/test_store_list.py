@@ -76,6 +76,7 @@ def full(entry):
 GOOD = {
     "a good list": make(ENTRY),
     "an empty list": make(),
+    "a numbered list": make(ENTRY, number=7),
     "an app with games": but(folder="snes", extensions="smc sfc"),
     "letters with accents": but(name="Caf\u00e9 \u00fcber"),
     "text that looks like code, but can do nothing": but(about="'; DROP TABLE x -- %s%n ${x} {{7*7}} & \" onload=1"),
@@ -140,6 +141,9 @@ BAD = {
     "something after the list": make(ENTRY) + b"x",
     "a list cut short": make(ENTRY)[:-5],
     "an unknown field beside the apps": make(ENTRY, note="x"),
+    "nought as the number": make(ENTRY, number=0),
+    "true as the number": make(ENTRY, number=True),
+    "a number past 31 bits": make(ENTRY, number=2**31),
     "a list for another kit": make(ENTRY, kit="other"),
     "true as the format": make(ENTRY, format=True),
     "null for the apps": make(apps=None),
