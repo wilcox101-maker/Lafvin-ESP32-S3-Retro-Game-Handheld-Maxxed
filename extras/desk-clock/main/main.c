@@ -68,7 +68,7 @@ static void save_settings(void)
     const int size = snprintf(cfg, sizeof(cfg), "alarm_on=%d\nalarm_hour=%d\nalarm_minute=%d\nalarm_repeat=%d\ntune=%d\nloudness=%d\ntimer_seconds=%d\ntwelve=%d\ndim=%d\nface=%d\n",
         set.alarm_on, set.alarm_hour, set.alarm_minute, set.alarm_repeat, set.tune, set.loudness, set.timer_seconds, set.twelve, set.dim, set.face);
     if (!kit_card_ready() || !card_folders(APP_DATA) || !card_save(SETTINGS, cfg, size))
-        ui_tell("Not saved", "The settings could not be written to the card. They stay until you leave the app.");
+        ui_tell("Not saved", "The settings could not be written to the card. They stay until you exit the app.");
 }
 
 static struct tm local(time_t when)
@@ -280,40 +280,6 @@ static void set_clock(void)
     alarm_rung = plat_time() / 60; // no alarm for the minute it was just set to
 }
 
-static bool menu(void) // true: leave the app
-{
-    char light[24];
-    snprintf(light, sizeof(light), "Light: %d %%", ui_light);
-    const char *const items[] = {"Set the time", set.twelve ? "Show 24 hours" : "Show 12 hours",
-                                 set.dim ? "Don't dim at night" : "Dim at night (22:00 to 7:00)", face_names[set.face], light, "Back to the launcher"};
-    switch (ui_menu("Desk clock", items, 6, 0))
-    {
-    case 0:
-        set_clock();
-        break;
-    case 1:
-        set.twelve = !set.twelve;
-        save_settings();
-        break;
-    case 2:
-        set.dim = !set.dim;
-        save_settings();
-        break;
-    case 3:
-        set.face = (set.face + 1) % FACES;
-        save_settings();
-        break;
-    case 4:
-        ui_light = ui_light >= 100 ? 10 : ui_light / 10 * 10 + 10; // kit_main() switches it
-        break;
-    case 5:
-        if ((set.alarm_on || snooze_until || timer_running) && !ui_ask("Leave the clock?", "Alarm and timer only ring while this app is open.", "Leave"))
-            break;
-        return true;
-    }
-    return false;
-}
-
 // ---- Faces. Whole numbers only, so that the tests give the same picture on a PC and on the chip ----
 
 static int sine(int tenths) // of a degree; 16384 is 1
@@ -365,7 +331,7 @@ static void ray(int middle_x, int middle_y, int angle, int from, int to, int wid
         }
 }
 
-static void draw_analog(int x, int y, int radius, const struct tm *t)
+static void draw_analog(int x, int y, int radius, const struct tm *t, int ms)
 {
     for (int i = 0; i < 60; i++)
         ray(x, y, i * 60, (radius - (i % 5 ? 2 : 8)) * 16, radius * 16, i % 5 ? 20 : 48, i % 5 ? ui_color.dim : ui_color.text);
@@ -379,7 +345,7 @@ static void draw_analog(int x, int y, int radius, const struct tm *t)
     const int minutes = t->tm_hour % 12 * 60 + t->tm_min;
     ray(x, y, minutes * 5, -8 * 16, radius * 16 * 11 / 20, 112, ui_color.text);
     ray(x, y, t->tm_min * 60 + t->tm_sec, -8 * 16, radius * 16 * 17 / 20, 72, ui_color.text);
-    ray(x, y, t->tm_sec * 60, -16 * 16, radius * 16 * 9 / 10, 26, ui_color.accent);
+    ray(x, y, t->tm_sec * 60 + ms * 6 / 100, -16 * 16, radius * 16 * 9 / 10, 26, ui_color.accent);
     ray(x, y, 0, 0, 1, 160, ui_color.accent);
 }
 
@@ -421,7 +387,7 @@ static void draw_segments(const struct tm *t)
 
 // ---- Pages ----
 
-static void draw_clock(bool alone, const struct tm *t)
+static void draw_clock(bool alone, const struct tm *t, int ms)
 {
     char text[64], note[48] = "";
     if (alone)
@@ -440,7 +406,7 @@ static void draw_clock(bool alone, const struct tm *t)
     }
     if (set.face == FACE_ANALOG)
     {
-        draw_analog(alone ? 104 : 106, alone ? 120 : 124, alone ? 100 : 90, t);
+        draw_analog(alone ? 104 : 106, alone ? 120 : 124, alone ? 100 : 90, t, ms); // kit_main() knows this place
         const int x = alone ? 212 : 208, width = KIT_WIDTH - 4 - x;
         int y = ui_text_wrap(ui_font_title, x, 76, width, ui_color.title, days[t->tm_wday]);
         snprintf(text, sizeof(text), "%d %s", t->tm_mday, months[t->tm_mon]);
@@ -545,9 +511,47 @@ static void draw_watch(void)
     }
 }
 
+static bool menu(bool clock) // true: exit the app
+{
+    int row = 0, step;
+    bool changed = false, exit = false;
+    while (true)
+    {
+        char light[24];
+        snprintf(light, sizeof(light), "Light: %d %%", ui_light);
+        const char *const items[] = {"Set the time", set.twelve ? "Hours: 12" : "Hours: 24", set.dim ? "Dim from 22:00 to 7:00: on" : "Dim from 22:00 to 7:00: off",
+                                     face_names[set.face], light, "Exit"};
+        row = ui_menu_set("Desk clock", items, 6, row, 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4, &step);
+        if (!step)
+            break;
+        if (row == 1)
+            set.twelve = !set.twelve;
+        else if (row == 2)
+            set.dim = !set.dim;
+        else if (row == 3)
+            set.face = ui_turn(set.face, FACES, step);
+        else
+            ui_change_light(step);
+        changed |= row != 4;
+        if (clock) // the page behind the menu follows
+        {
+            const int64_t now = plat_time_ms();
+            const struct tm t = local(now / 1000);
+            draw_clock(false, &t, now % 1000);
+        }
+    }
+    if (row == 0)
+        set_clock();
+    else if (row == 5)
+        exit = !(set.alarm_on || snooze_until || timer_running) || ui_ask("Exit the clock?", "Alarm and timer only ring while this app is open.", "Exit");
+    if (changed)
+        save_settings();
+    return exit;
+}
+
 void kit_main(void)
 {
-    int page = PAGE_CLOCK, alarm_row = 0, field = 1, light = -1;
+    int page = PAGE_CLOCK, alarm_row = 0, field = 1, light = -1, dial = -1;
     bool alone = false, unsaved = false;
     if (!ui_init())
         return;
@@ -562,11 +566,12 @@ void kit_main(void)
         if (ringing)
         {
             ring();
-            light = -1;
+            light = dial = -1;
             alone = false;
             touched = plat_ms();
         }
-        const struct tm t = local(plat_time());
+        const int64_t now = plat_time_ms();
+        const struct tm t = local(now / 1000);
         const bool night = set.dim && (t.tm_hour >= 22 || t.tm_hour < 7);
         if (plat_ms() - touched > 20000 && page == PAGE_CLOCK)
             alone = true;
@@ -577,8 +582,8 @@ void kit_main(void)
         int wait = 100;
         if (page == PAGE_CLOCK)
         {
-            draw_clock(alone, &t);
-            wait = set.face == FACE_DIGITS ? 500 : 200; // the others show seconds
+            draw_clock(alone, &t, now % 1000);
+            wait = set.face == FACE_ANALOG ? 20 : set.face == FACE_SEGMENTS ? 200 : 500; // a hand that sweeps, seconds, no seconds
         }
         else if (page == PAGE_ALARM)
         {
@@ -589,9 +594,19 @@ void kit_main(void)
             draw_timer(field);
         else
             draw_watch();
-        ui_present();
+        // While only the hands move, only the dial is sent: that is half of the screen
+        const int same = page == PAGE_CLOCK && set.face == FACE_ANALOG ? t.tm_min * 2 + alone : -1;
+        if (same < 0 || same != dial)
+            ui_present();
+        else if (alone)
+            plat_show_part(ui_screen, 3, 19, 203, 203);
+        else
+            plat_show_part(ui_screen, 15, 33, 183, 183);
+        dial = same;
 
         const uint32_t keys = ui_keys(wait);
+        if (keys)
+            dial = -1;
         if (keys && keys != UI_BREAK)
             touched = plat_ms();
         else if (unsaved && plat_ms() - touched > 1500) // not at every step while a button is held
@@ -613,7 +628,7 @@ void kit_main(void)
         }
         if (keys & KIT_MENU)
         {
-            if (menu())
+            if (menu(page == PAGE_CLOCK))
                 break;
             touched = plat_ms();
             continue;
@@ -627,7 +642,7 @@ void kit_main(void)
                 unsaved = true;
             }
             else if (keys & (KIT_LEFT | KIT_RIGHT))
-                ui_light = keys & KIT_RIGHT ? (ui_light < 10 ? 10 : ui_light > 90 ? 100 : ui_light + 10) : (ui_light > 10 ? ui_light - 10 : 4);
+                ui_change_light(step);
         }
         else if (page == PAGE_ALARM)
         {

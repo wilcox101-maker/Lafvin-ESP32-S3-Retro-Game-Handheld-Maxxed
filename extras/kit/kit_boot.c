@@ -67,6 +67,8 @@ static bool mount_card(void)
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     sdspi_device_config_t device = SDSPI_DEVICE_CONFIG_DEFAULT();
     host.slot = SPI3_HOST;
+    // ESP-IDF first asks whether the card is an SDIO one (CMD52 and CMD5); a memory card's "not supported" is the right answer
+    esp_log_level_set("sdspi_transaction", ESP_LOG_WARN);
     device.host_id = SPI3_HOST;
     device.gpio_cs = PIN_CARD_CS;
     return spi_bus_initialize(SPI3_HOST, &bus, SPI_DMA_CH_AUTO) == ESP_OK &&

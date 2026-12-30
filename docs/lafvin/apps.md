@@ -19,11 +19,11 @@ list says so for each app until it has.
    tab also works without Wi-Fi later.
 2. Choose an app to see whether it is on the kit, its version, licence and source. **Install** asks once more, downloads
    and checks it, and offers to open it.
-3. **Open** starts an installed app that has no games of its own, and leaving it comes back to this page. An app that plays games gets a tab of its own after the
+3. **Open** starts an installed app that has no games of its own, and exiting it comes back to this page. An app that plays games gets a tab of its own after the
    launcher has started again; put your own games in the folder it names.
 4. **Remove** deletes the app. Games and saves stay.
 
-Holding MENU for a moment leaves most apps; what the button does after that counts only once it was let go. RESET always leads back to the launcher while an extra app runs.
+Holding MENU for a moment exits an app without a menu of its own; what the button does after that counts only once it was let go. RESET always leads back to the launcher while an extra app runs.
 
 ## Where an app lives
 
