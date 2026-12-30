@@ -205,6 +205,10 @@ void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
 void gui_draw_player(const gui_player_t *player);
+#ifdef RG_GUI_DUMP_FRAMES
+void gui_dump_surface(const char *prefix, const rg_surface_t *surface);
+#endif
+void gui_draw_picture_bar(rg_surface_t *picture, const char *title, const char *note);
 void gui_set_preview(tab_t *tab, rg_image_t *preview);
 void gui_load_preview(tab_t *tab);
 void gui_draw_background(tab_t *tab, int shade);

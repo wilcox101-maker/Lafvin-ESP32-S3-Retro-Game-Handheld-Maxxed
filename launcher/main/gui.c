@@ -808,18 +808,18 @@ static void draw_terminal(tab_t *tab)
 }
 
 #ifdef RG_GUI_DUMP_FRAMES // development aid for the SDL2 build: pages also go to .ppm files
-static void dump_frame(const char *prefix, int number)
+static void dump_surface(const char *prefix, int number, const rg_surface_t *surface)
 {
     char dump_name[64];
     snprintf(dump_name, sizeof(dump_name), "%s-%03d.ppm", prefix, number);
     FILE *dump = fopen(dump_name, "wb");
     if (dump)
     {
-        fprintf(dump, "P6 %d %d 255\n", gui.surface->width, gui.surface->height);
-        for (int y = 0; y < gui.surface->height; y++)
+        fprintf(dump, "P6 %d %d 255\n", surface->width, surface->height);
+        for (int y = 0; y < surface->height; y++)
         {
-            const uint16_t *line = (const uint16_t *)((const uint8_t *)gui.surface->data + y * gui.surface->stride);
-            for (int x = 0; x < gui.surface->width; x++)
+            const uint16_t *line = (const uint16_t *)((const uint8_t *)surface->data + y * surface->stride);
+            for (int x = 0; x < surface->width; x++)
             {
                 uint16_t c = line[x];
                 fputc((c >> 11) << 3, dump);
@@ -830,6 +830,17 @@ static void dump_frame(const char *prefix, int number)
         fclose(dump);
     }
 }
+static void dump_frame(const char *prefix, int number)
+{
+    dump_surface(prefix, number, gui.surface);
+}
+
+void gui_dump_surface(const char *prefix, const rg_surface_t *surface)
+{
+    static int number = 0;
+    dump_surface(prefix, number++, surface);
+}
+
 #endif
 
 // One pixel wide line straight into the page (the grid floor needs slanted lines)
@@ -1283,6 +1294,27 @@ void gui_draw_player(const gui_player_t *p)
     dump_frame("player", frame_number++);
 #endif
     rg_display_submit(gui.surface, 0);
+}
+
+// The picture's name and a note at the right, over its lower edge
+void gui_draw_picture_bar(rg_surface_t *picture, const char *title, const char *note)
+{
+    static const rg_color_t colours[LAYOUT_COUNT][2] = { // back, text
+        [LAYOUT_CLASSIC] = {C_BLACK, C_WHITE},
+        [LAYOUT_WHEEL] = {RGB565(28, 28, 28), C_WHITE},
+        [LAYOUT_TERMINAL] = {C_BLACK, RGB565(85, 255, 255)},
+        [LAYOUT_NEON] = {RGB565(20, 8, 48), RGB565(90, 250, 255)},
+    };
+    const rg_color_t back = colours[gui.layout % LAYOUT_COUNT][0], text = colours[gui.layout % LAYOUT_COUNT][1];
+
+    rg_gui_set_surface(picture);
+    const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
+    const int note_width = rg_gui_draw_text(0, 0, 0, note, 0, 0, RG_TEXT_DUMMY_DRAW).width;
+    const int W = picture->width, y = picture->height - line - 4;
+    rg_gui_draw_rect(0, y, W, line + 4, 0, 0, back);
+    rg_gui_draw_text(6, y + 2, W - 18 - note_width, title, text, back, 0);
+    rg_gui_draw_text(W - 6 - note_width, y + 2, note_width, note, text, back, 0);
+    rg_gui_set_surface(NULL);
 }
 
 // Screen saver for the game list: nothing stays in one place, and it wears the chosen look.
