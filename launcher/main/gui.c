@@ -1239,7 +1239,7 @@ static void player_terminal(const gui_player_t *p, const char *times)
     y = gui.height - ch * 4;
     term_text(cw, y, rule, grey, black);
     term_text(cw, y + ch, "A:pause  B:stop  UP/DOWN:volume", grey, black);
-    term_text(cw, y + ch * 2, p->is_radio ? "LEFT/RIGHT:station  SEL:dark" : "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
+    term_text(cw, y + ch * 2, p->can_save ? "LEFT/RIGHT:station START:save SEL:dark" : p->is_radio ? "LEFT/RIGHT:station  SEL:dark" : "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
     rg_gui_use_font(user_font);
 }
 
@@ -1325,7 +1325,9 @@ void gui_draw_player(const gui_player_t *p)
 
         const rg_color_t hint = gui.layout == LAYOUT_WHEEL ? RGB565(160, 160, 160) : dim;
         rg_gui_draw_text(box_x, H - foot + 3, box_w, "A pause  B stop  UP/DOWN volume", hint, C_TRANSPARENT, 0);
-        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, p->is_radio ? "LEFT/RIGHT station  SELECT dark" : "LEFT/RIGHT track, hold to seek  SELECT dark", hint, C_TRANSPARENT, 0);
+        const char *keys = p->can_save ? "LEFT/RIGHT station  START save  SELECT dark"
+                         : p->is_radio ? "LEFT/RIGHT station  SELECT dark" : "LEFT/RIGHT track, hold to seek  SELECT dark";
+        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, keys, hint, C_TRANSPARENT, 0);
     }
     rg_gui_set_surface(NULL);
 #ifdef RG_GUI_DUMP_FRAMES
