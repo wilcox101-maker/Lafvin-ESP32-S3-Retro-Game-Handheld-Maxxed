@@ -616,8 +616,9 @@ bool edit_note(note_t *edited, size_t *cursor, const char *folder)
             if (suggested)
             {
                 const bool gap = at < note->length && note->text[at] == ' ';
-                strlcat(rest, gap ? "" : " ", sizeof(rest));
-                put(at, 0, rest, strlen(rest));
+                char all[sizeof(rest) + 1];
+                snprintf(all, sizeof(all), "%s%s", rest, gap ? "" : " ");
+                put(at, 0, all, strlen(all));
                 took = !gap;
             }
             break;
