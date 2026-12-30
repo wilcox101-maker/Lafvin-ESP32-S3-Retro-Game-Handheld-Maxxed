@@ -214,6 +214,9 @@ void app_main(void)
         .screenshot = &screenshot_handler,
         .event = &event_handler,
         .options = &options_handler,
+    #ifdef RG_ENABLE_PICO8
+        .configLoaded = &pico8_hold_memory,
+    #endif
     };
 
     app = rg_system_init(AUDIO_SAMPLE_RATE / 2, &handlers, NULL);

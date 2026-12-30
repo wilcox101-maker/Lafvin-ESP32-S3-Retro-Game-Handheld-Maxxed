@@ -611,6 +611,9 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     app.configNs = rg_settings_get_string(NS_BOOT, SETTING_BOOT_NAME, app.configNs);
     app.bootArgs = rg_settings_get_string(NS_BOOT, SETTING_BOOT_ARGS, app.bootArgs);
     app.bootFlags = rg_settings_get_number(NS_BOOT, SETTING_BOOT_FLAGS, app.bootFlags);
+    // For an app that needs a large piece of internal memory: the display and the radio leave smaller ones
+    if (handlers && handlers->configLoaded)
+        handlers->configLoaded(app.configNs);
     rg_display_init();
     rg_gui_init();
 #ifdef RG_BLE_GAMEPAD
