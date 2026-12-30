@@ -174,7 +174,7 @@ typedef struct {
     const char *details; // sample rate and so on
     int track, tracks;   // from 1
     int position, duration; // seconds, duration 0 = unknown
-    int volume;          // percent
+    const char *volume;  // "80%"
     bool paused;
     const char *status;  // instead of "Playing", or NULL
     bool is_radio;       // there is no place in it to go to

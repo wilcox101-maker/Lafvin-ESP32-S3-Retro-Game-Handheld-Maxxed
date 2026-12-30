@@ -29,3 +29,5 @@
 // The stand-in for GitHub in tools/lafvin/store_qemu.sh; 10.0.2.2 is the PC as QEMU shows it
 #define RG_EXTRAS_LIST_URL          "https://10.0.2.2:8445/apps.json" // nobody answers there
 #define RG_EXTRAS_LIST_URL_2        "https://10.0.2.2:8443/apps.json"
+#define RG_STATIONS_LIST_URL        "https://10.0.2.2:8445/stations.m3u" // nobody answers there
+#define RG_STATIONS_LIST_URL_2      "https://10.0.2.2:8443/stations.m3u"

@@ -149,7 +149,7 @@ list, own address: 0 apps
 list, own address without https: The address in
 list, second address: 3 apps
 list, older: The server has an older list
-list, without a signature: Not found on the server
+list, without a signature: The list on the server is not signed
 list, changed: The signature doesn't fit
 list, without a number: The server has an older list
 not the listed file: (The|This) file

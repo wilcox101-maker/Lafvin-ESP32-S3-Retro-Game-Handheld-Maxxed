@@ -241,8 +241,7 @@ static void fill_tab(tab_t *tab)
 }
 
 #ifdef HAVE_STORE
-// Reads an address into the card, at most max bytes. NULL when all of it arrived, otherwise the reason.
-static const char *download(const char *url, const char *path, uint32_t max, const char *what)
+const char *store_download(const char *url, const char *path, uint32_t max, const char *what, const char *missing)
 {
     const char *error = NULL;
     uint8_t *buffer = NULL;
@@ -268,7 +267,7 @@ static const char *download(const char *url, const char *path, uint32_t max, con
         return "The server could not be reached.";
 
     if (req->status_code == 404)
-        error = max == EXTRAS_LIST_MAX ? "There is no store list yet." : "Not found on the server.";
+        error = missing;
     else if (req->status_code != 200)
         error = "The server answered with an error.\nTry again later.";
     else if (req->content_length > (int)max)
@@ -307,12 +306,13 @@ static const char *fetch_list(const char *url, bool is_signed, int *count)
     if (!fresh)
         return "Out of memory.";
     rg_storage_mkdir(APPS_PATH);
-    error = download(url, temp, EXTRAS_LIST_MAX, "Reading the list");
+    error = store_download(url, temp, EXTRAS_LIST_MAX, "Reading the list", "There is no store list yet.");
     if (!error && is_signed)
     {
         char address[300];
         snprintf(address, sizeof(address), "%s.sig", url);
-        error = download(address, temp_signature, SIGNATURE_FILE_MAX, "Reading the signature");
+        error = store_download(address, temp_signature, SIGNATURE_FILE_MAX, "Reading the signature",
+                               "The list on the server is not signed,\nso it was not used.");
     }
     if (!error)
         *count = read_list(temp, is_signed ? temp_signature : NULL, fresh, EXTRAS_MAX, &error);
@@ -361,7 +361,7 @@ const char *store_fetch_app(const char *id)
     app_path(temp, app->id, "tmp");
     app_path(path, app->id, "bin");
     app_path(note, app->id, "json");
-    const char *error = download(app->download, temp, app->size, "Downloading");
+    const char *error = store_download(app->download, temp, app->size, "Downloading", "Not found on the server.");
     if (!error)
         error = extras_check_file(temp, app, slot_size(), show_progress);
     if (!error)
