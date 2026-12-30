@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "gui.h"
 #include "media.h"
@@ -31,6 +32,7 @@ typedef struct // shared by the player and the fetching task; the last one to le
     uint8_t *data;
     unsigned head, tail; // head is written by the fetching task only, tail by the player only
     const char *failed;  // why it gave up
+    int reconnects;
     bool connected;
     int titles;          // counts up when title changes
     char title[128];
@@ -58,6 +60,22 @@ static void wait_or_quit(stream_t *s, int ms)
         rg_task_delay(50);
 }
 
+// Why a connection ended or never came about, for the log. No address in it: some hold a key.
+static void log_reconnect(stream_t *s, const rg_http_req_t *req, int tries, int64_t since, unsigned received)
+{
+    if (LOAD(s->quit))
+        return;
+    __atomic_add_fetch(&s->reconnects, 1, __ATOMIC_ACQ_REL);
+    const char *next = tries >= RETRIES ? "giving up" : "trying again";
+    const int seconds = (rg_system_timer() - since) / 1000000;
+    if (!req)
+        RG_LOGW("no answer after %d s, %s", seconds, next);
+    else if (received == 0)
+        RG_LOGW("refused: status %d, type '%.32s', %s", req->status_code, req->content_type, next);
+    else
+        RG_LOGW("line dropped after %d s and %u KB, %s", seconds, received / 1024, next);
+}
+
 static void fetch_task(void *arg)
 {
     stream_t *s = arg;
@@ -72,6 +90,8 @@ static void fetch_task(void *arg)
         const char *reason = "The station does not answer";
         if (tries > 0)
             wait_or_quit(s, 1000 * tries);
+        const int64_t since = rg_system_timer();
+        unsigned received = 0;
         rg_http_req_t *req = LOAD(s->quit) ? NULL : rg_network_http_open(s->url, &config);
         if (req && req->status_code != 200)
             reason = "The station refuses.\nIts address may be old.";
@@ -85,6 +105,7 @@ static void fetch_task(void *arg)
             int length;
             while (!LOAD(s->quit) && (length = rg_network_http_read(req, chunk, 1024)) > 0)
             {
+                received += length;
                 length = icy_filter(icy, chunk, length);
                 if (icy->new_title)
                 {
@@ -107,6 +128,7 @@ static void fetch_task(void *arg)
             }
             STORE(s->connected, false);
         }
+        log_reconnect(s, req, tries, since, received);
         rg_network_http_close(req);
         if (tries >= RETRIES)
         {
@@ -151,6 +173,41 @@ static void close_stream(stream_t *s)
     leave_stream(s);
 }
 
+typedef struct // for the log, from one station's start to its end
+{
+    int64_t started, first_sound, next_line;
+    int collected;   // times it had to collect sound again
+    unsigned lowest; // fill of the buffer while it plays, since the last line
+} log_t;
+
+static void log_start(log_t *log, int station, int count, const station_t *s)
+{
+    *log = (log_t){.started = rg_system_timer()};
+    RG_LOGI("station %d of %d: %.64s (%s)", station + 1, count, s->name ? s->name : "no name",
+            strncasecmp(s->url, "https:", 6) == 0 ? "https" : "http");
+}
+
+// A line every 30 seconds: how full the buffer is, and how close it came to running dry
+static void log_buffer(log_t *log, unsigned ready)
+{
+    const int64_t now = rg_system_timer();
+    if (ready < log->lowest)
+        log->lowest = ready;
+    if (now < log->next_line)
+        return;
+    if (log->next_line)
+        RG_LOGI("buffer %u of %d KB, lowest %u KB", ready / 1024, BUFFER_SIZE / 1024, log->lowest / 1024);
+    log->next_line = now + 30000000;
+    log->lowest = ready;
+}
+
+static void log_end(const log_t *log, int station, stream_t *s, int64_t samples, int sample_rate, const char *why)
+{
+    RG_LOGI("station %d ends (%s): %d s, sound for %d s, collected again %d times, lost the line %d times", station + 1, why,
+            (int)((rg_system_timer() - log->started) / 1000000), sample_rate ? (int)(samples / sample_rate) : 0, log->collected,
+            LOAD(s->reconnects));
+}
+
 static void play(tab_t *tab, int index)
 {
     if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
@@ -190,6 +247,7 @@ static void play(tab_t *tab, int index)
     int64_t samples = 0;
     bool dark = false, redraw = true, paused = false, filling = true;
     const char *status = NULL, *drawn_status = NULL;
+    log_t log = {0};
 
     while (speaker_good)
     {
@@ -201,6 +259,7 @@ static void play(tab_t *tab, int index)
                 reason = "Not enough memory";
                 break;
             }
+            log_start(&log, station, count, &stations[station]);
             mp3stream_init(mp3, scratch);
             samples = 0, sample_rate = 0, input_size = 0, filling = true, redraw = true;
         }
@@ -238,6 +297,7 @@ static void play(tab_t *tab, int index)
             break;
         if (change && count > 1)
         {
+            log_end(&log, station, s, samples, sample_rate, "another station");
             station = (station + change + count) % count;
             close_stream(s);
             s = NULL;
@@ -251,6 +311,8 @@ static void play(tab_t *tab, int index)
         const char *failed = LOAD(s->failed);
         if (filling && (ready >= START_SIZE || failed))
             filling = false;
+        if (!filling && !failed && !paused)
+            log_buffer(&log, ready);
         const int part = RG_MIN((int)ready, 4096 - input_size);
         if (!filling && part > 0)
         {
@@ -267,6 +329,12 @@ static void play(tab_t *tab, int index)
             const int frames = mp3stream_decode(mp3, input, input_size, pcm, &rate, &used);
             if (frames > 0)
             {
+                if (!log.first_sound)
+                {
+                    log.first_sound = rg_system_timer();
+                    const int ms = (log.first_sound - log.started) / 1000;
+                    RG_LOGI("first sound after %d.%d s, %d Hz", ms / 1000, ms / 100 % 10, rate);
+                }
                 sample_rate = rate;
                 speaker_submit(frames, rate, (int)(samples * 1000 / rate));
                 samples += frames;
@@ -279,7 +347,12 @@ static void play(tab_t *tab, int index)
         else
         {
             if (!filling && !failed && speaker_is_empty()) // the network is too slow: collect some again
+            {
                 filling = true;
+                log.collected++;
+                RG_LOGW("ran dry after %d s of sound, %s", sample_rate ? (int)(samples / sample_rate) : 0,
+                        LOAD(s->connected) ? "still connected" : "not connected");
+            }
             rg_task_delay(10);
         }
         if (failed && ready == 0 && input_size == 0 && speaker_is_empty())
@@ -324,6 +397,8 @@ static void play(tab_t *tab, int index)
         rg_system_tick(0);
     }
 
+    if (s)
+        log_end(&log, station, s, samples, sample_rate, reason ? "it failed" : "B");
     close_stream(s);
     if (speaker_good)
         speaker_close();
