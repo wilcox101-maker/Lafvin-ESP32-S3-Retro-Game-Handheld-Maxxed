@@ -241,15 +241,23 @@ void TFlagSpinner::Fields(saved_state& s)
 void TFlipper::Fields(saved_state& s)
 {
 	TCollisionComponent::Fields(s);
+	// How fast a flipper is belongs to the table, not to the game saved on it: saves made while Full Tilt!'s flippers
+	// were too slow keep loading, and get today's flippers
+	float extend = ExtendAnimationFrameTime, retract = RetractAnimationFrameTime;
 	s(BmpIndex, Timer, ExtendAnimationFrameTime, RetractAnimationFrameTime, TimerTime, InputTime);
+	if (s.reading())
+		ExtendAnimationFrameTime = extend, RetractAnimationFrameTime = retract;
 	FlipperEdge->Fields(s);
 }
 
 void TFlipperEdge::Fields(saved_state& s)
 {
+	float extend = ExtendTime, retract = RetractTime, advance = CollisionTimeAdvance;
 	s(FlipperFlag, Elasticity, Smoothness, Angle1, Angle2, AngleMax, CollisionFlag1, CollisionFlag2, CollisionLinePerp);
 	s(CollisionMult, CollisionTimeAdvance, CollisionDirection, EdgeCollisionFlag, InputTime, AngleStopTime, AngleMult);
 	s(ExtendTime, RetractTime, NextBallPosition);
+	if (s.reading())
+		ExtendTime = extend, RetractTime = retract, CollisionTimeAdvance = advance;
 	s(flipper_sin_angle, flipper_cos_angle, A1, A2, B1, B2, T1, lineA, lineB, circlebase, circleT1);
 }
 
