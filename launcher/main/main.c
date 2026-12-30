@@ -15,7 +15,9 @@
 #include "gui.h"
 #include "music.h"
 #include "pictures.h"
+#include "radio.h"
 #include "sysinfo.h"
+#include "video.h"
 #include "webui.h"
 #include "usbdrive.h"
 #include "updater.h"
@@ -501,6 +503,8 @@ static void retro_loop(void)
     applications_init();
     bookmarks_init();
     music_init();
+    radio_init();
+    video_init();
     pictures_init();
     // browser_init();
     gui_sort_tabs();
