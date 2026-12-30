@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.5)
-set(COMPONENTS "main retro-go fmsx")
+# MSX_OLD_CORE=1 in the environment (after a clean) brings back fMSX, which is not for commercial use
+if("$ENV{MSX_OLD_CORE}" STREQUAL "1")
+    set(COMPONENTS "main retro-go fmsx")
+else()
+    set(COMPONENTS "main retro-go msx")
+endif()
 set(RG_ENABLE_NETWORKING 0)
 include(../base.cmake)
 project(fmsx)
