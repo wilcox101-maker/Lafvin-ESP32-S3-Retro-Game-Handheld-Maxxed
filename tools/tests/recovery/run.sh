@@ -7,14 +7,15 @@
 #   cut       the power goes while the launcher is written; then a start with an empty card, then with the file again
 #   damaged   the launcher's checksum is wrong: the boot loader starts another app, which has the recovery page too
 #   crash     the launcher crashes at every start: the third time the updater opens the recovery page
+#   quit      MENU is held all the time: Recovery mode when switched on, but not after a hung game was ended with it
 #   proven    the launcher crashes after it has run for 35 seconds: that never counts up
 # Needs: ESP-IDF exported, openssl, qemu-system-xtensa from Espressif's esp_develop 9.2.2 or newer on PATH.
 export OUT=${OUT:-/tmp/recovery-qemu}
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../.." && pwd); mkdir -p "$OUT"; BAD=0
 
-build() { # name version [crash after seconds]
-    sed -i '/#define CRASHTEST/d' components/retro-go/rg_system.h
-    [ -z "$3" ] || sed -i "s/^#pragma once/&\n#define CRASHTEST $3/" components/retro-go/rg_system.h
+build() { # name version [what to define for it]
+    sed -i '/#define [A-Z]*TEST/d' components/retro-go/rg_system.h
+    [ -z "$3" ] || sed -i "s/^#pragma once/&\n#define $3/" components/retro-go/rg_system.h
     for app in launcher updater retro-core; do # in QEMU the hardware's sums are not to be trusted (store_qemu.sh)
         printf 'CONFIG_MBEDTLS_HARDWARE_SHA=n\nCONFIG_MBEDTLS_HARDWARE_MPI=n\nCONFIG_MBEDTLS_HARDWARE_AES=n\n' > $app/sdkconfig
     done
@@ -31,7 +32,7 @@ if [ -z "$RUN_ONLY" ]; then
       for k in main spare; do echo "{$(openssl pkey -in "$OUT/$k.key" -pubout -outform DER | od -An -v -tu1 | tr -s ' \n' ',' | sed 's/^,//; s/,$//')},"; done
       echo "};"; } > "$OUT/keys.h"
     cd "$SRC" && git init -q . || exit 1
-    build new new; build crash old 3; build proven old 35; build plain old
+    build new new; build crash old "CRASHTEST 3"; build proven old "CRASHTEST 35"; build quit old HANGTEST; build plain old
 fi
 head -c 1024 /dev/zero > "$OUT/efuse.bin"
 
@@ -62,7 +63,7 @@ flash_is() { python "$HERE/flash.py" state | tee "$OUT/$CASE.state"; ! grep -v "
 is_new() { flash_is "o?" "not all of it is new"; }
 is_old() { flash_is "N?" "something was written"; }
 
-for CASE in ${@:-whole signed stranger cut damaged crash proven}; do
+for CASE in ${@:-whole signed stranger cut damaged crash quit proven}; do
     echo "== $CASE"
     case $CASE in
     whole) prepare plain; runs "^launcher new" 25 60; expect "DIALOG Not signed"; expect "^launcher new"; is_new;;
@@ -81,6 +82,14 @@ for CASE in ${@:-whole signed stranger cut damaged crash proven}; do
         done
         expect "^updater old"; expect "The launcher keeps crashing"; expect "Try the launcher again"
         [ "$(count "CRASHTEST: crashing")" = 3 ] || { echo "  crash: not after three crashes"; BAD=1; };;
+    quit) # until the launcher is there again after the game
+        for try in {1..30}; do # QEMU lives through all four restarts about one time in ten
+            prepare quit main; start "NOTHING" 80; [ "$(count "HANGTEST: launcher, cold 0")" -lt 2 ] || break
+        done
+        expect "HANGTEST: launcher, cold 0"; expect "HANGTEST: the game hangs"; expect "Application terminated!"
+        [ "$(count "Entering recovery mode")" = 1 ] || { echo "  quit: Recovery mode came $(count "Entering recovery mode") times, not once"; BAD=1; }
+        [ "$(count "HANGTEST: launcher, cold 0")" -ge 2 ] || { echo "  quit: the launcher did not come back"; BAD=1; }
+        never "System Panic!";;
     proven)
         for try in 1 2 3 4 5 6; do
             prepare proven main; start "keeps crashing" 260; [ "$(count "CRASHTEST: crashing")" -lt 4 ] || break

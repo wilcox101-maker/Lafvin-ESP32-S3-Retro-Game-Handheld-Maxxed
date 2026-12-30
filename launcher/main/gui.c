@@ -21,6 +21,7 @@ retro_gui_t gui;
 #define SETTING_COLOR_THEME     "ColorTheme"
 #define SETTING_SHOW_PREVIEW    "ShowPreview"
 #define SETTING_SCREENSAVER     "ScreenSaver"
+#define SETTING_BOOT_SCREEN     "BootScreen"
 #define SETTING_SCROLL_MODE     "ScrollMode"
 #define SETTING_LAYOUT          "Layout"
 #define SETTING_HIDE_TAB(name)  strcat((char[99]){"HideTab."}, (name))
@@ -44,6 +45,7 @@ void gui_init(bool cold_boot)
         .start_screen = rg_settings_get_number(NS_APP, SETTING_START_SCREEN, START_SCREEN_AUTO),
         .show_preview = rg_settings_get_number(NS_APP, SETTING_SHOW_PREVIEW, PREVIEW_MODE_SAVE_COVER),
         .scroll_mode  = rg_settings_get_number(NS_APP, SETTING_SCROLL_MODE, SCROLL_MODE_CENTER),
+        .boot_screen  = RG_MAX(RG_MIN(rg_settings_get_number(NS_APP, SETTING_BOOT_SCREEN, 3500), BOOT_SCREEN_MAX), 0),
         .screensaver  = rg_settings_get_number(NS_APP, SETTING_SCREENSAVER, 2),
         .layout       = rg_gui_get_look(), // kept by rg_gui so every app's menus match
         .width        = rg_display_get_width(),
@@ -375,6 +377,7 @@ void gui_save_config(void)
     rg_settings_set_number(NS_APP, SETTING_START_SCREEN, gui.start_screen);
     rg_settings_set_number(NS_APP, SETTING_SHOW_PREVIEW, gui.show_preview);
     rg_settings_set_number(NS_APP, SETTING_SCROLL_MODE, gui.scroll_mode);
+    rg_settings_set_number(NS_APP, SETTING_BOOT_SCREEN, gui.boot_screen);
     rg_settings_set_number(NS_APP, SETTING_SCREENSAVER, gui.screensaver);
     rg_settings_set_number(NS_APP, SETTING_COLOR_THEME, gui.color_theme);
     rg_settings_set_number(NS_APP, SETTING_STARTUP_MODE, gui.startup_mode);
@@ -1601,8 +1604,6 @@ void gui_screensaver(void)
     gui_redraw();
 }
 
-#define BOOT_SCREEN_MS 1800
-
 // One line of 8 big letters, made of squares. Only the first columns are drawn, 0 to 48.
 static void boot_word(int x, int y, int size, const char *word, int columns, rg_color_t color)
 {
@@ -1636,12 +1637,13 @@ void gui_boot_screen(void)
     const int W = gui.width, H = gui.height;
     const int size = RG_MAX(RG_MIN(W * 5 / 320, H * 5 / 240), 1), word_w = 47 * size, x = (W - word_w) / 2;
     const int64_t started = rg_system_timer();
+    const int moving = RG_MAX(RG_MIN(gui.boot_screen * 5 / 9, 2000), 1);
     int now = 0, frame = 0;
     const char *version = rg_system_get_app()->version;
 
-    while (now < BOOT_SCREEN_MS && !rg_input_read_gamepad())
+    while (now < gui.boot_screen && !rg_input_read_gamepad())
     {
-        const int percent = RG_MIN(now * 100 / (BOOT_SCREEN_MS * 5 / 9), 100); // the rest of the time it stands still
+        const int percent = RG_MIN(now * 100 / moving, 100); // the rest of the time it stands still
         const int columns = 48 * percent / 100;
 
         rg_display_sync(true);

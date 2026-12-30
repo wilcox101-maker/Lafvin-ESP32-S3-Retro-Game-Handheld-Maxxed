@@ -68,7 +68,7 @@ jobs:
     - name: Test the signature checks, and that the keys in the firmware are those in store/keys
       run: |
         if [ -f tools/tests/test_sign_store_list.py ]; then
-          apt-get update -qq && apt-get install -y -qq libmbedtls-dev openssl > /dev/null
+          apt-get update -qq && apt-get install -y -qq libmbedtls-dev openssl libsdl2-dev > /dev/null
           tools/tests/signature/run.sh
         fi
         if [ -f tools/lafvin/sign_store_list.py ]; then
@@ -86,6 +86,7 @@ jobs:
           tools/tests/test_extras.c launcher/main/extras.c components/retro-go/libs/cJSON/cJSON.c -lm -o /tmp/test_extras
         /tmp/test_extras extras/kit-test/build/kit-test.bin kit-test
         gcc -Wall -Werror -Ilauncher/main tools/tests/test_usbcard.c launcher/main/usbcard.c -o /tmp/test_usbcard && /tmp/test_usbcard
+        sh tools/tests/test_dialogs.sh
         if [ -f store/apps.json ]; then python tools/lafvin/make_store_entry.py --check store/apps.json --official; fi
 
     # Many of the licences ask that their notice travels with the compiled program

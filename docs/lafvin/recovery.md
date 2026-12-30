@@ -14,6 +14,9 @@ plain words, then the technical detail.
 | Reset all settings | Back to how the kit was at first. Asks first, and makes a backup before |
 | Start the launcher | Leaves the page |
 
+Only switching on and RESET open it. A game that hangs is ended by holding MENU too: that goes to the launcher, also
+while the button is still down.
+
 The page starts without your settings, so a bad setting can't keep you out.
 
 ## Restore firmware

@@ -184,7 +184,7 @@ void usbpad_run(void)
 {
     if (!rg_gui_confirm(_("USB gamepad"),
             "The console becomes a gamepad for a PC.\n"
-            "Use the port marked USB, not COM.\n"
+            "Use the port marked USB, not UART.\n"
             "Hold MENU for two seconds to leave.\n\nStart?", true))
         return;
 
@@ -262,7 +262,7 @@ void usbdrive_run(void)
 {
     if (!rg_gui_confirm(_("USB drive mode"),
             "The card will show up on your PC as a drive.\n"
-            "Use the port marked USB, not COM.\n"
+            "Use the port marked USB, not UART.\n"
             "The console restarts when you leave.\n\nStart?", true))
         return;
 
@@ -315,7 +315,7 @@ void usbdrive_run(void)
             else if (was_connected) // "Safely remove" in Windows looks just like a sleeping PC or a pulled cable
                 rg_gui_draw_message("USB drive mode\n\nThe PC let go of the card.\nIf you ejected the drive,\nyou are done.\n\nB: restart the console");
             else
-                rg_gui_draw_message("USB drive mode\n\nMove the cable to the\nsocket marked USB, not COM.\n\nWaiting for a PC...\n\nB: leave");
+                rg_gui_draw_message("USB drive mode\n\nMove the cable to the\nsocket marked USB, not UART.\n\nWaiting for a PC...\n\nB: leave");
             was_connected |= connected;
             shown = connected;
         }

@@ -74,7 +74,7 @@ void app_main(void)
         else if (choice == 3)
             rg_recovery_restore_firmware();
         else if (choice == 2 &&
-            rg_gui_confirm("Start the launcher?", "If the update stopped half way,\nthe launcher may not start and the\nfirmware must be flashed over USB.", false))
+            rg_gui_confirm("Start the launcher?", "If the update stopped half way, the launcher may not start and the firmware must be flashed over USB.", false))
             rg_system_exit();
         rg_display_clear(C_BLACK);
     }

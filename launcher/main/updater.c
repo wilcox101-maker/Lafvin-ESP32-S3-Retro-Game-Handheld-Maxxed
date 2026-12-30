@@ -41,7 +41,7 @@ void updater_install_image(const char *path, bool downloaded)
 #endif
     const char *error = rg_update_check_image(path, RG_UPDATER_TARGET, &info, &install_progress);
     if (!error && downloaded && info.signature == RG_UPDATE_NOT_SIGNED)
-        error = "The file has no signature, so the\nkit can't tell who made it.\nIt was deleted.";
+        error = "The file has no signature, so the kit can't tell who made it.\nIt was deleted.";
     gui_redraw();
     if (error)
     {
@@ -54,7 +54,7 @@ void updater_install_image(const char *path, bool downloaded)
         return;
 
     char message[260];
-    snprintf(message, sizeof(message), "Installed: %s\nIn the file: %s%s\n\nInstall it? Keep the power on\nuntil it says it is done.",
+    snprintf(message, sizeof(message), "Installed: %s\nIn the file: %s%s\n\nInstall it? Keep the power on until it says it is done.",
              rg_system_get_app()->version, info.version,
              info.timestamp < RG_BUILD_TIME ? "\nIt is older than the installed one." : "");
     if (!rg_gui_confirm(_("Update"), message, false))

@@ -394,7 +394,7 @@ static void install(tab_t *tab, const extra_t *listed)
 {
     char message[400];
     const extra_t app = *listed; // the rows are made anew below
-    snprintf(message, sizeof(message), "%s %s\n\nNot part of this firmware, with a\nlicence of its own:\n%s\n\nDownload %d KB and install it?",
+    snprintf(message, sizeof(message), "%s %s\n\nNot part of this firmware, with a licence of its own:\n%s\n\nDownload %d KB and install it?",
              app.name, app.version, app.licence, (int)(app.size / 1024));
     if (!rg_gui_confirm("Install", message, true))
         return;
