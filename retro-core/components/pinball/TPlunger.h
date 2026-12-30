@@ -5,6 +5,7 @@ class TPlunger :
 	public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TPlunger(TPinballTable* table, int groupIndex);
 	~TPlunger() override = default;
 	void Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef,

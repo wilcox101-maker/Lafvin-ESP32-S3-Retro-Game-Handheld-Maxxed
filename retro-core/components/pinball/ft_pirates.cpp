@@ -12,6 +12,7 @@
 // Copyright (C) 2026 wilcox101-maker. Licence: MIT, as the engine (see LICENSE).
 #include "pch.h"
 #include "ft_pirates.h"
+#include "saved_state.h"
 
 #include "ft_text.h"
 #include "pb.h"
@@ -2972,6 +2973,14 @@ void ft_pirates::make_links(TPinballTable* table)
 	Multiplier = 1;
 	LastScorer = nullptr;
 	SaverState = DrainState = EndOfBall = 0;
+}
+
+void ft_pirates::fields(saved_state& s)
+{
+	s(Mode, Multiplier, SaverState, DrainState, EndOfBall, Step, Step2, NoHeldBall, LettersHit, LockedBalls);
+	s(ChestStep, CoinsBuried, BuriedTreasure, BuriedBonus, BuriedJackpot, BuriedExtraBall, TreasureSpent);
+	s(BermudaPattern, StormNeeds, StormPays, BonusFast, BonusStep, BonusTotal, music_wanted);
+	s.part(LastScorer);
 }
 
 void ft_pirates::clear_links()

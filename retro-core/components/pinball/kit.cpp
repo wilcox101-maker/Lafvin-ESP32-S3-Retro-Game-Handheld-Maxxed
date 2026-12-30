@@ -59,6 +59,8 @@ void operator delete(void* block, size_t) noexcept { free(block); }
 void operator delete[](void* block, size_t) noexcept { free(block); }
 #endif
 
+uint32_t pin_random_seed = 1;
+
 void pin_sound_rate(int rate);
 void pin_music_rate(int sample_rate);
 

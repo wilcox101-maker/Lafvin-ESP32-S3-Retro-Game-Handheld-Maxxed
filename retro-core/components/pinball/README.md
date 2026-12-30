@@ -22,6 +22,7 @@ The game's data files are Microsoft's and are not here.
 | `gdrv.h` | One colour order everywhere: the DS port's `#ifdef BIG_ENDIAN` is true on a PC with glibc and false on the kit |
 | `kit.cpp` (new) | Takes the place of the DS port's `winmain.cpp`, `nds_input.cpp`, `ndsfb_graphics.cpp`: start, one step, the picture, the 600x416 to 320x240 blend. On the kit it also sends blocks of 256 bytes and more to the PSRAM |
 | `surround.cpp`, `surround.h` (new) | The cabinet round the table, drawn once when the table loads into the parts the game leaves black. `TTableLayer.cpp` calls it; `render.cpp` puts it back behind moving parts |
+| `saved_state.cpp`, `saved_state.h` (new) | Save and load of a game in progress. Each part has a `Fields()` that names its changing fields; add new ones there. `RandFloat()` in `pch.h` now has its own generator, so that a save can hold its state |
 | `Sound.cpp` | Rewritten: own WAV reader and an 8-voice mixer (the DS port used dr_wav and the DS sound hardware) |
 | `spacecadet.h` (new) | The C interface the firmware and the PC test call |
 | `pch.h`, `winmain.h` | Lost the thread, clock and stream headers |

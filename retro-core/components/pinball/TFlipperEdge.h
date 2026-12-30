@@ -7,6 +7,7 @@ class TPinballTable;
 class TFlipperEdge : public TEdgeSegment
 {
 public:
+	void Fields(class saved_state& s);
 	TFlipperEdge(TCollisionComponent* collComp, char* activeFlag, unsigned int collisionGroup, TPinballTable* table,
 	             vector_type* origin, vector_type* vecT1, vector_type* vecT2, float extendTime, float retractTime, float collMult,
 	             float elasticity, float smoothness);

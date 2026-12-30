@@ -33,6 +33,16 @@ const uint8_t *pin_picture(int *width, int *height);
 const uint32_t *pin_palette(void);
 // The picture made smaller by blending neighbours, as 320x240 RGB565 with the bytes swapped (the kit screen's order)
 void pin_scale(uint16_t *out);
+// Saves the game exactly as it stands, and puts it back. Loading either works or leaves the running game alone.
+bool pin_save_state(const char *filename);
+enum
+{
+    PIN_LOAD_DONE = 0,
+    PIN_LOAD_MISSING, // No such file
+    PIN_LOAD_DAMAGED, // Not a whole save file
+    PIN_LOAD_OTHER,   // From another table, or from a firmware whose parts differ
+};
+int pin_load_state(const char *filename);
 // The next samples of the sound effects, mono
 void pin_audio(int16_t *out, int count);
 // True if any of the game's sound files were found
