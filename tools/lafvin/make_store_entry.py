@@ -5,7 +5,7 @@
       checks a built app the way the kit does and prints its entry; --list prints a whole list with it
   make_store_entry.py --check store/apps.json [--official] [--fetch]
       checks a list by the rules in store_list.py. --official: our own list, so stricter, and every app's file must lie
-      beside it and match; --fetch: download the apps and check those instead
+      beside it and match, and so must the signature once store/keys has the public keys; --fetch: download the apps and check those instead
 """
 import argparse
 import hashlib
@@ -15,6 +15,7 @@ import sys
 import urllib.request
 
 from store_list import KIT, LIST_MAX, SLOT, check_entry, read_list
+from store_signature import SIG_MAX, Trouble, key_files, signature_ok
 
 
 def text(data):
@@ -36,9 +37,14 @@ def check_app(data):
     return text(data[324:340]), text(data[48:80])
 
 
-def check_list(path, fetch, official):
+def check_list(path, fetch, official, signed=False):
     with open(path, "rb") as f:
         apps = read_list(f.read(LIST_MAX + 1), official)
+    keys = os.path.join(os.path.dirname(path), "keys")
+    if signed and os.path.isdir(keys):
+        with open(path, "rb") as f, open(path + ".sig", "rb") as g:
+            if not signature_ok(f.read(LIST_MAX), g.read(SIG_MAX + 1), key_files(keys)):
+                raise ValueError("the signature doesn't fit the list; the owner has to sign it again (docs/lafvin/signing.md)")
     for entry in apps:
         try:
             if fetch:
@@ -69,7 +75,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.check:
-            print("%s: %d apps, all good" % (args.check, check_list(args.check, args.fetch, args.official)))
+            print("%s: %d apps, all good" % (args.check, check_list(args.check, args.fetch, args.official, args.official)))
             return
         if not args.app:
             parser.error("an app or --check is needed")
@@ -81,7 +87,7 @@ def main():
             entry.update(folder=args.folder, extensions=args.extensions)
         check_entry(entry)
         print(json.dumps({"format": 1, "kit": KIT, "apps": [entry]} if args.list else entry, indent=2, ensure_ascii=False))
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, Trouble) as e:
         sys.exit("%s: %s" % (args.check or args.app, e))
 
 
