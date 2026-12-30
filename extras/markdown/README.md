@@ -4,8 +4,8 @@ Reads and writes Markdown notes in the folder `notes` on the card of the LAFVIN 
 
 ![Reading, a table, ticking a box, a suggested word; the second press, shortcuts, letter keys, the Terminal look](../../docs/lafvin/images/app-markdown.png)
 
-**State:** 1.0 ran on a kit from the card (2026-12-30): reading, colours, shortcuts, saving and opening again. 1.1 begins with the
-letter keys instead of the six tiles; that change is tested on a PC and in the chip emulator only.
+**State:** 1.0 ran on a kit from the card (2026-12-30): reading, colours, shortcuts, saving and opening again. 1.1, which
+begins with the letter keys instead of the six tiles, was installed over Wi-Fi from the Apps page and runs.
 
 ## Reading
 

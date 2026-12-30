@@ -1,7 +1,7 @@
 // Host test for launcher/main/loudness.c, the boost above 100% volume.
 //   cc -O2 -Ilauncher/main tools/tests/test_loudness.c launcher/main/loudness.c -lm -o /tmp/test_loudness
 //   /tmp/test_loudness
-//   /tmp/test_loudness 6 in.pcm out.pcm     boosts a file (s16le stereo) by 6 dB, for listening and measuring
+//   /tmp/test_loudness 6 in.pcm out.pcm [mono]     boosts a file (s16le stereo) by 6 dB, for listening and measuring
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,7 +60,7 @@ int main(int argc, char **argv)
         loudness_init(&l);
         while (from && to && (n = fread(in, 4, 1152, from)) > 0)
         {
-            loudness_process(&l, in, n, atoi(argv[1]), false);
+            loudness_process(&l, in, n, atoi(argv[1]), argc > 4);
             fwrite(in, 4, n, to);
         }
         return 0;
@@ -70,11 +70,24 @@ int main(int argc, char **argv)
         in[i] = rand();
     run(0, false);
     CHECK(!memcmp(out + delay * 2, in, sizeof(in) - delay * 4), "no boost: the same samples, up to full scale");
-    run(0, true);
     int wrong = 0;
-    for (int i = 0; i < N - delay; i++)
-        wrong += out[(i + delay) * 2] != (in[i * 2] + in[i * 2 + 1]) / 2 || out[(i + delay) * 2 + 1] != out[(i + delay) * 2];
-    CHECK(!wrong, "mono: the average on both sides");
+    for (int i = 0; i < N * 2; i++)
+        in[i] = rand() % 20000 - 10000; // room for the mix
+    run(0, true);
+    for (int i = N - 4410; i < N - delay; i++) // once the gain has settled
+        wrong += abs(out[(i + delay) * 2] - (int)((in[i * 2] + in[i * 2 + 1]) * sqrt(0.5))) > 10 || out[(i + delay) * 2 + 1] != out[(i + delay) * 2];
+    CHECK(!wrong, "mono: 0.707 of each side, on both");
+    double one = 0, mix = 0; // two sides that have nothing in common, and full scale
+    for (int i = 0; i < N * 2; i++)
+        in[i] = 32767 * sin(2 * M_PI * (i & 1 ? 440 : 1000) * (i / 2) / 44100) * 0.7;
+    run(0, true);
+    for (int i = N - 44100; i < N; i++)
+        one += (double)in[i * 2] * in[i * 2], mix += (double)out[i * 2] * out[i * 2];
+    CHECK(fabs(10 * log10(mix / one)) < 0.1, "mono: two different sides are as loud as one of them alone (%.2f dB)", 10 * log10(mix / one));
+    sine(200, 1);
+    run(0, true);
+    double full = distortion(200, &level);
+    CHECK(level > 0.99 && level <= 1.001 && full < 1, "mono: the same full tone on both sides stays at full scale: %.3f, %.2f%% distortion", level, full);
 
     sine(1000, 0.25);
     run(6, false);

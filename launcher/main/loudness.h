@@ -18,5 +18,5 @@ typedef struct
 } loudness_t;
 
 void loudness_init(loudness_t *l);
-// boost_db: 0 leaves the sound as it is. mono: both sides get the average of left and right.
+// boost_db: 0 leaves stereo sound as it is. mono: both sides get 0.707 of left plus 0.707 of right, limited to full scale.
 void loudness_process(loudness_t *l, int16_t *stereo, int count, int boost_db, bool mono);

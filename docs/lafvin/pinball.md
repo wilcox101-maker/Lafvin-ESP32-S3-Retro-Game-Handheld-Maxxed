@@ -56,7 +56,7 @@ Too many bumps tilt the table, as on the real thing.
   4 MB, which fits the kit's 8 MB. The pictures were compared with the 32-bit build on 25 frames of a test run: the
   same, pixel for pixel.
 - The game leaves the screen round the table black, which made the table look as if it floated. When a table loads, the
-  firmware draws a cabinet there (side rails, a front edge, a shadow, a dim floor) in the table's average colour. It is
+  firmware draws a cabinet there (side rails, a front edge, a shadow, a dim floor) in brown wood. It is
   worked out from the table's outline, so it fits every table, and it uses none of the game's art. It is drawn once
   and costs 250 KB of the 8 MB, and no time during play.
 - Sound effects are mixed in the firmware at 22050 Hz, up to 8 at once.
