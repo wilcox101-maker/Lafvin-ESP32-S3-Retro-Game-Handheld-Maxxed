@@ -2123,7 +2123,8 @@ static inline void YM2612Update(int16_t *buffer, int length)
     lt += out_fm[5];
    // rt += out_fm[5];
 
-    *buffer++ = lt;
+    /* Six loud channels do not fit in 16 bits */
+    *buffer++ = lt > 32767 ? 32767 : lt < -32768 ? -32768 : lt;
 
     /* CSM mode: if CSM Key ON has occured, CSM Key OFF need to be sent       */
     /* only if Timer A does not overflow again (i.e CSM Key ON not set again) */
@@ -2354,4 +2355,14 @@ void gwenesis_ym2612_load_state() {
   saveGwenesisStateGetBuffer(state, "out_fm", out_fm, sizeof(out_fm));
   bitmask = saveGwenesisStateGet(state, "bitmask");
   saveGwenesisStateGetBuffer(state, "OPNREGS", OPNREGS, sizeof(OPNREGS));
+
+  /* The pointers in there are addresses of the build that saved the state: work them out again */
+  for (int c = 0; c < 6; c++)
+  {
+    FM_CH *CH = &ym2612.CH[c];
+    for (int s = 0; s < 4; s++)
+      CH->SLOT[s].DT = ym2612.OPN.ST.dt_tab[(OPNREGS[(c < 3 ? 0x030 : 0x130) + s * 4 + c % 3] >> 4) & 7];
+    CH->ALGO &= 7;
+    setup_connection(CH, c);
+  }
 }

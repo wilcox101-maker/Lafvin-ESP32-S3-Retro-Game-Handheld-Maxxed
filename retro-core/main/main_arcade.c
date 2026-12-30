@@ -2,6 +2,7 @@
 // Sets are MAME-named zips in the card's roms/arc folder. Copyright (C) 2026 wilcox101-maker. Licence: GPL-2.0.
 #include "shared.h"
 #include "borrow.h"
+#include "arcade_pace.h"
 
 #include <arcade.h>
 #include <stdlib.h>
@@ -248,6 +249,7 @@ void arcade_main(void)
     const float samplesPerFrame = AUDIO_SAMPLE_RATE / board->fps;
     float sampleDebt = 0;
     int skipFrames = 0;
+    pace_t pace = {0};
 
     while (true)
     {
@@ -258,6 +260,8 @@ void arcade_main(void)
 
         if (joystick & (RG_KEY_MENU | RG_KEY_OPTION))
         {
+            if (app->frameskip < 0)
+                app->frameskip = pace.level; // The menu's top line shows it
             if (joystick & RG_KEY_MENU)
                 rg_gui_game_menu();
             else
@@ -301,22 +305,19 @@ void arcade_main(void)
         for (int i = 0; i < count; i++)
             mixbuffer[i].left = mixbuffer[i].right = mono[i];
 
-        rg_system_tick(rg_system_timer() - startTime);
+        int work = rg_system_timer() - startTime;
+        rg_system_tick(work);
         rg_audio_submit(mixbuffer, count);
 
-        if (skipFrames == 0)
+        float speed = rg_system_get_app_speed();
+        if (speed > 1.f && app->frameskip > 0) // Fast forward: the system's fixed step
         {
-            int elapsed = rg_system_timer() - startTime;
-            if (app->frameskip > 0)
-                skipFrames = app->frameskip;
-            else if (elapsed > app->frameTime + 1500)
-                skipFrames = 1;
-            else if (drawFrame && slowFrame)
-                skipFrames = 1;
+            skipFrames = skipFrames ? skipFrames - 1 : app->frameskip;
         }
-        else if (skipFrames > 0)
+        else
         {
-            skipFrames--;
+            app->frameskip = -1; // Below 0 the system leaves it to us
+            skipFrames = pace_next(&pace, work, 1000000 / (board->fps * speed), drawFrame, slowFrame);
         }
     }
 }

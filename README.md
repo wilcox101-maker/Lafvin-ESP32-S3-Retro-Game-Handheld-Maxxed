@@ -23,18 +23,18 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 
 | | Stock | This firmware | On the kit |
 |---|---|---|---|
-| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | SNES tried: full speed in Super Mario World |
+| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | NES, SNES and Doom tried. Super Mario World runs at full speed; Doom looks and sounds right |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
-| Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Time Pilot and Xevious play at full speed. Most others have no result yet |
-| Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | Not tried; plays on a PC and in the chip emulator |
+| Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Ms. Pac-Man, Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond and Minefield work. Most others have no result yet |
+| Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | A Frogger cartridge plays at about 94% speed with few pictures drawn. The next build is meant to be faster |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
 | Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
-| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | On 1.46-lafvin.15 it loads in 43 seconds and plays at about 72% speed. The next build is meant to be faster; not tried yet |
+| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | Loads in about 42 seconds and plays at full speed |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
-| Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Works at full speed. Sound and saving not reported yet |
-| Quake, run natively, from your own `pak0.pak` | No | Built, not in the image yet: it needs a new flash slot ([guide](docs/lafvin/quake.md)) | Not tried; the shareware episode plays in a chip emulator |
-| Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Not tried; plays on a PC |
+| Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Works: full speed, sound, music and saving |
+| Quake, run natively, from your own `pak0.pak` | No | Yes, Quake tab; an older install needs one USB flash first ([guide](docs/lafvin/quake.md)) | Stopped at the start on 1.46-lafvin.17 for lack of memory; the fix is not tried yet |
+| Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Works |
 | Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
@@ -46,10 +46,10 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Screen link | 40 MHz | 40 MHz, or 80 MHz from MENU > Bench | 80 MHz gives a clean picture on this kit |
 | TF card in SD 1-bit mode | No | Trial in MENU > Bench | The card did not answer; it went back to SPI as designed |
 | Volume steps | 5% | 1% | No result yet |
-| USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | No result yet |
+| USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | Works: a 10 MB file came back identical. After ejecting, press B to restart |
 | USB gamepad for a PC | No | Yes, MENU in the launcher | No result yet |
-| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | It sleeps and comes back. Each way of starting it still to check |
-| Bluetooth LE game controllers | No | Yes, off until switched on | Switched on, games still run. No pad paired yet |
+| Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | Save & Sleep works. Sleep when idle crashed on 1.46-lafvin.16; fixed since, not yet tried again |
+| Bluetooth LE game controllers | No | Yes, off until switched on | Switched on, games still run. Untested with a real controller |
 | Battery gauge (two resistors) | No | Build option | No result yet |
 
 ### Game Boy Advance

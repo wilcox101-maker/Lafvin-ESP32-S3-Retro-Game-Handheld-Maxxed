@@ -114,9 +114,11 @@ bool arc_decode_gfx(arc_gfx_t *gfx, const uint8_t *src, const arc_gfx_layout_t *
     gfx->height = l->height;
     gfx->count = l->count;
     uint8_t *p = gfx->pixels = arc_alloc(l->count * l->width * l->height, false);
-    if (!p)
+    if (!p || !(gfx->plain = arc_alloc(l->count, false)))
         return false;
     for (int n = 0; n < l->count; n++)
+    {
+        const uint8_t *first = p;
         for (int y = 0; y < l->height; y++)
             for (int x = 0; x < l->width; x++)
             {
@@ -128,6 +130,8 @@ bool arc_decode_gfx(arc_gfx_t *gfx, const uint8_t *src, const arc_gfx_layout_t *
                 }
                 *p++ = v;
             }
+        gfx->plain[n] = memcmp(first, first + 1, l->width * l->height - 1) ? 0xFF : *first;
+    }
     return true;
 }
 
@@ -198,6 +202,10 @@ void ARC_HOT arc_draw(uint8_t *fb, int pitch, const arc_clip_t *clip, const arc_
 void ARC_HOT arc_draw_mask(uint8_t *fb, int pitch, const arc_clip_t *clip, const arc_gfx_t *gfx, int code,
                              const uint8_t *pens, int skip, bool flipx, bool flipy, int x, int y)
 {
+    // Most of a layer that lies over another one is empty: no need to look at 64 pixels to draw none
+    uint8_t v = gfx->plain ? gfx->plain[code % gfx->count] : 0xFF;
+    if (v != 0xFF && (skip < 0 ? !v : pens[v] == skip))
+        return;
     draw(fb, pitch, clip, gfx, code, pens, true, skip, flipx, flipy, x, y);
 }
 

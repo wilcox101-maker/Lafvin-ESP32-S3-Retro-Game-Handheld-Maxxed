@@ -3,6 +3,7 @@
 extern "C" {
 #include <rg_system.h>
 }
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -21,10 +22,8 @@ extern "C" {
 
 #define SAMPLE_RATE  FRODO_SAMPLE_FREQ
 #define SAMPLES      (SAMPLE_RATE / 50)
-#define SCREEN_W     320
-#define SCREEN_H     240
-#define SCREEN_X     32 // the part of the VIC's picture that is shown: 40 columns, 25 lines, some border
-#define SCREEN_Y     16
+#define SCREEN_W     VIEW_W
+#define SCREEN_H     VIEW_H
 #define ROM_FOLDER   RG_BASE_PATH_BIOS "/c64"
 
 C64 *TheC64;
@@ -152,7 +151,7 @@ static void create_surfaces(void)
         updates[i] = rg_surface_create(DISPLAY_X, DISPLAY_Y, RG_PIXEL_PAL565_BE, MEM_SLOW);
         updates[i]->width = SCREEN_W;
         updates[i]->height = SCREEN_H;
-        updates[i]->offset = SCREEN_Y * updates[i]->stride + SCREEN_X;
+        updates[i]->offset = VIEW_Y * updates[i]->stride + VIEW_X;
         for (int c = 0; c < 256; ++c)
         {
             const uint8_t *rgb = colours[c & 15];
@@ -343,6 +342,8 @@ static void options_handler(rg_gui_option_t *dest)
 
 /* The game loop */
 
+static int left_out; // pictures left out for each one shown in the last second, rounded, for the menu's top line
+
 static void read_pad(void)
 {
     static uint32_t last;
@@ -352,6 +353,7 @@ static void read_pad(void)
 
     if (fresh & (RG_KEY_MENU | RG_KEY_OPTION))
     {
+        app->frameskip = left_out; // the menu's top line shows it; run() sets it back
         if (fresh & RG_KEY_MENU)
             rg_gui_game_menu();
         else
@@ -376,12 +378,36 @@ static void read_pad(void)
     pad = now;
 }
 
+// Once a second, with Log set to debug: microseconds per frame, and what they went to
+static void log_split(int busy, bool drawn)
+{
+    static int frames, pictures, total, worst;
+    total += busy;
+    worst = std::max(worst, busy);
+    pictures += drawn;
+    if (++frames < 50)
+        return;
+    left_out = (frames - pictures + pictures / 2) / std::max(pictures, 1);
+    auto &c = TheC64->clocks;
+    const uint32_t per_us = 240 * frames;
+    // Not RG_LOGD: that is empty in release builds
+    rg_system_log(RG_LOG_DEBUG, "c64", "split: %d us a frame, worst %d: 6510 %d, VIC %d, SID %d; drawn %d of %d", total / frames, worst,
+                  (int)(c.cpu / per_us), (int)(c.vic / per_us), (int)(c.sid / per_us), pictures, frames);
+    c = {};
+    frames = pictures = total = worst = 0;
+}
+
 static void run(void)
 {
+    // Nine sound buffers, 50 ms, for the usual four. While one plays, the other three hold 540 samples, fewer than the
+    // 640 of a frame: every submission had to wait, also in a frame that was late.
+    rg_audio_set_largest_submit(2 * SAMPLES);
+
     // Not static: that would take memory from Doom, which shares this app
     int16_t *mono = (int16_t *)rg_alloc(SAMPLES * sizeof(int16_t), MEM_FAST);
     rg_audio_frame_t *stereo = (rg_audio_frame_t *)rg_alloc(SAMPLES * sizeof(rg_audio_frame_t), MEM_FAST);
     int skipped = 0, silence = 0;
+    int ahead = 0; // how many microseconds of sound are queued beyond one frame, at a guess
 
     for (int frame = 1;; ++frame)
     {
@@ -393,7 +419,9 @@ static void run(void)
 
         // While a tape loads: as fast as it goes, without sound and with one picture in ten
         const bool hurry = fast_tape && TheC64->TapeLoading();
-        TheC64->SkipPicture(hurry && skipped < 9);
+        // Otherwise a frame that is late leaves its picture out, up to three in a row
+        const bool draw = hurry ? skipped >= 9 : (ahead > -5000 || skipped >= 3);
+        TheC64->SkipPicture(!draw);
 
         c64_media_frame(TheC64, frame);
         TheC64->EmulateFrame(mono, SAMPLES);
@@ -403,13 +431,8 @@ static void run(void)
 
         if (note_frames > 0)
             --note_frames;
-        // The screen still busy with the last picture: leave this one out, unless that went on for too long
-        if (hurry && skipped < 9)
-        {
-            TheC64->TakeFrame();
-            ++skipped;
-        }
-        else if (TheC64->TakeFrame() && (rg_display_sync(false) || skipped >= 4) && app->frameskip <= skipped)
+        // (or, below, one that finds the screen still busy with the picture before)
+        if (TheC64->TakeFrame() && draw && (rg_display_sync(false) || skipped >= 4))
         {
             draw_overlays((uint8_t *)drawing->data + drawing->offset);
             shown = drawing;
@@ -420,7 +443,11 @@ static void run(void)
         else
             ++skipped;
 
-        rg_system_tick(rg_system_timer() - start);
+        const int busy = rg_system_timer() - start;
+        rg_system_tick(busy);
+        ahead = std::min(std::max(ahead + app->frameTime - busy, -40000), 20000);
+        log_split(busy, skipped == 0);
+        app->frameskip = -1; // pictures are left out by the rule above, not by the system's
 
         // Without new samples the sound hardware repeats its last ones: leave it with silence
         if (!hurry)

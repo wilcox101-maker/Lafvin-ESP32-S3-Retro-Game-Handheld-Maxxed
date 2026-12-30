@@ -3,8 +3,8 @@
   "_note": "Bench status for project cards on benchtested.dev and benchtestlab.dev, which read this file from the default branch. Update it from recorded results only.",
   "project": "LAFVIN Maxxed",
   "updated": "2026-12-29",
-  "status": "Runs on one LAFVIN kit. Working there: Game Boy Advance games, Pac-Man, Time Pilot and Xevious, Space Cadet, Dragon's Keep and Skulduggery pinball at full speed, Space Ranger pinball at about 72% speed, all four menu looks and their screen savers, covers, the status light, Sleep, Shut down and updates from the card. USB modes, a paired Bluetooth pad and Wi-Fi updates have no result yet.",
-  "next": "Try Tyrian, Commodore 64, the Music tab, Phoenix and the faster Game Boy Advance and pinball on the kit. No download yet; you build the image yourself.",
+  "status": "Runs on one LAFVIN kit. Working there: NES and Game Boy Advance games, Tyrian, the Music tab, Pac-Man, Time Pilot, Xevious and five more arcade games, Space Cadet, Dragon's Keep, Skulduggery and Space Ranger pinball at full speed, all four menu looks and their screen savers, covers, the status light, USB drive mode, Save & Sleep, Shut down and updates from the card. Commodore 64 runs at about 94% speed. A Bluetooth controller, USB gamepad mode and Wi-Fi updates have no result yet.",
+  "next": "Try Quake, the repaired automatic sleep, and the faster Commodore 64, Game Boy Advance and arcade games on the kit. No download yet; you build the image yourself.",
   "chip": "Runs on the kit",
   "source": "README.md, Stock firmware and this one"
 }

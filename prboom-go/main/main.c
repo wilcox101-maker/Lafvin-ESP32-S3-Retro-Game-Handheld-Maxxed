@@ -83,6 +83,20 @@ static const doom_sfx_t *sfx[NUMSFX];
 static rg_audio_sample_t mixbuffer[AUDIO_BUFFER_LENGTH];
 static const music_player_t *music_player = &opl_synth_player;
 static bool musicPlaying = false;
+// The sound task plays the song while the game stops, frees or starts one
+static rg_mutex_t *musicLock = NULL;
+
+static void lock_music(void)
+{
+    if (musicLock) // the volume can be set before I_InitSound
+        rg_mutex_take(musicLock, -1);
+}
+
+static void unlock_music(void)
+{
+    if (musicLock)
+        rg_mutex_give(musicLock);
+}
 
 // TO DO: Detect when menu is open so we can send better keys.
 
@@ -195,6 +209,20 @@ int I_GetTime(void)
     return I_GetTimeMS() * TICRATE * realtic_clock_rate / 100000;
 }
 
+// Time spent waiting for the next tic. It isn't work, so I_StartTic doesn't count it as busy.
+// Clearly below 100% means that Doom keeps up and draws a picture for each of its 35 tics a second.
+static int64_t idle_time = 0;
+static int64_t idle_since = 0;
+
+// Called over and over while there is no tic to run
+void I_WaitingForTic(void)
+{
+    int64_t now = rg_system_timer();
+    if (idle_since)
+        idle_time += now - idle_since;
+    idle_since = now;
+}
+
 void I_uSleep(unsigned long usecs)
 {
     rg_usleep(usecs);
@@ -286,7 +314,9 @@ static void soundTask(void *arg)
 
         if (haveMusic)
         {
+            lock_music();
             music_player->render(mixbuffer, AUDIO_BUFFER_LENGTH);
+            unlock_music();
         }
 
         if (haveSFX)
@@ -357,6 +387,7 @@ void I_InitSound(void)
             sfx[i] = W_CacheLumpNum(S_sfx[i].lumpnum);
     }
 
+    musicLock = rg_mutex_create();
     music_player->init(snd_samplerate);
     music_player->setvolume(snd_MusicVolume);
 
@@ -365,36 +396,48 @@ void I_InitSound(void)
 
 void I_ShutdownSound(void)
 {
+    lock_music();
     music_player->shutdown();
+    unlock_music();
 }
 
 void I_PlaySong(int handle, int looping)
 {
+    lock_music();
     music_player->play((void *)handle, looping);
+    unlock_music();
     musicPlaying = true;
 }
 
 void I_PauseSong(int handle)
 {
+    lock_music();
     music_player->pause();
+    unlock_music();
     musicPlaying = false;
 }
 
 void I_ResumeSong(int handle)
 {
+    lock_music();
     music_player->resume();
+    unlock_music();
     musicPlaying = true;
 }
 
 void I_StopSong(int handle)
 {
+    lock_music();
     music_player->stop();
+    unlock_music();
     musicPlaying = false;
 }
 
 void I_UnRegisterSong(int handle)
 {
+    lock_music();
     music_player->unregistersong((void *)handle);
+    unlock_music();
 }
 
 int I_RegisterSong(const void *data, size_t len)
@@ -415,7 +458,9 @@ int I_RegisterSong(const void *data, size_t len)
 
 void I_SetMusicVolume(int volume)
 {
+    lock_music();
     music_player->setvolume(volume);
+    unlock_music();
 }
 
 void I_StartTic(void)
@@ -463,8 +508,11 @@ void I_StartTic(void)
         }
     }
 
-    rg_system_tick(rg_system_timer() - last_time);
-    last_time = rg_system_timer();
+    int64_t now = rg_system_timer();
+    rg_system_tick(RG_MAX(now - last_time - idle_time, 0));
+    last_time = now;
+    idle_time = 0;
+    idle_since = 0;
     prev_joystick = joystick;
 }
 

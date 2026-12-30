@@ -2550,7 +2550,7 @@ void rg_gui_game_menu(void)
 
     rg_audio_set_mute(true);
 
-    sel = rg_gui_dialog("Retro-Go", choices, 0);
+    sel = rg_gui_dialog(rg_emu_get_system_name(rg_system_get_app()->configNs), choices, 0);
 
     if (sel == 3000)
     {

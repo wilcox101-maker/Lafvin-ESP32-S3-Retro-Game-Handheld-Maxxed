@@ -17,6 +17,12 @@ static uint32_t gbsp_selftest_keys(void)
     if (&m4a_disable) m4a_disable = GBSP_SELFTEST_NOHLE; /* 1: the game's own sound mixer code runs, no native shortcut */
     static const uint32_t menu[] = {RG_KEY_START, RG_KEY_A, RG_KEY_A};
     static const uint32_t play[] = {RG_KEY_RIGHT, RG_KEY_RIGHT | RG_KEY_A, RG_KEY_UP, RG_KEY_LEFT | RG_KEY_B, RG_KEY_DOWN, RG_KEY_A};
+    if (GBSP_SELFTEST_START_ONLY == 2) /* A through the menus, then A held and steering: a race game */
+    {
+        if (st_frame < 2200)
+            return (st_frame >= 300 && st_frame % 60 < 6) ? RG_KEY_A : 0;
+        return (st_frame % 300 < 8 ? 0 : RG_KEY_A) | ((st_frame / 40) % 4 == 1 ? RG_KEY_LEFT : (st_frame / 40) % 4 == 3 ? RG_KEY_RIGHT : 0);
+    }
     if (GBSP_SELFTEST_START_ONLY)
     {
         if (st_frame < 480) /* A twice first: a language or save question on a first start */
@@ -82,6 +88,10 @@ static void gbsp_selftest_frame(const uint16_t *screen, const int16_t *audio, si
             printf("GBATEST romcheck frame %u bad pages %d: %s\n", (unsigned)st_frame, bad, bad > 0 ? msg : "check failed");
         }
     }
+#endif
+#ifdef XTENSA_ARCH
+    if (st_frame % 300 == 0)
+        printf("GBATEST rom pages read %u kept %u\n", (unsigned)gamepak_page_loads, (unsigned)gamepak_page_kept);
 #endif
     if (st_frame % 300 == 0) /* where the game is, for a game that has stopped moving */
         printf("GBATEST cpu pc %08x lr %08x cpsr %08x ie %04x if %04x ime %x siocnt %04x rcnt %04x dispcnt %04x keys %04x\n",

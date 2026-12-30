@@ -172,8 +172,12 @@ and Commando (Sega) 224 x 256.
   Pooyan, Mr. Do!, Lady Bug, Space Invaders, Higemaru, Vulgus) now run their own frame and picture loops from
   flash, which frees 11.4 KB and leaves 10.4 KB spare. Two later boards were measured on a kit, both with the build
   just before this change: Time Pilot at full speed but 99% busy, Xevious at full speed and 72% busy. With
-  the faster sound chip and character drawing Time Pilot is down to 73% busy. The others have not been measured, so
-  the speed and busy figures in MENU are the things to note.
+  the faster sound chip and character drawing Time Pilot is down to 73% busy. In build .16 Rescue
+  (65% busy), Minefield (70%), Agent Super Bond (61%) and Phoenix (74%) run at full speed.
+- **Xevious ran out of time in busy places**: in build .16 it went from 83 to 99% busy and then drew every second
+  picture. The drawing code now remembers which characters and sprites are empty and passes over them. On a PC that is
+  28% less work in Xevious, 47% in Moon Cresta, 39% in Minefield, 38% in Phoenix and 7 to 34% in nine others; every
+  picture stays the same. Not measured on a kit yet.
 - **Space Invaders runs its Intel 8080 program on the Z80 core.** The two processors differ in the parity flag after
   arithmetic, in decimal adjust after a subtraction, and in the opcodes the Z80 gave new meanings. A walk through
   every instruction the program can reach (1,627 of them) found none of those, and after a played game the
@@ -252,8 +256,15 @@ which needs no turning, one of the two screen buffers does. What does not fit go
 says where each buffer, program and board state landed. Leaving a game restarts the kit, and start-up code clears
 that data for the next emulator. The link stops with a message if the data is ever split or gets too small.
 
-Checked in Espressif's QEMU with made-up sets (Time Pilot, Xevious, Rally-X). The speed gain has not been measured on
-a kit: bench row 111.
+Checked in Espressif's QEMU with made-up sets (Time Pilot, Xevious, Rally-X). On a kit Time Pilot went from 73% to 58%
+busy (bench row 111).
+
+## Pictures left out
+
+The arcade leaves out a picture only when the game is so far behind that the sound could run dry
+(`retro-core/main/arcade_pace.h`, test in `tools/tests/test_arcade_pace.c`), and draws all of them again as soon as
+there is time. The second number in the menu's top line, as in "(61 0)", is pictures left out for each one drawn in the last
+second, rounded: at 0 a few may still be missing. The debug log has the exact count after "S:".
 
 ## How it was checked
 

@@ -59,15 +59,10 @@ boolean P_SetMobjState(mobj_t* mobj,statenum_t state)
 
   // killough 4/9/98: remember states seen, to detect cycles:
 
-  static statenum_t seenstate_tab[NUMSTATES]; // fast transition table
-  statenum_t *seenstate = seenstate_tab;      // pointer to table
-  static int recursion;                       // detects recursion
-  statenum_t i = state;                       // initial state
+  // One bit per state. An action can set another state (A_Look, A_Chase, A_Explode), so this runs
+  // several calls deep, and a full table in each call used up nearly all of the 8 KB stack.
+  byte seenstate[(NUMSTATES + 7) / 8] = {0};
   boolean ret = true;                         // return value
-  statenum_t tempstate[NUMSTATES];            // for use with recursion
-
-  if (recursion++)                            // if recursion detected,
-    memset(seenstate=tempstate,0,sizeof tempstate); // clear state table
 
   do
     {
@@ -91,17 +86,13 @@ boolean P_SetMobjState(mobj_t* mobj,statenum_t state)
     if (st->action)
       st->action(mobj);
 
-    seenstate[state] = 1 + st->nextstate;   // killough 4/9/98
+    seenstate[state >> 3] |= 1 << (state & 7);   // killough 4/9/98
 
     state = st->nextstate;
-    } while (!mobj->tics && !seenstate[state]);   // killough 4/9/98
+    } while (!mobj->tics && !(seenstate[state >> 3] & (1 << (state & 7))));   // killough 4/9/98
 
   if (ret && !mobj->tics)  // killough 4/9/98: detect state cycles
     doom_printf("Warning: State Cycle Detected");
-
-  if (!--recursion)
-    for (;(state=seenstate[i]);i=state-1)
-      seenstate[i] = 0;  // killough 4/9/98: erase memory of states
 
   return ret;
   }
@@ -876,8 +867,8 @@ mobj_t* P_SpawnMobj(fixed_t x,fixed_t y,fixed_t z,mobjtype_t type)
   }
 
 
-static mapthing_t itemrespawnque[ITEMQUESIZE];
-static int        itemrespawntime[ITEMQUESIZE];
+static SLOW_BSS mapthing_t itemrespawnque[ITEMQUESIZE];
+static SLOW_BSS int        itemrespawntime[ITEMQUESIZE];
 int        iquehead;
 int        iquetail;
 

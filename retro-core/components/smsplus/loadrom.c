@@ -249,7 +249,7 @@ static const rominfo_t game_list[GAME_DATABASE_CNT] =
 
 void set_rom_config(void)
 {
-  cart.pages = cart.size / 0x4000;
+  cart.pages = (cart.size + 0x3FFF) / 0x4000; /* the last one may be partly filled */
   cart.loaded = cart.rom != NULL;
 
   if (!cart.loaded)
@@ -365,7 +365,7 @@ void set_rom_config(void)
 
 int load_rom(void *data, int size, int crc_size)
 {
-  // We expect data to be 16K aligned and at least one page
+  // We expect data to hold whole 16K pages and at least one, even if size ends inside the last page
   if (!data || size < 0x4000)
     return 0;
 
@@ -374,8 +374,6 @@ int load_rom(void *data, int size, int crc_size)
   cart.sram = calloc(1, 0x8000);
   if (!cart.sram) abort();
   cart.crc = crc32_le(0, cart.rom, crc_size ?: size);
-  cart.pages = cart.size / 0x4000;
-  cart.loaded = true;
 
   set_rom_config();
 
@@ -397,14 +395,17 @@ int load_rom_file(const char *filename)
   file_size = ftell(fd);
   fseek(fd, 0, SEEK_SET);
 
-  /* Skip image header, if present */
-  if (file_size > 0x4000 && ((file_size / 512) & 1))
+  /* Skip image header, if present. Not every odd size has one: homebrew is often cut off after its last byte */
+  if (file_size > 0x4000 && (file_size % 0x2000) == 512)
   {
     fseek(fd, 512, SEEK_SET);
     file_size -= 512;
   }
 
-  buf_size = file_size < 0x4000 ? 0x4000 : file_size;
+  /* Whole pages, and the 32K that SG-1000 and ColecoVision always map */
+  buf_size = (file_size + 0x3FFF) & ~0x3FFF;
+  if (buf_size < 0x8000)
+    buf_size = 0x8000;
   buf = calloc(1, buf_size);
   if (!buf) abort();
 
@@ -416,5 +417,5 @@ int load_rom_file(const char *filename)
     option.console = 6;
   }
 
-  return load_rom(buf, buf_size, file_size);
+  return load_rom(buf, file_size < 0x4000 ? 0x4000 : file_size, file_size);
 }

@@ -162,9 +162,9 @@ char chat_char;                 // remove later.
 static player_t*  plr;
 
 // font sets
-patchnum_t hu_font[HU_FONTSIZE];
-patchnum_t hu_font2[HU_FONTSIZE];
-patchnum_t hu_fontk[HU_FONTSIZE];//jff 3/7/98 added for graphic key indicators
+SLOW_BSS patchnum_t hu_font[HU_FONTSIZE];
+SLOW_BSS patchnum_t hu_font2[HU_FONTSIZE];
+SLOW_BSS patchnum_t hu_fontk[HU_FONTSIZE];//jff 3/7/98 added for graphic key indicators
 patchnum_t hu_msgbg[9];          //jff 2/26/98 add patches for message background
 
 // widgets

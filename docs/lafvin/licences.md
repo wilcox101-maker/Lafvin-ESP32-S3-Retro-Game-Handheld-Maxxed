@@ -11,7 +11,7 @@ device with it installed. There is no published release yet; the open points bel
 
 Every app also holds Retro-Go's own library (GPL-2.0), LodePNG (zlib), cJSON (MIT), DejaVu Sans and Bitstream Vera
 letters (Bitstream's font licence, `tools/fonts/COPYRIGHT.TXT`) and ESP-IDF 5.3.2 (Apache-2.0, with BSD and MIT
-parts). Every app but the updater holds the Bluetooth pad support: Apache NimBLE (Apache-2.0) and Espressif's
+parts). Every app but the updater and Quake holds the Bluetooth pad support: Apache NimBLE (Apache-2.0) and Espressif's
 Bluetooth controller, which comes as a compiled library without source.
 
 | App | Part | Licence | Read in |
@@ -41,8 +41,8 @@ Bluetooth controller, which comes as a compiled library without source.
 | quake | Quake: WinQuake, reworked as MG24Quake, with recrof's ESP32-S3 port | GPL-2.0-or-later | `engine/host.c`, [Quake guide](quake.md#where-it-comes-from) |
 | | its printf, by Marco Paland | MIT | `port/printf.c` |
 
-The quake app is built but not in the image yet: it still needs a place in flash. It holds some of the game's own
-message texts, which came with the port; whether the source release covers them is unclear.
+The quake app holds some of the game's own message texts, which came with the port; whether the source release covers
+them is unclear.
 
 ## Open points before a release
 

@@ -22,3 +22,6 @@
 
 #define RG_BATTERY_CALC_PERCENT(raw) (100)
 #define RG_BATTERY_CALC_VOLTAGE(raw) (0)
+
+// Built in for its memory use only, as on the kit; never switched on, QEMU has no radio
+#define RG_BLE_GAMEPAD              1

@@ -288,6 +288,7 @@ bool rg_mutex_give(rg_mutex_t *mutex);
 bool rg_mutex_take(rg_mutex_t *mutex, int timeoutMS);
 
 char *rg_emu_get_path(rg_path_type_t type, const char *arg);
+const char *rg_emu_get_system_name(const char *short_name);
 bool rg_emu_save_state(uint8_t slot);
 bool rg_emu_load_state(uint8_t slot);
 bool rg_emu_reset(bool hard);

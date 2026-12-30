@@ -240,7 +240,7 @@ try:
         print("=== Step: Flashing ===\n")
         try: os.unlink("partitions.bin")
         except: pass
-        for app in apps:
+        for app in [app for app in apps if app not in BLANK_APPS]:
             flash_app(app, args.port, args.baud)
 
     if command in ["monitor", "run", "profile"]:

@@ -1,4 +1,5 @@
 #include "shared.h"
+#include "frame_skip.h"
 
 #include <smsplus.h>
 
@@ -91,6 +92,7 @@ static rg_gui_event_t palette_update_cb(rg_gui_option_t *opt, rg_gui_event_t eve
 static void options_handler(rg_gui_option_t *dest)
 {
     *dest++ = (rg_gui_option_t){0, _("Palette"), "-", RG_DIALOG_FLAG_NORMAL, &palette_update_cb};
+    *dest++ = (rg_gui_option_t){0, _("Frame skip"), "-", RG_DIALOG_FLAG_NORMAL, &frame_skip_update_cb};
     *dest++ = (rg_gui_option_t)RG_DIALOG_END;
 }
 
@@ -162,8 +164,9 @@ void sms_main(void)
     {
         void *data;
         size_t size;
-        if (!rg_storage_unzip_file(app->romPath, NULL, &data, &size, RG_FILE_ALIGN_16KB))
+        if (!rg_storage_unzip_file(app->romPath, NULL, &data, &size, RG_FILE_ALIGN_32KB))
             RG_PANIC("ROM file unzipping failed!");
+        memset(data + size, 0, -size & 0x7FFF); // The rest of the last page, which the game can see too
         if (!load_rom(data, RG_MAX(0x4000, size), size))
             RG_PANIC("ROM file loading failed!");
     }
@@ -192,7 +195,7 @@ void sms_main(void)
     }
 
     rg_system_set_tick_rate((sms.display == DISPLAY_NTSC) ? FPS_NTSC : FPS_PAL);
-    app->frameskip = 0;
+    frame_skip_init();
 
     int skipFrames = 0;
     int colecoKey = 0;
@@ -207,6 +210,7 @@ void sms_main(void)
 
         if (joystick & (RG_KEY_MENU|RG_KEY_OPTION))
         {
+            frame_skip_show();
             if (joystick & RG_KEY_MENU)
                 rg_gui_game_menu();
             else
@@ -294,25 +298,13 @@ void sms_main(void)
         }
 
         // Tick before submitting audio/syncing
-        rg_system_tick(rg_system_timer() - startTime);
+        int work = rg_system_timer() - startTime;
+        rg_system_tick(work);
 
         // Audio is used to pace emulation :)
         rg_audio_submit(mixbuffer, sample_count);
 
         // See if we need to skip a frame to keep up
-        if (skipFrames == 0)
-        {
-            int elapsed = rg_system_timer() - startTime;
-            if (app->frameskip > 0)
-                skipFrames = app->frameskip;
-            else if (elapsed > app->frameTime + 1500) // Allow some jitter
-                skipFrames = 1; // (elapsed / frameTime)
-            else if (drawFrame && slowFrame)
-                skipFrames = 1;
-        }
-        else if (skipFrames > 0)
-        {
-            skipFrames--;
-        }
+        skipFrames = frame_skip_next(skipFrames, work, 1000000 / app->tickRate, drawFrame, slowFrame);
     }
 }

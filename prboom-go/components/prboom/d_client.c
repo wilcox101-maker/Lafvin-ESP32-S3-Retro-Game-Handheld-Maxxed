@@ -457,6 +457,7 @@ void TryRunTics (void)
     runtics = maketic - gametic;
 #endif
     if (!runtics) {
+      I_WaitingForTic();
       if (!movement_smooth) {
 #ifdef HAVE_NET
         if (server)

@@ -67,8 +67,8 @@ static void tab_refresh(book_t *book)
             if (file->type != RETRO_TYPE_INVALID)
             {
                 listbox_item_t *listitem = &tab->listbox.items[items_count++];
-                const char *type = file->app ? file->app->short_name : "n/a";
-                snprintf(listitem->text, sizeof(listitem->text), "[%-3s] %.40s", type, file->name);
+                // The header shows the chosen game's system with its full name
+                snprintf(listitem->text, sizeof(listitem->text), "%s", file->name);
                 listitem->arg = file;
                 listitem->order = i;
             }

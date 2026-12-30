@@ -424,6 +424,80 @@ static void draw_logo_8_colours(int x, int y, const rg_image_t *logo)
     }
 }
 
+// Breaks a line at its spaces, so that it fits the width. Only words wider than that are cut.
+static void wrap_words(char *out, size_t size, const char *text, int width, uint32_t flags)
+{
+    char *line = out, *space = NULL;
+    snprintf(out, size, "%s", text);
+    for (char *ptr = out; *ptr; ptr++)
+    {
+        if (*ptr != ' ')
+            continue;
+        *ptr = 0;
+        const bool fits = rg_gui_draw_text(0, 0, 0, line, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width <= width;
+        *ptr = ' ';
+        if (!fits && space)
+        {
+            *space = '\n';
+            line = space + 1;
+        }
+        space = ptr;
+    }
+    if (space && space >= line && rg_gui_draw_text(0, 0, 0, line, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width > width)
+        *space = '\n';
+}
+
+// Draws a system's full name in the space given. It takes the first of these that shows every letter: the user's
+// font at double height (if big), the user's font, then smaller fonts; long names break at their spaces.
+// Returns the height used. With C_NONE as the shadow colour there is no shadow.
+static int draw_name(int x, int y, int width, int height, const char *name, rg_color_t color, rg_color_t shadow,
+                     rg_color_t back, bool big, uint32_t align)
+{
+    static const int8_t smaller[] = {-1, 5, 3, 0}; // the user's font, Vera 11, DejaVu 12, basic 8
+    char text[80];
+    int used = 0;
+    for (int i = big ? 0 : 1; i <= (int)RG_COUNT(smaller) && !used; i++)
+    {
+        const uint32_t flags = RG_TEXT_MULTILINE | (i == 0 ? RG_TEXT_BIGGER : 0);
+        const int font = smaller[i ? i - 1 : 0];
+        const int user_font = rg_gui_use_font(font);
+        const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, flags | RG_TEXT_DUMMY_DRAW).height;
+        int lines = 1;
+        wrap_words(text, sizeof(text), name, width, flags);
+        for (const char *ptr = text; *ptr; ptr++)
+            lines += *ptr == '\n';
+        const bool fits = lines * line <= height &&
+                          rg_gui_draw_text(0, 0, 0, text, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width <= width;
+        if (fits || i == (int)RG_COUNT(smaller))
+        {
+            if (shadow != C_NONE)
+                rg_gui_draw_text(x + 1, y + 1, width, text, shadow, back, flags | align);
+            used = rg_gui_draw_text(x, y, width, text, color, back, flags | align).height;
+        }
+        rg_gui_use_font(user_font);
+    }
+    return used;
+}
+
+// A banner is the maker's logo, which often leaves part of the name out (LYNX, GENESIS), so Classic also writes
+// the full name. One-word names (Arcade, DOOM) are whole on their banners.
+static bool needs_name(const tab_t *tab)
+{
+    return tab->banner && strchr(tab->desc, ' ');
+}
+
+// The full name of the system that the chosen game in Favorites or Recently played belongs to, or NULL
+static const char *selected_system(const tab_t *tab)
+{
+    const listbox_t *list = &tab->listbox;
+    if (strcmp(tab->name, "favorite") != 0 && strcmp(tab->name, "recent") != 0)
+        return NULL;
+    if (list->cursor < 0 || list->cursor >= list->length || !list->items[list->cursor].arg)
+        return NULL;
+    const retro_file_t *file = list->items[list->cursor].arg;
+    return file->app ? file->app->description : NULL;
+}
+
 // Side wheel: titles turn on a dark panel on the left, the chosen game's picture sits on the right
 static void draw_wheel(tab_t *tab)
 {
@@ -442,13 +516,13 @@ static void draw_wheel(tab_t *tab)
     const int name_x = logo ? 6 + LOGO_WIDTH + 6 : 8;
     if (logo)
         rg_gui_draw_image(6, 4, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
-    rg_gui_draw_text(name_x, 6, split - name_x - 2, tab->name, yellow, dark, 0);
+    const int name_h = draw_name(name_x, 4, split - name_x, HEADER_HEIGHT + 2, tab->desc, yellow, C_NONE, dark, false, 0);
 
     // Rows above and below the chosen one fade with distance
     int above = (centre - bar_height / 2 - line - 12) / step, below = (gui.height - line - 8 - centre - bar_height / 2) / step;
     above = RG_MIN(above, 3);
-    if (logo) // the rows above start below the icon
-        above = RG_MIN(above, (centre - bar_height / 2 - (4 + HEADER_HEIGHT + 2)) / step);
+    // The rows above start below the icon and the name
+    above = RG_MIN(above, (centre - bar_height / 2 - (4 + RG_MAX(name_h, logo ? HEADER_HEIGHT : 0) + 2)) / step);
     below = RG_MIN(below, 3);
     for (int k = 1; k <= above; k++)
         rg_gui_draw_text(8, centre - bar_height / 2 - k * step, split - 10, item_text(list, list->cursor - k), greys[k], dark, 0);
@@ -457,13 +531,16 @@ static void draw_wheel(tab_t *tab)
     gui.layout_lines = above + below + 1;
 
     rg_gui_draw_rect(0, centre - bar_height / 2, split + 8, bar_height, 0, 0, yellow);
-    rg_gui_draw_text(8, centre - line, split - 4, list->length ? item_text(list, list->cursor) : tab->desc, C_BLACK, yellow, RG_TEXT_BIGGER);
+    if (list->length)
+        rg_gui_draw_text(8, centre - line, split - 4, item_text(list, list->cursor), C_BLACK, yellow, RG_TEXT_BIGGER);
 
     snprintf(buffer, sizeof(buffer), "%d / %d", list->length ? list->cursor + 1 : 0, list->length);
     rg_gui_draw_text(8, gui.height - line - 4, split - 10, buffer, greys[2], dark, 0);
 
     // Picture box on the paper side: the game's cover or save picture, kept in proportion
-    const int box_x = split + 20, box_y = 22, box_w = gui.width - split - 34, box_h = gui.height - box_y - line * 2 - 22;
+    const char *system = selected_system(tab); // two lines below the picture
+    const int note_y = gui.height - line * (system ? 3 : 2) - 12;
+    const int box_x = split + 20, box_y = 22, box_w = gui.width - split - 34, box_h = note_y - 10 - box_y;
     if (tab->preview && tab->preview->width > 0 && tab->preview->height > 0)
     {
         int w = box_w, h = tab->preview->height * box_w / tab->preview->width;
@@ -484,7 +561,8 @@ static void draw_wheel(tab_t *tab)
                          C_WHITE, greys[2], RG_TEXT_MULTILINE | RG_TEXT_ALIGN_CENTER);
     }
     const char *status = tab->status[1].left; // the count is on the left already
-    rg_gui_draw_text(split + 2, gui.height - line * 2 - 12, gui.width - split - 4, status, greys[3], paper, RG_TEXT_ALIGN_CENTER);
+    draw_name(split + 2, note_y, gui.width - split - 4, gui.height - line - 4 - note_y, (*status || !system) ? status : system,
+              greys[3], C_NONE, paper, false, RG_TEXT_ALIGN_CENTER);
     rg_gui_draw_text(split + 2, gui.height - line - 4, gui.width - split - 4, "A play  SEL/START system", greys[2], paper, RG_TEXT_ALIGN_CENTER);
     rg_gui_draw_icons();
 }
@@ -532,14 +610,22 @@ static void draw_terminal(tab_t *tab)
     term_text(0, y, rule, grey, black);
     y += ch;
 
-    // Systems as a row of tabs, the open one in brackets
+    // Systems as a row of tabs with their full names: the open one in brackets, then those that fit whole
     x = cw;
-    for (int i = RG_MAX(0, gui.selected_tab - 2); i < (int)gui.tabs_count && x < gui.width - cw * 6; i++)
+    for (int i = 0; i < (int)gui.tabs_count; i++)
     {
-        if (!gui.tabs[i]->enabled)
+        const tab_t *other = gui.tabs[(gui.selected_tab + i) % gui.tabs_count];
+        if (i > 0 && !other->enabled)
             continue;
-        snprintf(buffer, sizeof(buffer), i == gui.selected_tab ? "[%s]" : "%s", gui.tabs[i]->name);
-        x = term_text(x, y, buffer, i == gui.selected_tab ? yellow : grey, black) + cw;
+        snprintf(buffer, sizeof(buffer), i == 0 ? "[%s]" : "%s", other->desc);
+        if (i > 0 && x + (int)strlen(buffer) * cw > gui.width)
+            break;
+        x = term_text(x, y, buffer, i == 0 ? yellow : grey, black) + cw;
+    }
+    if (selected_system(tab)) // Favorites and Recently played: the chosen game's system on a line of its own
+    {
+        y += ch;
+        term_text(cw * 2, y, selected_system(tab), cyan, black);
     }
     y += ch + 4;
     memset(rule, '-', cols);
@@ -709,7 +795,7 @@ static void draw_neon(tab_t *tab)
 
     neon_backdrop(0, H - foot);
 
-    // System name with a pink shadow, then its description and the count
+    // The system's full name with a pink shadow, then the count
     const rg_image_t *logo = tab_logo(tab);
     const int tx = logo ? 8 + LOGO_WIDTH + 8 : 8;
     if (logo) // the system's icon in a cyan frame with a pink shadow
@@ -718,11 +804,10 @@ static void draw_neon(tab_t *tab)
         rg_gui_draw_rect(6, 4, LOGO_WIDTH + 2, HEADER_HEIGHT + 2, 1, cyan, C_NONE);
         rg_gui_draw_image(7, 5, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
     }
-    rg_gui_draw_text(tx + 1, 5, W - tx - 4, tab->name, pink, C_TRANSPARENT, RG_TEXT_BIGGER);
-    rg_gui_draw_text(tx, 4, W - tx - 4, tab->name, cyan, C_TRANSPARENT, RG_TEXT_BIGGER);
-    int y = 4 + line * 2 + 2;
-    snprintf(buffer, sizeof(buffer), "%.40s  %d/%d", tab->desc, list->length ? list->cursor + 1 : 0, list->length);
-    rg_gui_draw_text(tx + 2, y, W - tx - 12, buffer, rose, C_TRANSPARENT, 0);
+    int y = 4 + draw_name(tx, 4, W - tx - 34, line * 2 + 2, tab->desc, cyan, pink, C_TRANSPARENT, true, 0) + 2;
+    const char *system = selected_system(tab);
+    snprintf(buffer, sizeof(buffer), "%s%s%d/%d", system ?: "", system ? "  " : "", list->length ? list->cursor + 1 : 0, list->length);
+    draw_name(tx + 2, y, W - tx - 6, line, buffer, rose, C_NONE, C_TRANSPARENT, false, 0);
     y += line + 6;
     if (logo)
         y = RG_MAX(y, 5 + HEADER_HEIGHT + 8);
@@ -815,6 +900,9 @@ void gui_redraw(void)
     {
         gui_draw_background(tab, 0);
         gui_draw_header(tab, (gui.height - HEADER_HEIGHT) / 2);
+        if (needs_name(tab))
+            draw_name(LOGO_WIDTH + 12, (gui.height + HEADER_HEIGHT) / 2 - 16, gui.width - LOGO_WIDTH - 16, 18, tab->desc,
+                      gui.theme->foreground, C_NONE, C_TRANSPARENT, false, 0);
         // gui_draw_tab_indicator();
     }
 
@@ -832,29 +920,6 @@ static void format_time(char *out, size_t size, int seconds)
         snprintf(out, size, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
     else
         snprintf(out, size, "%d:%02d", seconds / 60, seconds % 60);
-}
-
-// Breaks a line at its spaces, so that it fits the width. Only words wider than that are cut.
-static void wrap_words(char *out, size_t size, const char *text, int width, uint32_t flags)
-{
-    char *line = out, *space = NULL;
-    snprintf(out, size, "%s", text);
-    for (char *ptr = out; *ptr; ptr++)
-    {
-        if (*ptr != ' ')
-            continue;
-        *ptr = 0;
-        const bool fits = rg_gui_draw_text(0, 0, 0, line, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width <= width;
-        *ptr = ' ';
-        if (!fits && space)
-        {
-            *space = '\n';
-            line = space + 1;
-        }
-        space = ptr;
-    }
-    if (space && space >= line && rg_gui_draw_text(0, 0, 0, line, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width > width)
-        *space = '\n';
 }
 
 static void player_terminal(const gui_player_t *p, const char *times)
@@ -1149,7 +1214,8 @@ void gui_draw_header(tab_t *tab, int offset)
     if (tab->banner)
         rg_gui_draw_image(LOGO_WIDTH + 1, offset + 8, 0, HEADER_HEIGHT - 8, false, tab->banner);
     else
-        rg_gui_draw_text(LOGO_WIDTH + 8, offset + 8, 0, tab->desc, gui.theme->foreground, C_TRANSPARENT, RG_TEXT_BIGGER);
+        draw_name(LOGO_WIDTH + 8, offset + 6, gui.width - LOGO_WIDTH - 42, HEADER_HEIGHT - 22, tab->desc,
+                  gui.theme->foreground, C_NONE, C_TRANSPARENT, true, 0);
 }
 
 void gui_draw_tab_indicator(void)
@@ -1168,8 +1234,11 @@ void gui_draw_status(tab_t *tab)
     const int status_y = HEADER_HEIGHT - 16;
     char *txt_left = tab->status[tab->status[1].left[0] ? 1 : 0].left;
     char *txt_right = tab->status[tab->status[1].right[0] ? 1 : 0].right;
+    const int left_width = rg_gui_draw_text(0, 0, 0, txt_left, 0, 0, RG_TEXT_DUMMY_DRAW).width + 4;
+    const char *system = selected_system(tab) ?: (needs_name(tab) ? tab->desc : "");
 
-    rg_gui_draw_text(status_x, status_y, gui.width - status_x, txt_right, gui.theme->foreground, C_TRANSPARENT, RG_TEXT_ALIGN_RIGHT);
+    draw_name(status_x + left_width, status_y, gui.width - status_x - left_width, 18, *txt_right ? txt_right : system,
+              gui.theme->foreground, C_NONE, C_TRANSPARENT, false, RG_TEXT_ALIGN_RIGHT);
     rg_gui_draw_text(status_x, status_y, 0, txt_left, gui.theme->foreground, C_TRANSPARENT, RG_TEXT_ALIGN_LEFT);
     rg_gui_draw_icons();
 }
@@ -1311,7 +1380,7 @@ void gui_load_preview(tab_t *tab)
     if (!tab->preview && file->checksum && (show_missing_cover || errors))
     {
         RG_LOGD("No image found for '%s'\n", file->name);
-        gui_set_status(tab, NULL, errors ? "Bad cover" : "No cover");
+        gui_set_status(tab, NULL, errors ? "Bad cover" : ""); // no cover: the header names the system there
         // gui_draw_status(tab);
         // tab->preview = gui_get_image("cover", file->app);
     }

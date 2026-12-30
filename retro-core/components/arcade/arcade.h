@@ -142,6 +142,7 @@ typedef struct
     uint8_t width, height;
     uint16_t count;
     uint8_t *pixels; // One byte per pixel
+    uint8_t *plain;  // For each picture: the value all its pixels share, or 0xFF if they differ. May be NULL
 } arc_gfx_t;
 
 bool arc_decode_gfx(arc_gfx_t *gfx, const uint8_t *src, const arc_gfx_layout_t *layout);
