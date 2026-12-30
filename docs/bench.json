@@ -3,8 +3,8 @@
   "_note": "Bench status for project cards on benchtested.dev and benchtestlab.dev, which read this file from the default branch. Update it from recorded results only.",
   "project": "LAFVIN Maxxed",
   "updated": "2026-12-30",
-  "status": "Runs on one LAFVIN kit. Working there: NES, Game Boy, Game Boy Advance, Master System and Mega Drive games, Quake, Doom, Tyrian, the Music tab, Pac-Man, Time Pilot, Xevious and five more arcade games, Space Cadet, Dragon's Keep, Skulduggery and Space Ranger pinball at full speed, all four menu looks and their screen savers, covers, the status light, USB drive mode, Save & Sleep, automatic sleep, Shut down and updates from the card. Frogger for the Commodore 64 runs at full speed. A Bluetooth controller, USB gamepad mode and Wi-Fi updates have no result yet.",
-  "next": "Try saving and quitting in Quake, the faster Game Boy Advance games and a Bluetooth controller on the kit. No download yet; you build the image yourself.",
+  "status": "Runs on one LAFVIN kit. Working there: NES, Game Boy, Game Boy Advance, Master System and Mega Drive games, Doom, Tyrian, the Music tab, Pac-Man, Time Pilot, Xevious and five more arcade games, Space Cadet, Dragon's Keep, Skulduggery and Space Ranger pinball at full speed, all four menu looks and their screen savers, covers, the status light, USB drive mode, Save & Sleep, automatic sleep, Shut down and updates from the card. Quake plays at about 40 frames a second (two levels tried). Frogger for the Commodore 64 runs at full speed. A Bluetooth controller, USB gamepad mode and Wi-Fi updates have no result yet.",
+  "next": "Try saving, resuming and quitting in Quake, the faster Game Boy Advance games and a Bluetooth controller on the kit. No download yet; you build the image yourself.",
   "chip": "Runs on the kit",
   "source": "README.md, Stock firmware and this one"
 }
