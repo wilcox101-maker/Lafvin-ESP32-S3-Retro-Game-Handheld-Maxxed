@@ -73,7 +73,7 @@ APPS = [
     ("The extra apps and their start code, by wilcox101-maker (MIT)", "extras/LICENCE.txt", "all"),
     ("Fonts of Desk clock, Book reader and Save keeper: Noto, by Google (OFL 1.1)", "extras/apps-common/fonts/OFL.txt", "all"),
 ]
-APPS_IDF = ("ESP-IDF", "newlib", "FreeRTOS", "FatFs")
+APPS_IDF = ("ESP-IDF", "newlib", "FreeRTOS", "wpa_supplicant", "FatFs")  # wpa_supplicant: Kit test looks for Wi-Fi networks
 USB = [("TinyUSB, by Ha Thach (MIT)", "launcher/managed_components/espressif__tinyusb/LICENSE", "all")]
 
 BSD3 = """Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
