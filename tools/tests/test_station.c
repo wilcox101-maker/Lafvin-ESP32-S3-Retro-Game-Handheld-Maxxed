@@ -1,14 +1,14 @@
 // Host test for launcher/main/station.c.
-//   cc -O2 -Ilauncher/main tools/tests/test_station.c launcher/main/station.c -o /tmp/test_station && /tmp/test_station
+//   cc -O2 -Ilauncher/main tools/tests/test_station.c launcher/main/station.c -o /tmp/test_station && /tmp/test_station [stations.m3u]
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "station.h"
 
 static int failures = 0;
-#define CHECK(cond, what) do { printf("%s  %s\n", (cond) ? "ok  " : "FAIL", what); failures += !(cond); } while (0)
+#define CHECK(cond, what) do { const bool good_ = (cond); printf("%s  %s\n", good_ ? "ok  " : "FAIL", what); failures += !good_; } while (0)
 
-int main(void)
+int main(int argc, char **argv)
 {
     station_t s[STATION_MAX];
     char m3u[] = "\xEF\xBB\xBF#EXTM3U\r\n#EXTINF:-1,First, one\r\nhttp://a.example/1\r\n\r\n  https://a.example/2?x=1  \r\nsong.mp3\r\n";
@@ -70,5 +70,31 @@ int main(void)
     }
     CHECK(same, "sound comes through whole");
     CHECK(titles, "titles are found and cut to size");
+
+    listed_station_t listed[3];
+    char list[] = "#EXTM3U\n#EXTINF:-1,No genre yet\nhttp://a/0\n#EXTGRP:Jazz\r\n#EXTINF:-1,One, two\r\nhttps://a/1\r\nhttp://a/no-name\n"
+                  "#EXTINF:-1,Bad address\nftp://a/2\n#EXTGRP:Rock\n#EXTINF:-1,Three\nhttp://a/3\n#EXTINF:-1,Four\nhttp://a/4\n#EXTINF:-1,Five\nhttp://a/5\n";
+    CHECK(station_parse_catalogue(list, listed, 3) == 3 && !strcmp(listed[0].genre, "Jazz") && !strcmp(listed[0].name, "One, two") &&
+          !strcmp(listed[0].url, "https://a/1") && !strcmp(listed[1].genre, "Rock") && !strcmp(listed[2].name, "Four"), "a list with genres");
+    char name[12];
+    station_file_name("a/b:c. ", name, sizeof(name));
+    bool good = !strcmp(name, "a-b-c");
+    station_file_name("../../longer than that", name, sizeof(name));
+    good &= !strcmp(name, "-.-..-longe");
+    station_file_name("", name, sizeof(name));
+    CHECK(good && !strcmp(name, "-"), "file names stay in their folder");
+    if (argc > 1) // a list that is about to go online: every entry must be readable
+    {
+        static char text[32 * 1024 + 1];
+        static listed_station_t all[250];
+        FILE *fp = fopen(argv[1], "rb");
+        text[fp ? fread(text, 1, sizeof(text) - 1, fp) : 0] = 0;
+        int wanted = 0;
+        for (const char *c = text; (c = strstr(c, "#EXTINF:")); c++)
+            wanted++;
+        const int count = station_parse_catalogue(text, all, 250);
+        printf("%d of %d stations in %s\n", count, wanted, argv[1]);
+        CHECK(count > 0 && count == wanted, "every station in the list can be read");
+    }
     return failures != 0;
 }
