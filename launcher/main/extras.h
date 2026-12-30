@@ -55,3 +55,7 @@ const char *extras_check_file(const char *path, const extra_t *app, uint32_t slo
 // Copies a checked file to the slot, unless it is there already. The first sector goes last, so a copy cut short by
 // a power loss never looks like an app. NULL when the slot holds the app, otherwise the reason.
 const char *extras_fill_slot(const char *path, extras_progress_cb_t progress);
+
+// Above 0 when version a is newer than b, below 0 when it is older. Numbers count as numbers, so 1.10 is newer than 1.9;
+// what follows a dash comes before the plain version, so 1.2-beta is older than 1.2.
+int extras_version_compare(const char *a, const char *b);

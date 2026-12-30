@@ -119,6 +119,19 @@ int main(int argc, char **argv)
     const char *error;
     char text[65];
 
+    // Each one is older than the next
+    static const char *const versions[] = {"0.9", "1", "1.0-beta", "1.0", "1.1", "1.2-alpha", "1.2-beta", "1.2-beta2", "1.2-beta10", "1.2", "1.2.1", "1.9", "1.10", "2.0", "10.0"};
+    bool in_order = true;
+    for (int i = 0; i < 15; i++)
+        for (int j = 0; j < 15; j++)
+        {
+            const int got = extras_version_compare(versions[i], versions[j]);
+            if ((got > 0) - (got < 0) != (i > j) - (i < j))
+                printf("%s against %s: %d\n", versions[i], versions[j], got), in_order = false;
+        }
+    CHECK(in_order, "versions are compared as numbers");
+    CHECK(extras_version_compare("1.02", "1.2") == 0 && extras_version_compare("", "") == 0 && extras_version_compare("", "1") < 0, "equal and empty versions");
+
     hex((const uint8_t *)"", 0, text);
     CHECK(!strcmp(text, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"), "SHA-256 of nothing");
     hex((const uint8_t *)"abc", 3, text);
