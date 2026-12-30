@@ -185,6 +185,9 @@ State on 2026-12-29, **PC test only**, never on a kit:
   `TFullTilt.cpp`), kickouts and the kickback that the rules switch on and off, and ramps that tell the rules when
   a ball gets on and which end it leaves by. That last one also mends Dragon's Keep, whose drawbridge and tower
   ramp rules waited for a report that never came.
+- The flippers of Full Tilt!'s tables move at the speed the table file gives (13 ms up, 26 ms down on Dragon's Keep and
+  Skulduggery). Until 2026-12-30 both had Space Cadet's 40 and 80 ms, so a short tap let go before the flipper was up
+  and hit weakly.
 - A ball that stops moving away from the flippers is nudged, and taken off and served again if that does not help:
   the original does the same (its engine counts a slow ball and asks the rules; k4zmu2a's current
   `pb::timed_frame` and `control::UnstuckBall` do it for Space Cadet). On top of that, and not from the original, a

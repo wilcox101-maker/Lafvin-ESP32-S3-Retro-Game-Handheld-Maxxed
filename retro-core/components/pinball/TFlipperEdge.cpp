@@ -2,6 +2,7 @@
 #include "TFlipperEdge.h"
 
 
+#include "pb.h"
 #include "TLine.h"
 #include "TPinballTable.h"
 #include "TTableLayer.h"
@@ -52,6 +53,14 @@ TFlipperEdge::TFlipperEdge(TCollisionComponent* collComp, char* activeFlag, unsi
 		AngleMax = -AngleMax;
 	FlipperFlag = 0;
 	Angle1 = 0.0;
+
+	// The Windows game's file gives the time of a full swing in seconds, Full Tilt!'s the speed in radians a second
+	// (as today's SpaceCadetPinball reads them, and as Dragon's Keep's own program does)
+	if (pb::FullTiltMode)
+	{
+		ExtendTime = fabs(AngleMax) / extendTime;
+		RetractTime = fabs(AngleMax) / retractTime;
+	}
 
 	auto dirX1 = vecDir1.X;
 	auto dirY1 = -vecDir1.Y;
@@ -418,6 +427,12 @@ float TFlipperEdge::flipper_angle(float timeNow)
 {
 	if (!FlipperFlag)
 		return Angle1;
+	if (pb::FullTiltMode)
+	{
+		float swing = fabs((Angle1 - Angle2) / AngleMax) * AngleMult;
+		float part = swing < 0.0000001f ? 1.0f : std::min(1.0f, std::max((timeNow - InputTime) / swing, 0.0f));
+		return Angle2 + (Angle1 - Angle2) * part;
+	}
 	float angle = (Angle1 - Angle2) / AngleMax * AngleMult;
 	if (angle < 0.0f)
 		angle = -angle;
@@ -480,6 +495,15 @@ void TFlipperEdge::SetMotion(int code, float value)
 		Angle1 = 0.0;
 		return;
 	default: break;
+	}
+
+	if (pb::FullTiltMode)
+	{
+		// Full Tilt! turns a flipper back from wherever it is, and it has stopped once it has gone that far
+		InputTime = value;
+		FlipperFlag = code;
+		AngleStopTime = InputTime + fabs((Angle1 - Angle2) / AngleMax) * AngleMult;
+		return;
 	}
 
 	if (!FlipperFlag)
