@@ -77,30 +77,39 @@ void P_ZBumpCheck(mobj_t *);                                        // phares
 
 //
 // Called by P_NoiseAlert.
-// Recursively traverse adjacent sectors,
+// Traverse adjacent sectors,
 // sound blocking lines cut off traversal.
 //
-// killough 5/5/98: reformatted, cleaned up
+// The sectors a noise has reached wait in a list (sector->soundnext), not on the stack: PrBoom calls itself
+// once for each sector on the way, up to 96 deep in shareware Doom and 180 in Freedoom, and this device has
+// 8 KB of stack. The order is different but each sector ends up with the same values.
 
-static void P_RecursiveSound(sector_t *sec, int soundblocks,
-           mobj_t *soundtarget)
+static void P_FloodSound(sector_t *sec, sector_t **last, int soundblocks, mobj_t *soundtarget)
 {
-  int i;
-
-  // wake up all monsters in this sector
-  if (sec->validcount == validcount && sec->soundtraversed <= soundblocks+1)
+  if (sec->validcount == validcount)
     return;             // already flooded
 
+  // wake up all monsters in this sector
   sec->validcount = validcount;
   sec->soundtraversed = soundblocks+1;
   P_SetTarget(&sec->soundtarget, soundtarget);
 
+  (*last)->soundnext = sec;
+  sec->soundnext = NULL;
+  *last = sec;
+}
+
+// Passes the noise on through the lines of one sector that do (ML_SOUNDBLOCK) or do not (0) block sound
+
+static void P_SpreadSound(sector_t *sec, sector_t **last, int blocking, int soundblocks, mobj_t *soundtarget)
+{
+  int i;
+
   for (i=0; i<sec->linecount; i++)
     {
-      sector_t *other;
       line_t *check = sec->lines[i];
 
-      if (!(check->flags & ML_TWOSIDED))
+      if (!(check->flags & ML_TWOSIDED) || (check->flags & ML_SOUNDBLOCK) != blocking)
         continue;
 
       P_LineOpening(check);
@@ -108,13 +117,8 @@ static void P_RecursiveSound(sector_t *sec, int soundblocks,
       if (openrange <= 0)
         continue;       // closed door
 
-      other=sides[check->sidenum[sides[check->sidenum[0]].sector==sec]].sector;
-
-      if (!(check->flags & ML_SOUNDBLOCK))
-        P_RecursiveSound(other, soundblocks, soundtarget);
-      else
-        if (!soundblocks)
-          P_RecursiveSound(other, 1, soundtarget);
+      P_FloodSound(sides[check->sidenum[sides[check->sidenum[0]].sector==sec]].sector,
+                   last, soundblocks, soundtarget);
     }
 }
 
@@ -123,10 +127,29 @@ static void P_RecursiveSound(sector_t *sec, int soundblocks,
 // If a monster yells at a player,
 // it will alert other monsters to the player.
 //
+
 void P_NoiseAlert(mobj_t *target, mobj_t *emitter)
 {
+  sector_t *first = emitter->subsector->sector;
+  sector_t *last = first, *open_end, *sec;
+
   validcount++;
-  P_RecursiveSound(emitter->subsector->sector, 0, target);
+
+  // everywhere the noise gets to freely
+  P_FloodSound(first, &last, 0, target);
+  for (sec = first; sec; sec = sec->soundnext)
+    P_SpreadSound(sec, &last, 0, 0, target);
+
+  // then past one line that blocks sound, and on from there
+  open_end = last;
+  for (sec = first; ; sec = sec->soundnext)
+    {
+      P_SpreadSound(sec, &last, ML_SOUNDBLOCK, 1, target);
+      if (sec == open_end)
+        break;
+    }
+  for (sec = open_end->soundnext; sec; sec = sec->soundnext)
+    P_SpreadSound(sec, &last, 0, 1, target);
 }
 
 //
