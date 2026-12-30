@@ -87,9 +87,10 @@ The kit runs 1.46-lafvin.18. This is the plan for the next build. **Nothing in t
 | Change | State |
 |---|---|
 | Doom: a fix for a crash when the music changes | In the code |
-| Doom: more stack memory left on large levels. On 1.46-lafvin.18 the margin was thin in a short play, without a crash | Written, not merged yet |
-| Quake: SELECT held with UP or DOWN looks up and down, a tap stays next weapon; time spent in the menu no longer counts in the Busy figure | Written, not merged yet |
-| Game list: systems in groups, such as Nintendo, Sega and Pinball | Draft |
+| Doom: more stack memory left on large levels. On 1.46-lafvin.18 the margin was thin in a short play, without a crash | In the code |
+| Quake: SELECT held with UP or DOWN looks up and down, a tap stays next weapon; time spent in the menu no longer counts in the Busy figure | In the code |
+| Waking into a long loading game such as Quake: pressing MENU while it loads no longer shows "App unresponsive" in red, and holding it no longer stops the game | In the code |
+| Game list: systems in groups, such as Nintendo, Sega and Pinball | In the code |
 | Pictures tab for JPG and PNG files on the card | Draft |
 | PICO-8 games | Just started; may come later |
 
