@@ -5,8 +5,8 @@ chosen in the launcher (Classic, Side wheel, Terminal, Neon grid). MENU leads ba
 
 ![The three apps in the four looks](images/extra-apps-looks.png)
 
-**State:** tested on a PC and in the chip emulator. **None of them has run on a kit yet**: screen, sound, buttons, the
-light and the card's real speed are unproven.
+**State:** tested on a PC and in the chip emulator. On 2026-12-30 version 1.0 of all three started from the launcher on a
+kit and came back to it. Version 1.1 of Desk clock and Book reader has not run on a kit yet.
 
 **Why these three.** Clocks and book readers are among the most fetched programs for comparable devices: in the
 [M5Burner list](http://m5burner-api.m5stack.com/api/firmware) (read 2026-12-30) Evil Clock had 17,070 downloads and EDC
@@ -54,7 +54,7 @@ and puts an old one back. Every copy is read back and compared. A save that hasn
 
 | File | Used by |
 |---|---|
-| `retro-go/config/global.json` | read: `Look`, `Volume`, `DispBacklight`, `Timezone` |
+| `retro-go/config/global.json` | read: `Look`, `Volume`, `DispBacklight`, `Timezone` (a POSIX rule, up to 63 characters, with summer time if it has one) |
 | `retro-go/cache/clock.bin` | the time, written when an app ends and read by the launcher at its start |
 | `retro-go/saves/<system>/<game file>[-N].sav/.sram/.png` | Save keeper; the names are those of `rg_emu_get_path()` |
 | `retro-go/app-data/` | settings and places in books |
@@ -68,6 +68,8 @@ Removing an app leaves its data and all backups.
     tools/tests/apps/run.sh desk-clock /tmp/clock                # on the PC: presses the keys in keys.txt, saves pictures
     ASCII=1 tools/tests/apps/run.sh desk-clock /tmp/clock && \
         tools/tests/apps/qemu.sh desk-clock /tmp/clock           # the same in the chip emulator, picture for picture
+    ZONE=EST5EDT,M3.2.0,M11.1.0 tools/tests/apps/run.sh desk-clock /tmp/zone 1 tools/tests/apps/desk-clock/summer.txt
+                                                                 # the night summer time begins; winter.txt: ends
     tools/tests/apps/save-keeper/cut.sh /tmp/cut                 # power cut after every single change to the card
 
 The book reader's PC build needs [miniz](https://github.com/richgel999/miniz) 3.0.2 (`MINIZ=folder`); on the chip the

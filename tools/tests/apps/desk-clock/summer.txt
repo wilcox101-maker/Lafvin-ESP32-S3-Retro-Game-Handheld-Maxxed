@@ -1,0 +1,42 @@
+time 1805007570
+# ZONE=EST5EDT,M3.2.0,M11.1.0: the last half minute of winter time in New York. 1:59, then 3:00
+wait 200
+shot before
+# alarm at 3:01, after the hour that is left out
+press START
+press A
+press DOWN
+hold LEFT 40
+hold LEFT 40
+hold LEFT 40
+hold LEFT 40
+press DOWN
+press RIGHT
+press DOWN
+press DOWN
+press START
+press START
+press START
+wait 100
+shot alarm-set
+wait 32000
+shot summer
+wait 60000
+shot rings
+press B
+wait 200
+# by hand to July: the hour stays what was chosen
+press MENU
+press A
+wait 100
+hold LEFT 40
+hold LEFT 40
+hold UP 40
+hold UP 40
+hold UP 40
+hold UP 40
+wait 50
+shot july-chosen
+press A
+wait 100
+shot july

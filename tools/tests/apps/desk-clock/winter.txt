@@ -1,0 +1,6 @@
+time 1825567180
+# The same zone: 1:59 in summer time, and a minute later 1:00 again
+wait 200
+shot before
+wait 25000
+shot winter
