@@ -14,6 +14,7 @@
 #include "store.h"
 
 #define STEP_PATH RG_BASE_PATH "/apps/step.txt"
+#define SOURCE_PATH RG_BASE_PATH "/apps/source.txt"
 #define APP_PATH  RG_BASE_PATH "/apps/kit-test.bin"
 #define SERVER    "https://10.0.2.2:"
 
@@ -71,12 +72,19 @@ static void print_memory(const char *when)
 // Takes fast memory until only this much is left, as Wi-Fi and the kit's drivers do on the kit
 static void fill_memory(int free_kb, int largest_kb)
 {
-    while ((int)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) > largest_kb * 1024 &&
-           heap_caps_malloc(4096, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA))
+    void *kept = heap_caps_malloc(largest_kb * 1024 - 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    void *also = heap_caps_malloc((free_kb - largest_kb) * 1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+    while (heap_caps_malloc(512, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA))
         ;
-    while ((int)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) > free_kb * 1024 &&
-           heap_caps_malloc(1024, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA))
-        ;
+    heap_caps_free(kept);
+    heap_caps_free(also);
+}
+
+static void write_source(const char *text)
+{
+    FILE *fp = fopen(SOURCE_PATH, "w");
+    fputs(text, fp);
+    fclose(fp);
 }
 
 static void list(const char *what, const char *url)
@@ -103,7 +111,12 @@ static void downloads(void)
     list("wrong certificate", SERVER "8444/apps.json");
     list("cut short", SERVER "8443/short.json");
     list("empty", SERVER "8443/empty.json");
-    list("good", RG_EXTRAS_LIST_URL);
+    write_source("https://10.0.2.2:8443/empty.json\r\n");
+    list("own address", NULL);
+    write_source("http://10.0.2.2/apps.json");
+    list("own address without https", NULL);
+    remove(SOURCE_PATH);
+    list("second address", NULL);
     error = store_fetch_app("other");
     printf("STORETEST install, not the listed file: %s\n", error ?: "INSTALLED");
     for (int i = 0; i < 2; i++)
@@ -153,8 +166,8 @@ void store_selftest(void)
     else
     {
         error = store_prepare_app("kit-test", "");
-        printf("STORETEST repaired app: %s\nSTORETEST done\n", error ?: "started");
-        return;
+        printf("STORETEST repaired app: %s\nSTORETEST now a game of the firmware's own\n", error ?: "started");
+        rg_system_switch_app("retro-core", "nes", RG_BASE_PATH_ROMS "/nes/test.nes", 0);
     }
     step_done(step);
     rg_system_restart();

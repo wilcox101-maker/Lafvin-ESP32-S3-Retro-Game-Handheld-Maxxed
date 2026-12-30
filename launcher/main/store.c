@@ -4,6 +4,7 @@
 //                                 <id>.bin      an installed app
 //                                 <id>.json     its entry in the list when it was installed
 //                                 launch.txt    what the started app should open
+//                                 source.txt    optional: one https address, used for the list in place of the built-in ones
 #include <rg_system.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +21,7 @@
 
 #define APPS_PATH   RG_BASE_PATH "/apps"
 #define LIST_PATH   APPS_PATH "/list.json"
+#define SOURCE_PATH APPS_PATH "/source.txt"
 #define LAUNCH_PATH APPS_PATH "/launch.txt"
 
 #if defined(RG_EXTRAS_LIST_URL) && defined(RG_ENABLE_NETWORKING)
@@ -221,6 +223,32 @@ static const char *download(const char *url, const char *path, uint32_t max, con
 
 const char *store_fetch_list(const char *url, int *count)
 {
+    static const char *const built_in[] = {
+        RG_EXTRAS_LIST_URL,
+#ifdef RG_EXTRAS_LIST_URL_2
+        RG_EXTRAS_LIST_URL_2, // when the first can't be read
+#endif
+    };
+    if (!url)
+    {
+        char own[256] = "";
+        FILE *fp = fopen(SOURCE_PATH, "r");
+        if (fp)
+        {
+            if (!fgets(own, sizeof(own), fp))
+                own[0] = 0;
+            own[strcspn(own, " \r\n")] = 0;
+            fclose(fp);
+        }
+        if (own[0])
+            return strncmp(own, "https://", 8) == 0 ? store_fetch_list(own, count) : "The address in apps/source.txt\nmust begin with https://";
+        const char *error = NULL;
+        for (size_t i = 0; i < RG_COUNT(built_in); i++)
+            if (!(error = store_fetch_list(built_in[i], count)))
+                break;
+        return error;
+    }
+
     static const char *const temp = APPS_PATH "/list.tmp";
     extra_t *fresh = calloc(EXTRAS_MAX, sizeof(extra_t));
     const char *error;
@@ -275,7 +303,7 @@ const char *store_fetch_app(const char *id)
 static void refresh_list(tab_t *tab)
 {
     int count = 0;
-    const char *error = store_fetch_list(RG_EXTRAS_LIST_URL, &count);
+    const char *error = store_fetch_list(NULL, &count);
     fill_tab(tab);
     gui_redraw();
     if (error || count == 0)

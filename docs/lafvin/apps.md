@@ -49,7 +49,8 @@ That code is in `extras/kit/kit_boot.c`, and only apps that carry its mark are i
 
 ## The list
 
-`store/apps.json` on the main branch, read from the address in the target's `config.h` (`RG_EXTRAS_LIST_URL`):
+`store/apps.json` on the main branch, read from the address in the target's `config.h` (`RG_EXTRAS_LIST_URL`, and `RG_EXTRAS_LIST_URL_2` if the first fails).
+A file `retro-go/apps/source.txt` on the card with one https address in it takes the place of both:
 
 ```json
 {
