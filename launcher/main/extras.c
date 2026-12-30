@@ -196,10 +196,30 @@ static const char *read_entry(const cJSON *json, extra_t *app, uint32_t slot_siz
     return NULL;
 }
 
+// A list is three levels deep. cJSON calls itself for every level, up to 1000 of them, which is more than the
+// launcher's stack holds: a damaged file on the card would then stop the launcher at every start.
+static bool too_deep(const char *json)
+{
+    int depth = 0;
+    bool in_text = false;
+    for (const char *c = json; *c; c++)
+    {
+        if (in_text && *c == '\\' && c[1])
+            c++;
+        else if (*c == '"')
+            in_text = !in_text;
+        else if (!in_text && (*c == '[' || *c == '{') && ++depth > 8)
+            return true;
+        else if (!in_text && (*c == ']' || *c == '}'))
+            depth--;
+    }
+    return false;
+}
+
 int extras_parse_list(const char *json, extra_t *out, int max, uint32_t slot_size, const char **error)
 {
     int count = 0;
-    cJSON *root = cJSON_Parse(json);
+    cJSON *root = too_deep(json) ? NULL : cJSON_Parse(json);
     const cJSON *format = cJSON_GetObjectItem(root, "format");
     const char *kit = cJSON_GetStringValue(cJSON_GetObjectItem(root, "kit"));
     const cJSON *apps = cJSON_GetObjectItem(root, "apps"), *item;

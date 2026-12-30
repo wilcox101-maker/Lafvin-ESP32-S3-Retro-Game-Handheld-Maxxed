@@ -134,6 +134,12 @@ int main(int argc, char **argv)
     CHECK(parse(LIST("{" GOOD ",\"folder\":\"../x\",\"extensions\":\"a\"}"), list) == 0, "a folder outside roms");
     CHECK(parse(LIST("{\"id\":\"../x\"}, 7, null, [], {}"), list) == 0, "entries that make no sense");
     CHECK(parse(LIST("{\"id\":\"list\",\"name\":\"x\",\"version\":\"1\",\"licence\":\"MIT\",\"source\":\"https://a/b\",\"download\":\"https://a/c\",\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"size\":8192}"), list) == 0, "the list's own name as an id");
+    static char deep[4001];
+    memset(deep, '[', 4000);
+    CHECK(parse(deep, list) == -1, "4000 levels deep");
+    strcpy(deep, "\"\\\""), memset(deep + 4, '{', 3996);
+    CHECK(parse(deep, list) == -1, "a text that never ends");
+    CHECK(parse(LIST("{" GOOD ",\"about\":\"[[[[[[[[[[ \\\" {{{{{{{{{{\"}"), list) == 1, "brackets in a text are no levels");
     char *made = NULL;
     parse(LIST("{" GOOD ",\"about\":\"Say \\\"hi\\\"\"}"), list);
     made = extras_make_list(&list[0]);
