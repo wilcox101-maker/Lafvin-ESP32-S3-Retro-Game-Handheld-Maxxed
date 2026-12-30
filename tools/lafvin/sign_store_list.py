@@ -93,6 +93,8 @@ def changes(old, new):
         if not before:
             lines.append("NEW      %s %s" % (app["name"], app["version"]))
         elif before["sha256"] != app["sha256"]:
+            if before["version"] == app["version"]:
+                raise Trouble("%s has a new file but still version %s. Give it a new version first. Nothing was signed." % (app["id"], app["version"]))
             lines.append("CHANGED  %s %s -> %s" % (app["name"], before["version"], app["version"]))
         elif before != app:
             lines.append("TEXT     %s: %s" % (app["name"], ", ".join(sorted(k for k in set(app) | set(before) if app.get(k) != before.get(k)))))

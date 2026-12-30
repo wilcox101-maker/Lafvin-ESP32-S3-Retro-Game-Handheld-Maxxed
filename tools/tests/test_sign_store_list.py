@@ -5,6 +5,7 @@ passphrases through a terminal of its own.
   test_sign_store_list.py [--vectors FOLDER]     also leaves lists, signatures and public keys for the kit's own test
 """
 import base64
+import hashlib
 import json
 import os
 import pty
@@ -104,6 +105,17 @@ with tempfile.TemporaryDirectory() as work:
     tool.write(app, good[:-1] + b"\0")
     check(typed(*args, main_key)[0] and tool.read(path + ".sig") == second_sig, "an app file that doesn't fit the list: not signed")
     tool.write(app, good)
+
+    now = json.loads(second)
+    other = bytearray(good[:-32])
+    other[5000] ^= 1  # a build of its own, complete and with the right checksums
+    tool.write(app, bytes(other) + hashlib.sha256(other).digest())
+    now["apps"][0]["sha256"] = hashlib.sha256(tool.read(app)).hexdigest()
+    tool.write(path, json.dumps(now).encode())
+    code, screen = typed(*args, main_key)
+    check(code and "new version" in screen and tool.read(path + ".sig") == second_sig, "a new file under the old version: not signed")
+    tool.write(app, good)
+    tool.write(path, second)
 
     tool.write(path + ".signed", second.replace(b"Another", b"Forged!"))
     check("NOTE" in typed(*args, main_key, answer="no")[1], "a forged record of the last list is noticed")
