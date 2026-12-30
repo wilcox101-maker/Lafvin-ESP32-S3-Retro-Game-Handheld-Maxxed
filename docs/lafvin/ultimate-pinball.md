@@ -125,7 +125,7 @@ How it is put together (`retro-core/main/main_winpin.c`):
   `name=value` a line, and writes the file within a second of the table changing one (it does so at game over).
   Checked on the PC: a file with a changed first place is read back by the table and saved again unchanged
   (`harness -S FILE`). Entering a name needs a keyboard, so scores go in under the table's default name.
-- Not there yet: no save state, and Eval and World War need the 800x600 mode, which the kit build does not offer.
+- Not there yet: no save state (MENU says so and offers Sleep and Shut down without one), and Eval and World War need the 800x600 mode, which the kit build does not offer.
 
 Checked on the PC after these changes: Space Ranger, 3,800 frames, 4 MB in memory, run in pieces of 2 million
 instructions: the same 680,305,333 instructions and the same hash over every picture as before, and the row reader

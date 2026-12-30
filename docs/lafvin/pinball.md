@@ -71,7 +71,7 @@ OPTION > High scores shows the list.
 
 ## Not there yet
 
-- No save state.
+- No save state. MENU says so, and offers Sleep and Shut down without a save; the table starts over next time.
 - One player only (the game's two to four player mode has no menu here).
 - Of Full Tilt! Pinball's other two tables, Dragon's Keep can be picked (new, never run on a kit) and Skulduggery
   cannot yet: see "Full Tilt!'s other two tables" below.

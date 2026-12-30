@@ -531,23 +531,6 @@ static bool screenshot_handler(const char *filename, int width, int height)
 	return rg_surface_save_image_file(update, filename, width, height);
 }
 
-static bool save_state_handler(const char *filename)
-{
-    rg_gui_alert("Not implemented", "Please use the in-game menu");
-    return false;
-}
-
-static bool load_state_handler(const char *filename)
-{
-    rg_gui_alert("Not implemented", "Please use the in-game menu");
-    return false;
-}
-
-static bool reset_handler(bool hard)
-{
-    return false;
-}
-
 static void event_handler(int event, void *arg)
 {
     if (event == RG_EVENT_SHUTDOWN)
@@ -588,9 +571,7 @@ void c64_main(void);
 void app_main()
 {
     const rg_handlers_t handlers = {
-        .loadState = &load_state_handler,
-        .saveState = &save_state_handler,
-        .reset = &reset_handler,
+        .saveHelp = "To save, tap MENU for\nDoom's own menu.",
         .screenshot = &screenshot_handler,
         .event = &event_handler,
         .options = &options_handler,

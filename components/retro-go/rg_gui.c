@@ -2554,24 +2554,46 @@ void rg_gui_game_menu(void)
 {
     const char *rom_path = rg_system_get_app()->romPath;
     bool have_option_btn = rg_input_key_is_present(RG_KEY_OPTION);
-    const rg_gui_option_t choices[] = {
-        {1000, _("Save & Continue"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {2000, _("Save & Quit"),     NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #ifdef RG_SLEEP_WAKE_GPIO
-        {2500, _("Save & Sleep"),    NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #endif
-        {2600, "Save & Shut down",   NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {3001, _("Load game"),       NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {3000, _("Reset"),           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #ifdef RG_ENABLE_NETPLAY
-        {5000, _("Netplay"),         NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        #endif
-        {5500, _("Options"),         NULL, have_option_btn ? RG_DIALOG_FLAG_HIDDEN : RG_DIALOG_FLAG_NORMAL, NULL},
-        {6000, _("About"),           NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        {7000, _("Quit"),            NULL, RG_DIALOG_FLAG_NORMAL, NULL},
-        RG_DIALOG_END
-    };
+    const rg_handlers_t *handlers = &rg_system_get_app()->handlers;
+    rg_gui_option_t choices[16], *choice = choices;
     int slot, sel;
+
+    #define ADD_CHOICE(id, label) *choice++ = (rg_gui_option_t){id, label, NULL, RG_DIALOG_FLAG_NORMAL, NULL}
+    if (handlers->saveState)
+    {
+        ADD_CHOICE(1000, _("Save & Continue"));
+        ADD_CHOICE(2000, _("Save & Quit"));
+        #ifdef RG_SLEEP_WAKE_GPIO
+        ADD_CHOICE(2500, _("Save & Sleep"));
+        #endif
+        ADD_CHOICE(2600, "Save & Shut down");
+    }
+    else // there is nothing to save, so say so and offer what works without
+    {
+        ADD_CHOICE(1500, _("Continue"));
+        #ifdef RG_SLEEP_WAKE_GPIO
+        ADD_CHOICE(2501, _("Sleep"));
+        #endif
+        ADD_CHOICE(2601, "Shut down");
+    }
+    if (handlers->loadState)
+        ADD_CHOICE(3001, _("Load game"));
+    if (handlers->reset)
+        ADD_CHOICE(3000, _("Reset"));
+    #ifdef RG_ENABLE_NETPLAY
+    ADD_CHOICE(5000, _("Netplay"));
+    #endif
+    if (!have_option_btn)
+        ADD_CHOICE(5500, _("Options"));
+    ADD_CHOICE(6000, _("About"));
+    ADD_CHOICE(7000, _("Quit"));
+    #undef ADD_CHOICE
+    if (!handlers->saveState)
+    {
+        *choice++ = (rg_gui_option_t){0, "", NULL, RG_DIALOG_FLAG_MESSAGE, NULL};
+        *choice++ = (rg_gui_option_t){0, handlers->saveHelp ?: "This game can't be saved.\nIt starts over next time.", NULL, RG_DIALOG_FLAG_MESSAGE, NULL};
+    }
+    *choice = (rg_gui_option_t)RG_DIALOG_END;
 
     rg_audio_set_mute(true);
 
@@ -2593,6 +2615,10 @@ void rg_gui_game_menu(void)
         case 2000: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_exit(); break;
         case 2500: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_sleep(); break;
         case 2600: if ((slot = rg_gui_savestate_menu(_("Save"), rom_path)) >= 0 && rg_emu_save_state(slot)) rg_system_shutdown(); break;
+    #ifdef RG_SLEEP_WAKE_GPIO
+        case 2501: rg_system_sleep(); break;
+    #endif
+        case 2601: rg_system_shutdown(); break;
         case 3001: if ((slot = rg_gui_savestate_menu(_("Load"), rom_path)) >= 0) rg_emu_load_state(slot); break;
         case 3002: rg_emu_reset(false); break;
         case 3003: rg_emu_reset(true); break;

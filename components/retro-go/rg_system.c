@@ -4,6 +4,7 @@
 #include <sys/time.h>
 #include <stdarg.h>
 #include <assert.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -1676,23 +1677,38 @@ bool rg_emu_save_state(uint8_t slot)
 
     #define tempname(ext) strcat(strcpy(tempname, filename), ext)
 
+    // The save before this one stays until the new one is complete. FAT can't rename over a file that exists, so an old
+    // .bak has to go first, but not if it is all that is left (the power went between the two renames below).
+    if (!rg_storage_exists(filename))
+        rename(tempname(".bak"), filename);
+    errno = 0;
     if ((*app.handlers.saveState)(tempname(".new")))
     {
-        rename(filename, tempname(".bak"));
-
+        const bool replaces = rg_storage_exists(filename);
+        if (replaces)
+        {
+            remove(tempname(".bak"));
+            rename(filename, tempname(".bak"));
+        }
         if (rename(tempname(".new"), filename) == 0)
         {
             remove(tempname(".bak"));
             success = true;
         }
+        else if (replaces)
+            rename(tempname(".bak"), filename);
     }
 
     if (!success)
     {
-        RG_LOGE("Save failed!\n");
-        rename(filename, tempname(".bak"));
+        const int error = errno;
+        char message[160];
+        RG_LOGE("Save failed! (%d)\n", error);
         remove(tempname(".new"));
-        rg_gui_alert("Save failed", NULL);
+        // Lines of 26 letters at most, that fits every font
+        snprintf(message, sizeof(message), "Nothing new was saved.\n%sThe card may be full.\n\nSlot %d, error %d",
+                 rg_storage_exists(filename) ? "The older save is kept.\n" : "", slot, error);
+        rg_gui_alert("Save failed", message);
     }
     else
     {

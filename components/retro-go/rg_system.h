@@ -138,6 +138,7 @@ typedef struct
     void (*options)(rg_gui_option_t *dest);                          // Add extra options to rg_gui_options_menu()
     void (*about)(rg_gui_option_t *dest);                            // Add extra options to rg_gui_about_menu()
     void (*configLoaded)(const char *configNs);                      // which system starts; memory is still in large pieces
+    const char *saveHelp; // two short lines for the game menu where there is no saveState, NULL for the usual ones
 } rg_handlers_t;
 
 typedef struct
