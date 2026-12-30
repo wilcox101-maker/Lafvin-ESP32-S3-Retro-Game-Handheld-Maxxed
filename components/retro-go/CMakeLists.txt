@@ -13,9 +13,6 @@ register_component()
 # rg_system.c looks at how the last start ended before it lets the app begin (__wrap_app_main)
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=app_main")
 
-# These change the size of LodePNG's structs: everything that includes lodepng.h has to see them too
-target_compile_definitions(${COMPONENT_LIB} PUBLIC LODEPNG_NO_COMPILE_ANCILLARY_CHUNKS LODEPNG_NO_COMPILE_ERROR_TEXT)
-
 # Small size is preferred because of the small cache and most things here aren't performance sensitive!
 # rg_display and rg_audio benefit from higher optimization (which of -O2 or -O3 is better depends...)
 
