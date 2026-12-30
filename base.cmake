@@ -19,11 +19,6 @@ macro(rg_setup_compile_options)
         component_compile_options(-mfix-esp32-psram-cache-issue -mfix-esp32-psram-cache-strategy=memw)
     endif()
 
-    if("$ENV{RG_PUBLIC_BUILD}" STREQUAL "1")
-        # A build for a public download: no SNES and no MSX, see docs/lafvin/licences.md
-        component_compile_options(-DRG_PUBLIC_BUILD=1)
-    endif()
-
     if(RG_ENABLE_NETPLAY)
         component_compile_options(-DRG_ENABLE_NETWORKING -DRG_ENABLE_NETPLAY)
     elseif(RG_ENABLE_NETWORKING)

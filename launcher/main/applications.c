@@ -740,9 +740,7 @@ void applications_init(void)
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     application("c64", "d64 prg t64 tap crt g64 x64", "prboom-go", 0); // shares Doom's app
 #endif
-#ifndef RG_PUBLIC_BUILD // see docs/lafvin/licences.md
     application("msx", "rom mx1 mx2 dsk", "fmsx", 0);
-#endif
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     // Tyrian runs in Doom's app: the folder holds the game's own files; tyrian.hdt is the one to pick
     application("tyrian", "hdt", "prboom-go", 0);

@@ -23,7 +23,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 
 | | Stock | This firmware | On the kit |
 |---|---|---|---|
-| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes, the same Retro-Go emulators | NES, SNES, Game Boy, Master System, Mega Drive and Doom tried. Super Mario World and Super Mario Bros. 3 run at full speed; Doom looks and sounds right |
+| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes; SNES and MSX run on new emulators | NES, SNES, Game Boy, Master System, Mega Drive and Doom tried, SNES only with the old emulator. Super Mario Bros. 3 runs at full speed; Doom looks and sounds right |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
 | Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Ms. Pac-Man, Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond and Minefield work. Most others have no result yet |
 | Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | A Frogger cartridge plays at full speed with every picture drawn |
@@ -132,14 +132,15 @@ Needs ESP-IDF 5.3 (built with v5.3.2).
 ## Licence and credit
 
 **Free of charge only: do not sell this firmware, or a device with it installed.** This project's own code is GPL-2.0,
-the same as Retro-Go ([`COPYING`](COPYING)), but Snes9x (SNES) and some of the launcher's pictures do not allow
+the same as Retro-Go ([`COPYING`](COPYING)), but some of the launcher's pictures do not allow
 commercial use. Every part, its licence and what is
 still open: [`docs/lafvin/licences.md`](docs/lafvin/licences.md).
 
 Retro-Go is by ducalex and its contributors; each emulator keeps its own authors and licence. The LAFVIN board build is by
 `wilcox101-maker`. The arcade boards follow [MAME](https://github.com/mamedev/mame)'s drivers, Game Boy Advance is
 gpSP with pjcau's Xtensa translator, pinball is Andrey Muzychenko's Space Cadet decompilation, Tyrian is OpenTyrian,
-MP3 decoding is lieff's minimp3, and MSX is written for this project; the guides give each source and licence.
+MP3 decoding is lieff's minimp3, SNES is angelo_wf's LakeSnes with work by snesrev and
+the snes-retro-go-sd project, and MSX is written for this project; the guides give each source and licence.
 
 No games are included and none will be. ColecoVision games need your own copy of the console's BIOS on the card, as
 `retro-go/bios/coleco.rom`. Console and game names are their owners' trademarks and only say what the
