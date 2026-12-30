@@ -465,7 +465,10 @@ static boolean R_CheckBBox(const fixed_t *bspcoord)
 //
 // killough 1/31/98 -- made static, polished
 
-static void R_Subsector(int num)
+// Never inlined: its variables would make each step of R_RenderBSPNode's recursion 256 bytes of stack
+// instead of 48, and a level's tree is 20 (shareware Doom) to 58 (Freedoom) steps deep.
+
+static void __attribute__((noinline)) R_Subsector(int num)
 {
   int         count;
   seg_t       *line;
