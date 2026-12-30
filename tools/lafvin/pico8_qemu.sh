@@ -4,6 +4,8 @@
 #   tools/lafvin/pico8_qemu.sh pico8 <cart.p8 or cart.p8.png> [seconds] [outdir]
 #   tools/lafvin/pico8_qemu.sh md <game.md> [seconds] [outdir]
 # Needs: ESP-IDF exported, qemu-system-xtensa from Espressif's esp_develop 9.2.2 or newer on PATH.
+# FREE=<KB> sets how much internal memory PICO-8 finds at its start; 96 is what the kit has.
+# PIECE=<KB> also cuts it into pieces no larger than that, for a kit with the Bluetooth pad switched on.
 # BUILD_ONLY=1 stops after the build; IMG=<file> uses that image instead of building one. As with
 # gba_qemu.sh, a pass means that the app boots, plays and doesn't crash; QEMU's clock is not the
 # chip's, so it says nothing about speed.
@@ -24,6 +26,7 @@ fi
 ROM=game.${FILE##*.}
 cp "$FILE" "$OUT/card/roms/$GAME/$ROM"
 echo "{\"BootName\":\"$GAME\",\"BootArgs\":\"/sd/roms/$GAME/$ROM\",\"BootFlags\":0}" > "$OUT/card/retro-go/config/boot.json"
+echo "{\"TestFree\":${FREE:-96},\"TestPiece\":${PIECE:-64}}" > "$OUT/card/retro-go/config/pico8.json"
 python "$IDF_PATH/components/fatfs/wl_fatfsgen.py" --long_name_support --partition_size $((12 * 1024 * 1024)) \
     --sector_size 4096 --output_file "$OUT/card.bin" "$OUT/card" > /dev/null
 python - "$IMG" "$OUT" <<'PY'

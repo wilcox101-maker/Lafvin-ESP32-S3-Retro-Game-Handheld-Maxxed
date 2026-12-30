@@ -10,7 +10,7 @@ it goes, is in docs/lafvin/licences.md. A file that has moved stops the script: 
 
 Python 3 standard library only.
 """
-import argparse, os, re, sys
+import argparse, os, re, sys, textwrap
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RC = "retro-core/components/"
@@ -31,6 +31,7 @@ REPO = [
     ("Game & Watch: SM5xx processors from MAME, by hap (BSD-3-Clause, text below)", RC + "gw-emulator/src/cpus/sm510base.c", "head"),
     ("Game & Watch: blz4, by Joergen Ibsen (zlib)", RC + "gw-emulator/src/lz4_depack.c", ("blz4 - Example", "*/")),
     ("Space Cadet pinball engine, by Andrey Muzychenko (MIT)", RC + "pinball/LICENSE", "all"),
+    ("Gwenesis: Musashi 4.60, the 68000, by Karl Stenerud (MIT)", "gwenesis/components/gwenesis/src/cpus/m68000/m68kcpu.h", ("MUSASHI", "*/")),
     ("Gwenesis: Musashi 68000, by Karl Stenerud: NOT FOR COMMERCIAL USE", "gwenesis/components/gwenesis/src/cpus/M68K/m68k.h", ("MUSASHI", "*/")),
     ("Gwenesis: Z80, by Marat Fayzullin: NOT FOR COMMERCIAL USE", "gwenesis/components/gwenesis/src/cpus/Z80/Z80.c", "head"),
     ("Gwenesis: YM2612, by Jarek Burczynski and Tatsuyuki Satoh", "gwenesis/components/gwenesis/src/sound/ym2612.c", "head"),
@@ -84,10 +85,20 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSE
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."""
 
+NOT_FOR_SALE = """The image holds several programs with different licences. Some of what is in it may not be used
+commercially ({}), so do not sell this firmware or a device with it installed."""
+
+# Switches in the environment that build an old, non-commercial processor core, read by the CMakeLists.txt files:
+# (switch, app, (the old core's file, what it is), (the new core's file, what it is) or None if it needs no notice)
+CORES = [
+    ("SMS_OLD_Z80", "SMS Plus", ("smsplus/cpu/z80.c", "old Z80"), None),
+    ("MD_OLD_Z80", "Gwenesis", ("cpus/Z80/Z80.c", "old Z80"), None),
+    ("MD_OLD_68K", "Gwenesis", ("cpus/M68K/m68k.h", "old 68000"), ("cpus/m68000/m68kcpu.h", "68000")),
+]
+
 INTRO = """Licences of the LAFVIN kit firmware
 
-The image holds several programs with different licences. Some of them may not be used commercially (Snes9x and
-the processor emulators inside SMS Plus and Gwenesis), so do not sell this firmware or a device with it installed.
+@
 
 Source code: https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed
 at the tag or commit the image was built from. Built with ESP-IDF v5.3.2 (https://github.com/espressif/esp-idf).
@@ -128,13 +139,22 @@ def main():
 
     public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES in it
     parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith("Snes9x"))]
+    limits = [] if public else ["Snes9x"]
+    for switch, app, old, new in CORES:
+        if os.environ.get(switch) == "1":
+            limits.append(f"the {old[1]} inside {app}")
+            old = new
+        parts = [part for part in parts if old is None or not part[1].endswith(old[0])]
     parts += [(t, os.path.join(ROOT, f), h) for t, f, h in LATER if os.path.exists(os.path.join(ROOT, f))]
     if not args.no_idf:
         idf = os.environ.get("IDF_PATH") or sys.exit("IDF_PATH is not set: load ESP-IDF's export.sh, or use --no-idf")
         parts += [(t, os.path.join(idf, "components", f), h) for t, f, h in IDF]
         parts += [(t, os.path.join(ROOT, f), h) for t, f, h in USB]
 
-    out = [INTRO.replace("Snes9x and\nthe processor", "the\nprocessor") if public else INTRO]
+    limits.append("some of the launcher's pictures")
+    what = limits[0] if len(limits) == 1 else ", ".join(limits[:-1]) + " and " + limits[-1]
+    intro = INTRO.replace("@", textwrap.fill(NOT_FOR_SALE.format(what), 110))
+    out = [intro]
     for title, path, how in parts:
         if not os.path.exists(path):
             sys.exit(f"missing: {path}\n(for: {title})")

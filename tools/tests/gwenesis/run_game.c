@@ -1,5 +1,5 @@
 // Plays a Mega Drive game with Gwenesis on a PC, without a screen, and prints three checksums over all frames: of the
-// picture, of the sound, and of the machine's memory. Buttons are pressed by a fixed pattern.
+// picture, of the sound, and of the machine's memory. Buttons are pressed by a fixed pattern. Run by games.sh.
 //   run_game <game> <frames> [-w state frame] [-r state frame] [-p picture.ppm] [-v]
 // The frame loop is that of gwenesis/main/main.c with every frame drawn.
 #include <stdint.h>

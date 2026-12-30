@@ -8,7 +8,7 @@ register_component()
 rg_setup_compile_options(
     -O2
     -DNDEBUG
-    -DP8_STACK=32768
+    -DP8_STACK=24576
     -Wno-error
     -Wno-format
     -Wno-unused-function -Wno-char-subscripts -Wno-type-limits -Wno-missing-field-initializers
