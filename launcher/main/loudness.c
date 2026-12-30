@@ -4,6 +4,9 @@
 #include <string.h>
 
 #define FULL_SCALE 32767.f
+// The average of two different sides is about 3 dB quieter than either of them. This makes up for it: 0.707 of each side, the
+// weights FFmpeg uses (libswresample/rematrix.c). What is alike on both sides comes out 3 dB louder, up to full scale.
+#define MONO_GAIN 1.41421356f
 #define RELEASE 0.007f // of the way back per chunk: 0.2 s at 44100 Hz, slow enough not to follow single bass waves
 
 void loudness_init(loudness_t *l)
@@ -14,7 +17,7 @@ void loudness_init(loudness_t *l)
 
 // l->chunk was just filled, and the other one comes out next. The gain moves in a straight line within a chunk, and at the
 // border between two chunks it is never more than either can take. So no sample can pass full scale.
-static void next_chunk(loudness_t *l, int boost_db)
+static void next_chunk(loudness_t *l, int boost_db, bool mono)
 {
     const int filled = l->chunk, next = filled ^ 1;
     const float peak = l->peak;
@@ -28,7 +31,7 @@ static void next_chunk(loudness_t *l, int boost_db)
     l->chunk = next;
     l->pos = 0;
     l->peak = 0;
-    l->boost = powf(10.f, boost_db / 20.f);
+    l->boost = powf(10.f, boost_db / 20.f) * (mono ? MONO_GAIN : 1.f);
 }
 
 void loudness_process(loudness_t *l, int16_t *stereo, int count, int boost_db, bool mono)
@@ -49,6 +52,6 @@ void loudness_process(loudness_t *l, int16_t *stereo, int count, int boost_db, b
         stereo[0] = out_left > FULL_SCALE ? 32767 : out_left < -FULL_SCALE - 1 ? -32768 : out_left; // rounding only
         stereo[1] = out_right > FULL_SCALE ? 32767 : out_right < -FULL_SCALE - 1 ? -32768 : out_right;
         if (++l->pos == LOUDNESS_CHUNK)
-            next_chunk(l, boost_db);
+            next_chunk(l, boost_db, mono);
     }
 }

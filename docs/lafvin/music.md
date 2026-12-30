@@ -22,14 +22,15 @@ sleep waits while music plays and works as usual when it is paused.
 
 ## Louder than 100%
 
-At 100% the samples go to the amplifier as they are in the file, so a recording that was made quiet stays quiet. The steps
-above it make the sound up to twice as strong (+6 dB). A limiter looks 3 ms ahead and turns the loudest moments down in time,
-so they never clip. Quiet recordings gain the full 6 dB, usual ones about 3, and ones that were already made as loud as
-possible only 1 to 2 (measured on a PC with made-up music). It works in Music, Video and Radio, and games are not changed.
+At 100% nothing is added to the recording, so one that was made quiet stays quiet. The steps above it make the sound up to
+twice as strong (+6 dB). A limiter looks 3 ms ahead and turns the loudest moments down in time, so they never clip. Quiet
+recordings gain the full 6 dB, usual ones about 3, and ones that were already made as loud as possible next to nothing. It
+works in Music, Video and Radio, and games are not changed.
 
 The kit has one speaker, and its amplifier plays only the left side of what it gets, because its SD pin is tied high
-(MAX98357A datasheet, table 5). So the players give it the average of left and right. Before, whatever a song had only on
-the right was missing.
+(MAX98357A datasheet, table 5), so a part that is only on the right would be missing. The players give it a mix of both:
+0.707 of each side, the weights FFmpeg uses. A plain average, as in Rockbox and VLC, is up to 3 dB quieter
+than one side alone when the two sides differ, as in most orchestra recordings. The limiter keeps the mix in range too.
 
 If that is still not loud enough, the rest is hardware: the amplifier's GAIN pin
 ([gain table](../../components/retro-go/targets/lafvin-retro-game/docs/README.md#a-quieter-speaker-hardware)). At its
