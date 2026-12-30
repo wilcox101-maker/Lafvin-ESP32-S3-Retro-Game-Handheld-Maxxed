@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "jpegframe.h"
 #include "picture.h"
 #include "tjpgd.h"
 
@@ -33,8 +34,6 @@ typedef struct
     int turn;          // EXIF orientation, 1 to 8
     bool ycc;
 } fit_t;
-
-#define WORK_SIZE (12 * 1024) // the JPEG decoder's working memory
 
 static const char *NO_MEMORY = "Not enough memory";
 static const char *DAMAGED = "The file is damaged";
@@ -180,14 +179,14 @@ static int read_orientation(FILE *fp)
 static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
 {
     JDEC jd;
-    void *work = malloc(WORK_SIZE);
+    void *work = malloc(JPEGFRAME_WORK_SIZE);
     if (!work)
         return NO_MEMORY;
 
     fit->turn = read_orientation(fp);
     fit->ycc = true;
     fseek(fp, 0, SEEK_SET);
-    const JRESULT result = jd_prepare(&jd, read_source, work, WORK_SIZE, fp);
+    const JRESULT result = jd_prepare(&jd, read_source, work, JPEGFRAME_WORK_SIZE, fp);
     const char *reason = result == JDR_OK ? fit_open(fit, jd.width, jd.height, width, height)
                          : result == JDR_FMT3 ? "This kind of JPEG can't be shown.\nSave it as a baseline JPEG."
                                               : DAMAGED;

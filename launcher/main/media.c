@@ -1,4 +1,4 @@
-// The tabs that list a folder of music or picture files: folders inside it, sorting, and what the players need to
+// The tabs that list a folder of music or video files: folders inside it, sorting, and what the players need to
 // find the next file.
 #include <rg_system.h>
 #include <stdlib.h>
@@ -6,6 +6,12 @@
 #include <string.h>
 
 #include "media.h"
+
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
+
+#define FAST_RESERVE (20 * 1024)
 
 typedef struct
 {
@@ -215,4 +221,14 @@ void media_read_keys(media_keys_t *k)
         k->was_held = true;
         k->next_repeat = now + ((active & (RG_KEY_UP | RG_KEY_DOWN)) ? 50000 : 250000);
     }
+}
+
+void *media_alloc_fast(size_t size)
+{
+#ifdef ESP_PLATFORM
+    const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    if (heap_caps_get_free_size(caps) < size + FAST_RESERVE || heap_caps_get_largest_free_block(caps) < size)
+        return rg_alloc(size, MEM_SLOW | MEM_NOPANIC);
+#endif
+    return rg_alloc(size, MEM_FAST | MEM_NOPANIC);
 }

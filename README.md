@@ -36,7 +36,9 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Quake, run natively, from your own `pak0.pak` | No | Yes, Quake tab; an older install needs one USB flash first ([guide](docs/lafvin/quake.md)) | Two levels played at about 40 frames a second. Save, load, Save & Quit and Resume work. Quake's own save menu is not tried yet |
 | PICO-8 carts, from your own files | No | Yes, PICO-8 tab ([guide](docs/lafvin/pico8.md)) | Not tried on the kit yet; three carts play in the chip emulator |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Works |
+| Video tab: films made for it by a PC tool | No | Yes ([guide](docs/lafvin/video.md)) | Not tried; plays on a PC |
 | Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
+| Radio tab: MP3 internet radio over Wi-Fi | No | Yes ([guide](docs/lafvin/radio.md)) | Not tried; plays a test station on a PC |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
 | System page: memory, card space, chip temperature, app sizes | No | Yes, MENU > System ([guide](docs/lafvin/system.md)) | Not tried; works on a PC |

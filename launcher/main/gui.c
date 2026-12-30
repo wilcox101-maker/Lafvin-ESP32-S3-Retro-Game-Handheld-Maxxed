@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <rg_system.h>
 #include <string.h>
 #include <stdlib.h>
@@ -1179,10 +1180,14 @@ static void player_terminal(const gui_player_t *p, const char *times)
     rg_gui_draw_rect(0, 0, gui.width, gui.height, 0, 0, black);
     memset(rule, '-', cols);
     rule[cols] = 0;
-    x = term_text(cw, y, "MUSIC", magenta, black);
+    x = term_text(cw, y, p->is_radio ? "RADIO" : "MUSIC", magenta, black);
     snprintf(buffer, sizeof(buffer), "  %02d/%d", p->track, p->tracks);
     x = term_text(x, y, buffer, yellow, black);
-    term_text(x, y, p->paused ? "  PAUSED" : "  PLAYING", p->paused ? yellow : green, black);
+    x = term_text(x, y, "  ", yellow, black);
+    snprintf(buffer, sizeof(buffer), "%s", p->paused ? "PAUSED" : p->status ? p->status : "PLAYING");
+    for (char *c = buffer; *c; c++)
+        *c = toupper((unsigned char)*c);
+    term_text(x, y, buffer, p->paused || p->status ? yellow : green, black);
     y += ch;
     term_text(cw, y, rule, grey, black);
     y += ch * 2;
@@ -1198,7 +1203,8 @@ static void player_terminal(const gui_player_t *p, const char *times)
     for (int i = 0; i < inner; i++)
         buffer[i + 1] = i < full ? '#' : '.';
     strcpy(buffer + inner + 1, "]");
-    term_text(cw, y, buffer, magenta, black);
+    if (!p->is_radio)
+        term_text(cw, y, buffer, magenta, black);
     y += ch;
     x = term_text(cw, y, times, yellow, black);
     snprintf(buffer, sizeof(buffer), "  volume %d%%", p->volume);
@@ -1209,7 +1215,7 @@ static void player_terminal(const gui_player_t *p, const char *times)
     y = gui.height - ch * 4;
     term_text(cw, y, rule, grey, black);
     term_text(cw, y + ch, "A:pause  B:stop  UP/DOWN:volume", grey, black);
-    term_text(cw, y + ch * 2, "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
+    term_text(cw, y + ch * 2, p->is_radio ? "LEFT/RIGHT:station  SEL:dark" : "LEFT/RIGHT:track, hold:seek  SEL:dark", grey, black);
     rg_gui_use_font(user_font);
 }
 
@@ -1262,7 +1268,7 @@ void gui_draw_player(const gui_player_t *p)
         const int head_x = logo ? box_x + LOGO_WIDTH + 8 : box_x;
         if (logo)
             rg_gui_draw_image(box_x, 5, LOGO_WIDTH, HEADER_HEIGHT, false, logo);
-        rg_gui_draw_text(head_x, 5, 0, p->paused ? _("Paused") : _("Playing"), head, C_TRANSPARENT, RG_TEXT_BIGGER);
+        rg_gui_draw_text(head_x, 5, 0, p->paused ? _("Paused") : p->status ? p->status : _("Playing"), head, C_TRANSPARENT, RG_TEXT_BIGGER);
         snprintf(buffer, sizeof(buffer), "%d / %d", p->track, p->tracks);
         rg_gui_draw_text(head_x + 2, 5 + line * 2, 0, buffer, head, C_TRANSPARENT, 0);
 
@@ -1283,7 +1289,8 @@ void gui_draw_player(const gui_player_t *p)
         y -= line + 2;
         rg_gui_draw_text(x, y, w, times, ink, card, 0);
         y -= 10;
-        rg_gui_draw_rect(x, y, w, 7, 0, 0, groove);
+        if (!p->is_radio)
+            rg_gui_draw_rect(x, y, w, 7, 0, 0, groove);
         if (p->duration > 0)
         {
             const int full = RG_MIN(w, (int)((int64_t)w * p->position / p->duration));
@@ -1294,7 +1301,7 @@ void gui_draw_player(const gui_player_t *p)
 
         const rg_color_t hint = gui.layout == LAYOUT_WHEEL ? RGB565(160, 160, 160) : dim;
         rg_gui_draw_text(box_x, H - foot + 3, box_w, "A pause  B stop  UP/DOWN volume", hint, C_TRANSPARENT, 0);
-        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, "LEFT/RIGHT track, hold to seek  SELECT dark", hint, C_TRANSPARENT, 0);
+        rg_gui_draw_text(box_x, H - foot + 3 + line, box_w, p->is_radio ? "LEFT/RIGHT station  SELECT dark" : "LEFT/RIGHT track, hold to seek  SELECT dark", hint, C_TRANSPARENT, 0);
     }
     rg_gui_set_surface(NULL);
 #ifdef RG_GUI_DUMP_FRAMES
@@ -1466,24 +1473,44 @@ void gui_draw_figures(const gui_figures_t *f)
     rg_display_submit(gui.surface, 0);
 }
 
-// The picture's name and a note at the right, over its lower edge
-void gui_draw_picture_bar(rg_surface_t *picture, const char *title, const char *note)
+// Name, time and place in the film, over the lower edge of the picture. A duration below 0 leaves the time and place out.
+void gui_draw_video_bar(rg_surface_t *picture, const char *title, const char *note, int position, int duration)
 {
-    static const rg_color_t colours[LAYOUT_COUNT][2] = { // back, text
-        [LAYOUT_CLASSIC] = {C_BLACK, C_WHITE},
-        [LAYOUT_WHEEL] = {RGB565(28, 28, 28), C_WHITE},
-        [LAYOUT_TERMINAL] = {C_BLACK, RGB565(85, 255, 255)},
-        [LAYOUT_NEON] = {RGB565(20, 8, 48), RGB565(90, 250, 255)},
+    static const rg_color_t colours[LAYOUT_COUNT][3] = { // back, text, bar
+        [LAYOUT_CLASSIC] = {C_BLACK, C_WHITE, C_FOREST_GREEN},
+        [LAYOUT_WHEEL] = {RGB565(28, 28, 28), C_WHITE, RGB565(255, 204, 51)},
+        [LAYOUT_TERMINAL] = {C_BLACK, RGB565(85, 255, 255), RGB565(255, 85, 255)},
+        [LAYOUT_NEON] = {RGB565(20, 8, 48), RGB565(90, 250, 255), RGB565(255, 40, 180)},
     };
-    const rg_color_t back = colours[gui.layout % LAYOUT_COUNT][0], text = colours[gui.layout % LAYOUT_COUNT][1];
+    const rg_color_t *c = colours[gui.layout % LAYOUT_COUNT];
+    char times[40];
+    size_t len;
 
+    format_time(times, sizeof(times), position);
+    if (duration > 0)
+    {
+        len = strlen(times);
+        snprintf(times + len, sizeof(times) - len, " / ");
+        format_time(times + len + 3, sizeof(times) - len - 3, duration);
+    }
     rg_gui_set_surface(picture);
     const int line = rg_gui_draw_text(0, 0, 0, "A", 0, 0, RG_TEXT_DUMMY_DRAW).height;
-    const int note_width = rg_gui_draw_text(0, 0, 0, note, 0, 0, RG_TEXT_DUMMY_DRAW).width;
-    const int W = picture->width, y = picture->height - line - 4;
-    rg_gui_draw_rect(0, y, W, line + 4, 0, 0, back);
-    rg_gui_draw_text(6, y + 2, W - 18 - note_width, title, text, back, 0);
-    rg_gui_draw_text(W - 6 - note_width, y + 2, note_width, note, text, back, 0);
+    const int W = picture->width, bar = duration < 0 ? 0 : line + 10, y = picture->height - line - 4 - bar;
+    rg_gui_draw_rect(0, y, W, picture->height - y, 0, 0, c[0]);
+    if (duration < 0)
+    {
+        const int note_width = rg_gui_draw_text(0, 0, 0, note, 0, 0, RG_TEXT_DUMMY_DRAW).width;
+        rg_gui_draw_text(6, y + 2, W - 18 - note_width, title, c[1], c[0], 0);
+        rg_gui_draw_text(W - 6 - note_width, y + 2, note_width, note, c[1], c[0], 0);
+        rg_gui_set_surface(NULL);
+        return;
+    }
+    rg_gui_draw_text(6, y + 2, W - 12, title, c[1], c[0], 0);
+    rg_gui_draw_text(6, y + 2 + line, W / 2, times, c[1], c[0], 0);
+    rg_gui_draw_text(W / 2, y + 2 + line, W / 2 - 6, note, c[1], c[0], RG_TEXT_ALIGN_RIGHT);
+    rg_gui_draw_rect(6, y + line * 2 + 5, W - 12, 4, 0, 0, C_DIM_GRAY);
+    if (duration > 0 && position > 0)
+        rg_gui_draw_rect(6, y + line * 2 + 5, RG_MAX(1, (int)((int64_t)(W - 12) * RG_MIN(position, duration) / duration)), 4, 0, 0, c[2]);
     rg_gui_set_surface(NULL);
 }
 

@@ -2,6 +2,9 @@
 #include <malloc.h>
 #include <string.h>
 #include <cJSON.h>
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
 
 #include "gui.h"
 #include "updater.h"
@@ -146,7 +149,13 @@ static bool download_file(const char *url, const char *filename)
         return false;
     }
 
-    if (!(buffer = malloc(16 * 1024)))
+    // 4 KB at a time if 16 would leave the network and the card too little fast memory
+    size_t buffer_size = 16 * 1024;
+#ifdef ESP_PLATFORM
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < buffer_size + 16 * 1024)
+        buffer_size = 4 * 1024;
+#endif
+    if (!(buffer = malloc(buffer_size)))
     {
         rg_network_http_close(req);
         rg_gui_alert("Download failed!", "Out of memory!");
@@ -164,7 +173,7 @@ static bool download_file(const char *url, const char *filename)
     rg_gui_draw_message("Receiving file...");
     int content_length = req->content_length;
 
-    while ((len = rg_network_http_read(req, buffer, 16 * 1024)) > 0)
+    while ((len = rg_network_http_read(req, buffer, buffer_size)) > 0)
     {
         received += len;
         written += fwrite(buffer, 1, len, fp);
