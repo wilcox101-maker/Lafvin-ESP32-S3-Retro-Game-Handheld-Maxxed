@@ -28,6 +28,7 @@
 
 #define RG_STRUCT_MAGIC 0x12345678
 #define RG_LOGBUF_SIZE 2048
+#define START_TIMEOUT_US 30000000 // an app that has not ticked yet may take this long to load
 typedef struct
 {
     uint32_t magicWord;
@@ -375,7 +376,10 @@ static void system_monitor_task(void *arg)
             }
         }
 
-        if (statistics.lastTick < rg_system_timer() - app.tickTimeout)
+        // Until its first tick the app is still starting. Resuming a Quake game takes longer than tickTimeout, and a
+        // press of MENU in that time (natural after waking the console with it) isn't a request to quit.
+        int64_t tickTimeout = statistics.ticks ? app.tickTimeout : RG_MAX(app.tickTimeout, START_TIMEOUT_US);
+        if (statistics.lastTick < rg_system_timer() - tickTimeout)
         {
             // App hasn't ticked in a while, listen for MENU presses to give feedback to the user
             // On the way out the input task ends and leaves every key "pressed", and the display is already gone
@@ -678,6 +682,7 @@ rg_app_t *rg_system_init(int sampleRate, const rg_handlers_t *handlers, void *_u
     if (app.bootFlags & RG_BOOT_ONCE)
         update_boot_config(RG_APP_LAUNCHER, NULL, NULL, 0);
 
+    statistics.lastTick = rg_system_timer(); // the app starts loading now
     rg_task_create("rg_sysmon", &system_monitor_task, NULL, 3 * 1024, RG_TASK_PRIORITY_5, -1);
     app.initialized = true;
     startGuard.crashes = 0;
