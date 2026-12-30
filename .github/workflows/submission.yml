@@ -27,6 +27,7 @@ jobs:
     - name: Look at the folders
       shell: bash
       run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE" # the container's user is not the folder's owner
         python3 tools/tests/test_check_submission.py
         python3 tools/lafvin/check_submission.py --changed > /tmp/apps
         cat /tmp/apps

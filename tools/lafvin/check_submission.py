@@ -22,7 +22,7 @@ MAGIC = (b"\x7fELF", b"!<arch>\n", b"MZ", b"PK\3\4", b"7z\xbc\xaf", b"\x1f\x8b",
 
 
 def git(*args):
-    return subprocess.run(["git", "-c", "safe.directory=*", "-C", ROOT, *args], check=True, capture_output=True).stdout.decode("utf-8", "replace")
+    return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True).stdout.decode("utf-8", "replace")
 
 
 def version_of(folder):
