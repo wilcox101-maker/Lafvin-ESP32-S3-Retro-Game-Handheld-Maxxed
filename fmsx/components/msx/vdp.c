@@ -484,7 +484,7 @@ void vdp_line_start(int line, int total)
 
 // ---- Drawing ----
 
-static uint8_t dots[256 + 16], sprites[256 + 64], owner[256 + 64], solid[256 + 64];
+static uint8_t dots[256 + 16] __attribute__((aligned(4))), sprites[256 + 64], owner[256 + 64], solid[256 + 64];
 
 static inline void put8(uint8_t *p, uint8_t pattern, uint8_t fg, uint8_t bg)
 {
@@ -607,7 +607,11 @@ void HOT vdp_line_draw(uint16_t *out)
         memset(dots, back, 8);
         uint8_t *d = dots + 8;
         for (int i = 0; i < 40; i++, d += 6)
-            put8(d, font[name[i] * 8], R[7] >> 4, back);
+        {
+            uint8_t eight[8] __attribute__((aligned(4))); // Six dots a letter do not start at whole words
+            put8(eight, font[name[i] * 8], R[7] >> 4, back);
+            memcpy(d, eight, 6);
+        }
         memset(dots + 248, back, 8);
         break;
     }

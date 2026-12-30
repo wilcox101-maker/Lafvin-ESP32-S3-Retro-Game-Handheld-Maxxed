@@ -381,6 +381,15 @@ bool msx_state_load(const uint8_t *in, size_t size)
         C.ram_bank[i] &= MSX_RAM_SIZE / 0x4000 - 1;
     C.rtc_index &= 15, C.ay.latch &= 15, C.vdp.addr &= 0x3FFF, C.vdp.line %= 313;
     C.vdp.regs[16] &= 15, C.vdp.regs[14] &= 7;
+    if (abs(msx.slice_end) > MSX_LINE_CYCLES || abs(msx.audio_cycles) > MSX_LINE_CYCLES || abs(msx.cpu.r.cycles) > MSX_LINE_CYCLES)
+        msx.slice_end = msx.audio_cycles = msx.cpu.r.cycles = 0;
+    if (C.vdp.cmd_busy < 0 || C.vdp.cmd_busy > MSX_CLOCK)
+        C.vdp.cmd_busy = 0;
+    ay_t *y = &C.ay; // The values that ay_write lets through
+    for (int i = 0; i < 3; i++)
+        y->regs[i * 2 + 1] &= 15, y->regs[8 + i] &= 31, y->tone_out[i] &= 1;
+    y->regs[6] &= 31, y->noise_out &= 1, y->env_step &= 15, y->env_attack &= 15, y->env_vol &= 15;
+    y->lfsr = (y->lfsr & 0x1FFFF) ? y->lfsr & 0x1FFFF : 1, y->frac &= 0xFFFF, y->held &= 0xFFFF;
     if (C.fdc_pos > 512 || C.fdc_len > 512)
         C.fdc_pos = C.fdc_len = 0;
     for (int i = 0; i < 5; i++)

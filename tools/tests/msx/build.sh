@@ -5,5 +5,6 @@ cd "$(dirname "$0")"
 O=${OUT:-/tmp/msx-test}; mkdir -p "$O"
 M=../../../fmsx/components/msx
 for t in run check; do
-    [ ! -f $t.c ] || gcc -g -Wall ${CFLAGS:--O2} -I$M $t.c $M/*.c -o "$O/$t"
+    [ $t = run ] || CFLAGS="-O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined" # Finds what a PC forgives
+    gcc -g -Wall ${CFLAGS:--O2} -I$M $t.c $M/*.c -o "$O/$t"
 done
