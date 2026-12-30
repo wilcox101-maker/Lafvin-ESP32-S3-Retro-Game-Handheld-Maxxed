@@ -732,7 +732,7 @@ void rg_gui_draw_status_bars(void)
     else if (app->romPath)
         snprintf(footer, max_len, "%s", app->romPath);
     else
-        snprintf(footer, max_len, "Retro-Go %s", app->version);
+        snprintf(footer, max_len, RG_PROJECT_NAME " %s", app->version);
 
     // FIXME: Respect gui.margins (draw black background full screen_width, but pad the text if needed)
     rg_gui_draw_text(0, RG_GUI_TOP, gui.screen_width, header, C_WHITE, C_BLACK, 0);
@@ -2351,7 +2351,9 @@ void rg_gui_about_menu(void)
         {0, _("Website"), (char *)RG_PROJECT_WEBSITE, RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_SEPARATOR,
         {4, _("Options"), NULL, have_option_btn ? RG_DIALOG_FLAG_HIDDEN : RG_DIALOG_FLAG_NORMAL , NULL},
-        // {1, _("View credits", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+    #ifdef RG_PROJECT_CREDITS_ITEM
+        {1, "Credits", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
+    #endif
         {2, _("Debug menu"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {3, _("Reset settings"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         RG_DIALOG_END,
@@ -2362,7 +2364,7 @@ void rg_gui_about_menu(void)
 
     while (true)
     {
-        switch (rg_gui_dialog(_("About Retro-Go"), options, 4))
+        switch (rg_gui_dialog(_("About " RG_PROJECT_NAME), options, 4))
         {
             case 1:
                 // FIXME: This should probably be a regular dialog so that it's scrollable!

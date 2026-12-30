@@ -16,6 +16,7 @@ DEFAULT_BAUD = os.getenv("RG_TOOL_BAUD", "1152000")
 DEFAULT_PORT = os.getenv("RG_TOOL_PORT", "COM3")
 DEFAULT_APPS = os.getenv("RG_TOOL_APPS", "launcher retro-core prboom-go gwenesis fmsx")
 PROJECT_NAME = os.getenv("PROJECT_NAME", "Retro-Go")
+IMG_FILE = "{name}_{version}_{target}.img"  # a target's env.py can choose another name
 PROJECT_ICON = os.getenv("PROJECT_ICON", "assets/icon.raw")
 PROJECT_APPS = {
   # Project name  Type, SubType, Size
@@ -227,13 +228,13 @@ try:
 
     if command in ["build-img", "release", "install"]:
         print("=== Step: Packing ===\n")
-        img_file = ("%s_%s_%s.img" % (PROJECT_NAME, PROJECT_VER, args.target)).lower()
+        img_file = IMG_FILE.format(name=PROJECT_NAME, version=PROJECT_VER, target=args.target).lower()
         build_image(apps, img_file, IDF_TARGET, args.fatsize, args.target, PROJECT_VER)
 
     if command in ["install"]:
         print("=== Step: Flashing entire image to device ===\n")
         # Should probably show a warning here and ask for confirmation...
-        img_file = ("%s_%s_%s.img" % (PROJECT_NAME, PROJECT_VER, args.target)).lower()
+        img_file = IMG_FILE.format(name=PROJECT_NAME, version=PROJECT_VER, target=args.target).lower()
         flash_image(img_file, args.port, args.baud)
 
     if command in ["flash", "run", "profile"]:

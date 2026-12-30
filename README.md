@@ -1,4 +1,4 @@
-# LAFVIN ESP32-S3 Retro Game Handheld, Maxxed
+# Retro-Go ReMaxxed
 
 Better firmware for the [LAFVIN Retro Game Kit](https://lafvin-retro-game-kit.readthedocs.io/en/latest/): an ESP32-S3
 N16R8 dev board on LAFVIN's game hub, with a 2.4" 320x240 screen, TF card, speaker and ten buttons.
@@ -14,7 +14,8 @@ changed. All emulators and the launcher are Retro-Go's work. This fork adds a bu
 > There is no ready-made download yet: you build the image yourself. Back up the stock firmware before flashing; the
 > commands are in the [board page](components/retro-go/targets/lafvin-retro-game/docs/README.md#build-and-flash).
 
-Not affiliated with LAFVIN or with the Retro-Go project. Their names say what this fits and where it comes from.
+Not affiliated with LAFVIN, with the Retro-Go project or with other products of a similar name, such as My Arcade's
+Gamestation Retro Go. The names say what this fits and where it comes from.
 
 ## Stock firmware and this one
 

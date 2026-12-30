@@ -38,7 +38,7 @@ static void premount_cb(tinyusb_msc_event_t *event)
 // its own. The IDs are Espressif's (0x303A) and its TinyUSB example PIDs: 0x4002 is "MSC only",
 // 0x4004 is "HID only" (esp_tinyusb usb_descriptors.c, USB_TUSB_PID).
 static const char *const drive_strings[] = {
-    (const char[]){0x09, 0x04}, "Retro-Go", "LAFVIN kit TF card", "000001", "TF card",
+    (const char[]){0x09, 0x04}, RG_PROJECT_NAME, "LAFVIN kit TF card", "000001", "TF card",
 };
 static const tusb_desc_device_t drive_device = {
     .bLength = sizeof(tusb_desc_device_t),
@@ -59,7 +59,7 @@ static const uint8_t drive_config[] = {
 };
 
 static const char *const pad_strings[] = {
-    (const char[]){0x09, 0x04}, "Retro-Go", "LAFVIN kit gamepad", "000001", "Gamepad",
+    (const char[]){0x09, 0x04}, RG_PROJECT_NAME, "LAFVIN kit gamepad", "000001", "Gamepad",
 };
 static const tusb_desc_device_t pad_device = {
     .bLength = sizeof(tusb_desc_device_t),
