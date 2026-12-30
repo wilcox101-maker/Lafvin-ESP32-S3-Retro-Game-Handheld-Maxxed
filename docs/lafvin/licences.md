@@ -34,6 +34,8 @@ Bluetooth controller, which comes as a compiled library without source.
 | | Tyrian: OpenTyrian | GPL-2.0-or-later; one file BSD-3-Clause | file headers, `mtrand.c` |
 | gwenesis | Mega Drive: Gwenesis | GPL-3.0-or-later in the files, AGPL-3.0 in its `LICENSE` | `bus/gwenesis_bus.c` |
 | | its 68000 (Musashi 3.32) and Z80 (Marat Fayzullin) | **non-commercial** | `m68k.h`, `Z80.c` |
+| | PICO-8: femto8, with Lua 5.2 and Lexaloffle's cart unpacking | MIT, one file zlib-style | `femto8/LICENSE`, `lua/lua.h`, `lexaloffle/*.c` |
+| | its palette and font | CC0 | PICO-8's FAQ, lexaloffle.com |
 | fmsx | MSX: fMSX 6.0 | **non-commercial** | file headers |
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
@@ -59,7 +61,7 @@ them is unclear.
 3. **Bluetooth.** Pad support, added here, puts a library without source next to GPL code in six apps.
 4. **Pictures.** The console logos and photographs are the console makers' or taken from other themes; the
    backgrounds from es-theme-gbz35 are CC BY-NC-SA 3.0 (attribution, non-commercial). The icons for Advance, Arcade,
-   Pinball and Tyrian are drawn by `tools/lafvin/make_icons.py` and use no maker's artwork.
+   Pinball, Tyrian and PICO-8 are drawn by `tools/lafvin/make_icons.py` and use no maker's artwork.
 
 ## What a download has to come with
 
