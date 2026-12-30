@@ -336,3 +336,31 @@ void mp3file_close(mp3file_t *mp3)
     free(mp3->buffer);
     free(mp3);
 }
+
+size_t mp3stream_size(void)
+{
+    return sizeof(mp3dec_t);
+}
+
+void mp3stream_init(void *stream, void *scratch)
+{
+    mp3_scratch = scratch;
+    mp3dec_init(stream);
+}
+
+void mp3stream_reset(void *stream)
+{
+    mp3dec_init(stream);
+}
+
+int mp3stream_decode(void *stream, const uint8_t *data, int size, int16_t *stereo, int *sample_rate, int *used)
+{
+    mp3dec_frame_info_t frame = {0};
+    int samples = mp3dec_decode_frame(stream, data, size, stereo, &frame);
+    *used = frame.frame_bytes;
+    *sample_rate = frame.hz;
+    if (samples > 0 && frame.channels == 1)
+        for (int i = samples - 1; i >= 0; i--)
+            stereo[i * 2] = stereo[i * 2 + 1] = stereo[i];
+    return samples;
+}

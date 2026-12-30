@@ -103,7 +103,7 @@ static uint32_t indicators;
 static rg_color_t ledColor = -1;
 static rg_stats_t statistics;
 static rg_app_t app;
-static rg_task_t tasks[8];
+static rg_task_t tasks[10]; // five of our own; the launcher's players start up to three more, and one may still be ending
 
 static const char *SETTING_BOOT_NAME = "BootName";
 static const char *SETTING_BOOT_ARGS = "BootArgs";

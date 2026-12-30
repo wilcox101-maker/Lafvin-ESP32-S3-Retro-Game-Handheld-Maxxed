@@ -1,7 +1,11 @@
 #include <rg_system.h>
+#include <rg_btpad.h>
 #include <malloc.h>
 #include <string.h>
 #include <cJSON.h>
+#ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
+#endif
 
 #include "gui.h"
 #include "updater.h"
@@ -118,6 +122,12 @@ static const char *http_error(const rg_http_req_t *req)
     return "The server answered with an error.";
 }
 
+// The Bluetooth pad takes 37 KB of the fast memory a secure connection wants, and gives it back at the next start only
+static const char *connection_error(void)
+{
+    return rg_btpad_get_enabled() ? "Connection failed!\nTurn the Bluetooth pad off, restart\nand try again." : _("Connection failed!");
+}
+
 static bool download_file(const char *url, const char *filename)
 {
     RG_ASSERT_ARG(url && filename);
@@ -134,7 +144,7 @@ static bool download_file(const char *url, const char *filename)
 
     if (!(req = rg_network_http_open(url, NULL)))
     {
-        rg_gui_alert("Download failed!", "Connection failed!");
+        rg_gui_alert("Download failed!", connection_error());
         return false;
     }
 
@@ -146,7 +156,13 @@ static bool download_file(const char *url, const char *filename)
         return false;
     }
 
-    if (!(buffer = malloc(16 * 1024)))
+    // 4 KB at a time if 16 would leave the network and the card too little fast memory
+    size_t buffer_size = 16 * 1024;
+#ifdef ESP_PLATFORM
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < buffer_size + 16 * 1024)
+        buffer_size = 4 * 1024;
+#endif
+    if (!(buffer = malloc(buffer_size)))
     {
         rg_network_http_close(req);
         rg_gui_alert("Download failed!", "Out of memory!");
@@ -164,7 +180,7 @@ static bool download_file(const char *url, const char *filename)
     rg_gui_draw_message("Receiving file...");
     int content_length = req->content_length;
 
-    while ((len = rg_network_http_read(req, buffer, 16 * 1024)) > 0)
+    while ((len = rg_network_http_read(req, buffer, buffer_size)) > 0)
     {
         received += len;
         written += fwrite(buffer, 1, len, fp);
@@ -288,7 +304,7 @@ void updater_show_dialog(void)
 
     if (!releases_json)
     {
-        rg_gui_alert(dialog_title, error ?: _("Connection failed!"));
+        rg_gui_alert(dialog_title, error ?: connection_error());
         return;
     }
     if (!releases_count)
