@@ -1007,7 +1007,10 @@ bool rg_mutex_take(rg_mutex_t *mutex, int timeoutMS)
 
 void rg_system_load_time(void)
 {
-    time_t time_sec = RG_MAX(rtcValue, RG_BUILD_TIME);
+    // The chip's clock runs on through every restart and sleep, only switching on (or RESET) clears it. The saved time is
+    // from the last time the clock was set, so it must not replace a clock that is ahead of it.
+    time_t running = time(NULL);
+    time_t time_sec = RG_BUILD_TIME;
 #if 0
     if (rg_i2c_read(0x68, 0x00, data, sizeof(data)))
     {
@@ -1022,7 +1025,10 @@ void rg_system_load_time(void)
         RG_LOGI("Time loaded from storage\n");
     }
 #ifdef ESP_PLATFORM
-    settimeofday(&(struct timeval){time_sec, 0}, NULL);
+    if (running > time_sec)
+        RG_LOGI("The clock is still running, %d seconds ahead of that\n", (int)(running - time_sec));
+    else
+        settimeofday(&(struct timeval){time_sec, 0}, NULL);
 #endif
     time_sec = time(NULL); // Read it back to be sure it worked
     RG_LOGI("Time is now: %s\n", asctime(localtime(&time_sec)));
