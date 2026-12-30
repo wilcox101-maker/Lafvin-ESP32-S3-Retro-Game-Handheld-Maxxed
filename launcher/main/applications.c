@@ -745,6 +745,7 @@ void applications_init(void)
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
     // Tyrian runs in Doom's app: the folder holds the game's own files; tyrian.hdt is the one to pick
     application("tyrian", "hdt", "prboom-go", 0);
+    application("pico8", "p8 png", "gwenesis", 0); // shares the Mega Drive's app; carts are game.p8 or game.p8.png
 #endif
 
     // Special app to bootstrap native esp32 binaries from the SD card
