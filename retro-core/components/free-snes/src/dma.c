@@ -297,7 +297,7 @@ static void dma_runAtoB(Dma* dma, DmaChannel* ch) {
     src = cart_gsu_dma_ram(cart, aBank, &ofs, &mask);
     if (!src && g_sa1_iram) src = dma_sa1_bwram(sn, aBank, &ofs, &mask);
     if (!src)
-      paged = !(cart->type == 1 && cart->ramSize > 0 && cart->romSize < 0x200000 &&
+      paged = !(cart->sdd1 && aBank >= 0xc0) && !(cart->type == 1 && cart->ramSize > 0 && cart->romSize < 0x200000 &&
                 ((aBank >= 0x70 && aBank < 0x7e) || aBank >= 0xf0));
   }
   const uint8_t regs[4] = { (uint8_t)(bAdr + off[0]), (uint8_t)(bAdr + off[1]),

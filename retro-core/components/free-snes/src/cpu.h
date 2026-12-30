@@ -2,6 +2,7 @@
 #ifndef CPU_H
 #define CPU_H
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,7 +35,8 @@ struct Cpu {
   bool xf;
   bool mf;
   bool e;
-  // interrupts
+  uint8_t align[3];
+  // Anything here not 0: look before the next opcode. Tested as one word (cpu_attention)
   bool irqWanted;
   bool nmiWanted;
   // power state (WAI/STP)
@@ -47,9 +49,15 @@ struct Cpu {
   uint32_t uninterrupted;
   // internal use
   uint8_t cyclesUsed; // indicates how many cycles an opcode used
+  uint8_t memOps; // bus accesses of the opcode: 2 dots each
   uint16_t spBreakpoint;
   bool in_emu;
 };
+
+_Static_assert(offsetof(Cpu, irqWanted) % 4 == 0 && offsetof(Cpu, stopped) == offsetof(Cpu, irqWanted) + 3,
+               "cpu_attention reads irqWanted to stopped as one word");
+typedef uint32_t __attribute__((may_alias)) CpuWord;
+static inline bool cpu_attention(const Cpu* cpu) { return *(const CpuWord*) &cpu->irqWanted != 0; }
 
 extern struct Cpu *g_cpu;
 bool HookedFunctionRts(int is_long);
@@ -58,6 +66,7 @@ Cpu* cpu_init(void* mem, int memType);
 void cpu_free(Cpu* cpu);
 void cpu_reset(Cpu* cpu);
 int cpu_runOpcode(Cpu* cpu);
+int cpu_runSpan(Cpu* cpu, int dots);
 #define CPU_RUN_OPCODE(cpu) cpu_runOpcode(cpu)
 uint8_t cpu_getFlags(Cpu *cpu);
 void cpu_setFlags(Cpu *cpu, uint8_t val);

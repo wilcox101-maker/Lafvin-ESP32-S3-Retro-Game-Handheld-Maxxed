@@ -28,7 +28,7 @@ static void *helper(void *arg)
 static void shot(int n)
 {
     char name[600];
-    if (!getenv("SHOTS")) return;
+    if (!getenv("SHOTS") || !*getenv("SHOTS")) return;
     snprintf(name, sizeof(name), "%s-%d.ppm", getenv("SHOTS"), n);
     FILE *f = fopen(name, "wb");
     if (!f) return;

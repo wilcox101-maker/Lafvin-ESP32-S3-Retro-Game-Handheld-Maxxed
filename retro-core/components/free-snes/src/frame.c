@@ -25,7 +25,6 @@ uint16_t gsu_sfr_peek(void) { return 0; } /* no Super FX chip here, see README.m
  * call is not inlined. -ffunction-sections drops a section attribute that is
  * only on the definition, so it is on the prototype too. */
 static int dots_to_next_event(Snes *s) SNES_ITCM_SCHED;
-static void apply_irq_match(Snes *s) SNES_ITCM_SCHED;
 static int run_one_opcode(Snes *s) SNES_ITCM_SCHED;
 static void cpu_tick(Snes *s) SNES_ITCM_SCHED;
 static void run_dots(Snes *s, int dots) SNES_ITCM_SCHED;
@@ -46,32 +45,17 @@ static int SNES_ITCM_SCHED dots_to_next_event(Snes *s) {
   return next - h;
 }
 
-static void SNES_ITCM_SCHED apply_irq_match(Snes *s) {
-  if (!(s->hIrqEnabled || s->vIrqEnabled)) return;
-  if (s->vIrqEnabled && s->vPos != s->vTimer) return;
-  if (s->hIrqEnabled) {
-    if (s->hPos != s->hTimer * 4) return;
-  } else {
-    /* V-IRQ only is an edge at the start of vTimer (snes_handle_pos_stuff
-     * at hPos==0). Re-asserting every opcode holds TIMEUP after the handler
-     * reads $4211, so RTI immediately re-enters IRQ. TMZ's message box uses
-     * that pair (F80E then F89A on $4209) and collapsed to one scanline. */
-    return;
-  }
-  s->inIrq = true;
-  s->cpu->irqWanted = true;
-}
-
+#define apply_irq_match snes_matchIrq
 /* One real interpreter call, with the spin learner watching (harness-identical:
  * tools/snes_spin compiles the same spin_skip.c and gates skip-off vs skip-on to
  * bit-identical state+audio hashes). */
 static int SNES_ITCM_SCHED run_one_opcode(Snes *s) {
   Cpu *cpu = s->cpu;
-  s->cpuMemOps = 0;
+  cpu->memOps = 0;
   int cycles = CPU_RUN_OPCODE(cpu);
   /* 6*cycles + 2*memOps -- identical to the old 8-per-access charge plus
    * (cycles - memOps)*6, but paid once instead of on every bus access. */
-  s->cpuCyclesLeft += cycles * 6 + s->cpuMemOps * 2;
+  s->cpuCyclesLeft += cycles * 6 + cpu->memOps * 2;
   return cycles;
 }
 
@@ -90,9 +74,9 @@ static void SNES_ITCM_SCHED cpu_tick(Snes *s) {
  * of added to s->cpuCyclesLeft, which run_dots keeps in a register. */
 static inline uint32_t SNES_ITCM_SCHED run_one_opcode_charge(Snes *s) {
   Cpu *cpu = s->cpu;
-  s->cpuMemOps = 0;
+  cpu->memOps = 0;
   int cycles = CPU_RUN_OPCODE(cpu);
-  return (uint32_t)cycles * 6 + (uint32_t)s->cpuMemOps * 2;
+  return (uint32_t)cycles * 6 + (uint32_t)cpu->memOps * 2;
 }
 
 /* SNES_IDLE_WAI: the WAI fast-forward below run_dots' engine fallback, for a
@@ -153,7 +137,7 @@ static inline bool idle_img_eq(const uint8_t *p, const uint8_t *q, uint32_t mx, 
   uint32_t d = (uint32_t)(ph[0] ^ qh[0]) | ((ph[1] ^ qh[1]) & mx) | ((ph[2] ^ qh[2]) & my) |
                (uint32_t)(ph[3] ^ qh[3]) | (uint32_t)(ph[4] ^ qh[4]) | (uint32_t)(ph[5] ^ qh[5]) |
                (uint32_t)(ph[6] ^ qh[6]);
-  d |= (pw[0] ^ qw[0]) | (pw[1] ^ qw[1]) | (pw[2] ^ qw[2]) | (uint32_t)(p[26] ^ q[26]);
+  d |= (pw[0] ^ qw[0]) | (pw[1] ^ qw[1]) | (pw[2] ^ qw[2]) | (pw[3] ^ qw[3]);
   return d == 0;
 }
 /* Put a stored boundary image back into the CPU (the inverse of idle_state),
@@ -168,8 +152,7 @@ static inline void idle_img_put(Cpu *cpu, const IdleState *st, uint32_t mx, uint
   dh[1] = (uint16_t)((sh[1] & mx) | (dh[1] & ~mx));
   dh[2] = (uint16_t)((sh[2] & my) | (dh[2] & ~my));
   dh[3] = sh[3]; dh[4] = sh[4]; dh[5] = sh[5]; dh[6] = sh[6];
-  dw[0] = sw[0]; dw[1] = sw[1]; dw[2] = sw[2];
-  ((uint8_t *)&cpu->a)[26] = st->img[26];
+  dw[0] = sw[0]; dw[1] = sw[1]; dw[2] = sw[2]; dw[3] = sw[3];
 }
 static inline bool idle_state_eq(const IdleState *p, const IdleState *q) {
   return p->pc == q->pc && idle_img_eq(p->img, q->img, 0xffff, 0xffff);
@@ -1150,14 +1133,20 @@ static void SNES_ITCM_SCHED run_dots(Snes *s, int dots) {
       IDLE_AFTER_DMA();
       continue;
     }
-    bool started_dma = false;
+    /* The usual case by itself: one opcode after another (cpu_runSpan). What one
+     * of them starts besides is left to the code below, from right after it. */
+    bool ran = false;
     if (left == 0) {
+      s->hPos = hpos;
+      s->apuDotsAccum = apud;
+      dots = cpu_runSpan(s->cpu, dots);
+      hpos = s->hPos; apud = s->apuDotsAccum; left = s->cpuCyclesLeft;
+      if (dots == 0) break;
+      ran = true;
+    }
+    bool started_dma = false;
+    if (ran) {
       {
-        s->hPos = hpos;
-        s->apuDotsAccum = apud;
-        apply_irq_match(s);
-        left = (uint8_t)(left + run_one_opcode_charge(s));
-        apud = s->apuDotsAccum;          /* the opcode's APU catch-up may have zeroed it */
         /* WAI: until an interrupt is pending every call is the same no-op
          * charged 6 dots, and none can become pending inside the span (NMI and
          * V-IRQ are span-boundary events; an H-IRQ matches only on its exact

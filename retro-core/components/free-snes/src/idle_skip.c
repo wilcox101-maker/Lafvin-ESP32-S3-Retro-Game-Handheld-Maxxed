@@ -44,8 +44,8 @@ void idle_alloc(void) {
 #include <string.h>
 _Static_assert(offsetof(Cpu, stopped) + 1 - offsetof(Cpu, a) == IDLE_IMG_LEN,
                "Cpu's a..stopped are no longer contiguous: IdleState's image is wrong");
-/* the span runner compares the image as 7 halfwords (a..db), 3 words and a
- * byte (the 13 flag bytes from c): both halves must stay aligned that way */
+/* the span runner compares the image as 7 halfwords (a..db), 4 words
+ * (the flag bytes from c): both halves must stay aligned that way */
 _Static_assert(offsetof(Cpu, a) % 2 == 0 && offsetof(Cpu, c) == offsetof(Cpu, a) + 14 &&
                offsetof(Cpu, c) % 4 == 0, "Cpu layout: idle_img_eq's aligned compare is wrong");
 _Static_assert(offsetof(IdleState, img) == 2, "IdleState: img+14 must be word-aligned");

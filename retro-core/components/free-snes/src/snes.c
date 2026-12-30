@@ -56,6 +56,12 @@ static uint8_t *snes_pagemap_base(Snes *snes, uint32_t adr) {
   /* SA-1: its MMC's ROM pages and plain BW-RAM (sa1_snes_page), rebuilt by
    * snes_pagemap_refresh when the mapping moves */
   if (cart && cart->sa1) return sa1_snes_page(cart->sa1, bank, off);
+  /* S-DD1: $C0-$FF are four 1 MB windows ($4804-$4807), plain ROM to the CPU.
+   * Only a DMA gets unpacked data there; dma_doDma goes to sdd1_read itself. */
+  if (cart && cart->sdd1 && bank >= 0xc0) {
+    uint32_t at = cart->sdd1->mmc[(adr >> 20) & 3] + (adr & 0xfe000);
+    return at + 0x2000 <= (uint32_t)cart->romSize ? cart->rom + at : NULL;
+  }
   /* Super FX: exactly the ROM that cart_gsu_read serves -- $00-$3F/$80-$BF
    * upper halves as LoROM, $40-$5F/$C0-$DF as linear 64 KB banks. Game Pak RAM,
    * the RAM mirror and the GSU registers keep the slow path. (romPageOk is off
@@ -228,7 +234,7 @@ void snes_reset(Snes* snes, bool hard) {
   snes->vPos = 0;
   snes->frames = 0;
   snes->cpuCyclesLeft = 52; // 5 reads (8) + 2 IntOp (6)
-  snes->cpuMemOps = 0;
+  snes->cpu->memOps = 0;
   snes->apuCycleAcc = 0;
   snes->apuDotsAccum = 0;
   snes->hIrqEnabled = false;
@@ -891,6 +897,12 @@ void snes_write(Snes* snes, uint32_t adr, uint8_t val) {
     }
     if(snes->cart->sdd1 && adr >= 0x4800 && adr < 0x4808) {
       sdd1_mmio_write(snes->cart->sdd1, adr, val);
+      if(adr >= 0x4804) {   /* one window moved: its 128 pages */
+        const uint32_t first = 0x600 + (adr & 3) * 0x80;
+        for(uint32_t p = first; p < first + 0x80; p++) g_snes_rdmap[p] = snes_pagemap_base(snes, p << 13);
+        snes->romPageTag = ~(uint32_t)0;
+        snes->romPageBase = NULL;
+      }
       return;
     }
     if(snes->cart->spc7110 && adr >= 0x4800 && adr <= 0x4842) {
@@ -926,7 +938,7 @@ uint8_t snes_cpuRead(Snes* snes, uint32_t adr) {
    *
    * This is a removal, not a test that skips work -- the shape that keeps
    * losing on this chip. See docs/SNES_LAST_MILE.md. */
-  snes->cpuMemOps++;
+  snes->cpu->memOps++;
   /* Fetch-page cache. The ROM fast path below already collapsed the mapper to
    * one AND, but every single byte still re-ran the whole classification
    * chain above it -- two bank compares, the WRAM range test, the >=0x8000
@@ -991,7 +1003,7 @@ uint8_t snes_cpuRead(Snes* snes, uint32_t adr) {
 }
 
 void snes_cpuWrite(Snes* snes, uint32_t adr, uint8_t val) {
-  snes->cpuMemOps++;   /* charged once per opcode by the caller; see snes_cpuRead */
+  snes->cpu->memOps++;   /* charged once per opcode by the caller; see snes_cpuRead */
   uint8_t bank = adr >> 16;
   uint16_t off = (uint16_t)adr;
   if(bank == 0x7e || bank == 0x7f) { snes->ram[((bank & 1) << 16) | off] = val; return; }

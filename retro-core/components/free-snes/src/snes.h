@@ -59,7 +59,7 @@ struct Snes {
   uint32_t frames;
   // cpu handling
   uint8_t cpuCyclesLeft;
-  uint8_t cpuMemOps;
+  uint8_t unused1;
   uint8_t padpad[2];
   uint64_t apuCycleAcc;    /* owed APU cycles, Q32 fixed-point (see snes_catchupApu) */
   uint32_t apuDotsAccum;   /* integer master-dot accumulator since the last catch-up */
@@ -164,6 +164,17 @@ void snes_run_line(Snes *snes);
 uint8_t snes_readBBusOrg(Snes *snes, uint8_t adr);
 void snes_catchupApu(Snes *snes);
 void snes_publishApu(Snes *snes);
+/* The H-IRQ comes on its exact dot, on every line or, with the V-IRQ on too, on
+ * line vTimer. A V-IRQ alone is an edge at the start of vTimer and is made in
+ * snes_handle_pos_stuff: made again at every opcode it would come back as soon
+ * as the handler has read $4211 (TMZ's message box drew one line). */
+static inline void snes_matchIrq(Snes* s) {
+  if (!s->hIrqEnabled || s->hPos != s->hTimer * 4) return;
+  if (s->vIrqEnabled && s->vPos != s->vTimer) return;
+  s->inIrq = true;
+  s->cpu->irqWanted = true;
+}
+
 
 extern int snes_frame_counter;
 #endif

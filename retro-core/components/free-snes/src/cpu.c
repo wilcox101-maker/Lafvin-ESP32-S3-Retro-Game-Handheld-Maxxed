@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include "cpu.h"
 #include "snes.h"
+#include "dma.h"
 #include "types.h"
 #include "snes_gnw_alloc.h"
 #define SNES_CYCLES_PER_OPCODE \
@@ -43,7 +44,7 @@ static void cpu_pushWord(Cpu* cpu, uint16_t value);
 static uint16_t cpu_readWord(Cpu* cpu, uint32_t adrl, uint32_t adrh);
 static void cpu_writeWord(Cpu* cpu, uint32_t adrl, uint32_t adrh, uint16_t value, bool reversed);
 static void cpu_doInterrupt(Cpu* cpu, bool irq);
-static void cpu_doOpcode(Cpu* cpu, uint8_t opcode);
+static inline __attribute__((always_inline)) void cpu_doOpcode(Cpu* cpu, uint8_t opcode);
 
 
 extern Snes *g_snes; // for debugging
@@ -108,7 +109,7 @@ static uint8_t cpu_read_raw(Cpu* cpu, uint32_t adr) {
 static inline __attribute__((always_inline)) uint8_t cpu_read(Cpu* cpu, uint32_t adr) {
   uint8_t *base = g_snes_rdmap[(adr >> 13) & 0x7ff];
   if (__builtin_expect(base != NULL, 1)) {
-    ((Snes*) cpu->mem)->cpuMemOps++;
+    cpu->memOps++;
     return base[adr & 0x1fff];
   }
   return cpu_read_raw(cpu, adr);
@@ -117,12 +118,24 @@ static inline __attribute__((always_inline)) uint8_t cpu_read(Cpu* cpu, uint32_t
 static inline __attribute__((always_inline)) void cpu_write(Cpu* cpu, uint32_t adr, uint8_t val) {
   uint8_t *base = g_snes_wrmap[(adr >> 13) & 0x7ff];
   if (__builtin_expect(base != NULL, 1)) {
-    ((Snes*) cpu->mem)->cpuMemOps++;
+    cpu->memOps++;
     base[adr & 0x1fff] = val;
     return;
   }
   snes_cpuWrite((Snes*) cpu->mem, adr, val);
 }
+
+/* Two bytes next to each other in one 8 KB page: one look at the page map
+ * instead of two. The bytes come from the same place as with two reads. */
+static inline __attribute__((always_inline)) uint8_t* cpu_pair(Cpu* cpu, uint8_t** map, uint32_t adr) {
+  uint8_t *base = map[(adr >> 13) & 0x7ff];
+  if (__builtin_expect(base != NULL && (adr & 0x1fff) != 0x1fff, 1)) {
+    cpu->memOps += 2;
+    return base + (adr & 0x1fff);
+  }
+  return NULL;
+}
+#define CPU_PAIRS
 #endif /* CPU_SA1 */
 
 /* Stage 3D -- non-static data-access bridges for the Thumb-2 direct-page
@@ -146,7 +159,7 @@ uint8_t cpu_thumb2_read(Cpu* cpu, uint32_t adr) {
     Snes *snes = (Snes*) cpu->mem;
     uint8_t *base = g_snes_rdmap[(adr >> 13) & 0x7ff];
     if (base) {
-      snes->cpuMemOps++;
+      cpu->memOps++;
       return base[adr & 0x1fff];
     }
     return snes_cpuRead(snes, adr);
@@ -160,7 +173,7 @@ void cpu_thumb2_write(Cpu* cpu, uint32_t adr, uint8_t val) {
     Snes *snes = (Snes*) cpu->mem;
     uint8_t *base = g_snes_wrmap[(adr >> 13) & 0x7ff];
     if (base) {
-      snes->cpuMemOps++;
+      cpu->memOps++;
       base[adr & 0x1fff] = val;
       return;
     }
@@ -233,28 +246,31 @@ void cpu_saveload(Cpu *cpu, SaveLoadFunc *func, void *ctx) {
  * veneer -- 2.1% of the frame by device profile, on every opcode. 188 bytes.
  * With the Thumb-2 engine this is the C oracle cpu_runOpcode_c, which nothing
  * calls: it stays out of ITCM. */
+#ifdef CPU_SA1
 int SNES_RUNOPCODE_IMPL(Cpu* cpu) {
   cpu->cyclesUsed = 0;
-  if(cpu->stopped) return 1;
+  if(__builtin_expect(cpu_attention(cpu), 0)) {
+    if(cpu->stopped) return 1;
 
-  if(cpu->waiting) {
-    /* WAI holds the CPU until an interrupt is pending — including one the I flag
-     * will not let it take, which still wakes it. */
-    if(!(cpu->irqWanted || cpu->nmiWanted)) return 1;
-    cpu->waiting = false;
-  }
+    if(cpu->waiting) {
+      /* WAI holds the CPU until an interrupt is pending — including one the I flag
+       * will not let it take, which still wakes it. */
+      if(!(cpu->irqWanted || cpu->nmiWanted)) return 1;
+      cpu->waiting = false;
+    }
 
-  // not stopped or waiting, execute a opcode or go to interrupt
-  if((!cpu->i && cpu->irqWanted) || cpu->nmiWanted) {
-    cpu->cyclesUsed = 7; // interrupt: at least 7 cycles
-    if(cpu->uninterrupted == (1u << 24 | (uint32_t)cpu->k << 16 | cpu->pc)) {
-      cpu->uninterrupted = 0; // not yet: see cpu.h
-    } else if(cpu->nmiWanted) {
-      cpu->nmiWanted = false;
-      cpu_doInterrupt(cpu, false);
-    } else {
-      // must be irq
-      cpu_doInterrupt(cpu, true);
+    // not stopped or waiting, execute a opcode or go to interrupt
+    if((!cpu->i && cpu->irqWanted) || cpu->nmiWanted) {
+      cpu->cyclesUsed = 7; // interrupt: at least 7 cycles
+      if(cpu->uninterrupted == (1u << 24 | (uint32_t)cpu->k << 16 | cpu->pc)) {
+        cpu->uninterrupted = 0; // not yet: see cpu.h
+      } else if(cpu->nmiWanted) {
+        cpu->nmiWanted = false;
+        cpu_doInterrupt(cpu, false);
+      } else {
+        // must be irq
+        cpu_doInterrupt(cpu, true);
+      }
     }
   }
   uint8_t opcode = cpu_readOpcode(cpu);
@@ -262,6 +278,70 @@ int SNES_RUNOPCODE_IMPL(Cpu* cpu) {
   cpu_doOpcode(cpu, opcode);
   return cpu->cyclesUsed;
 }
+#else
+/* Opcodes one after another for `dots` dots from here, in one loop: at each the
+ * dot of the H-IRQ is looked at, and its time goes into hPos and apuDotsAccum.
+ * Returns 0 at the end of the dots, with the rest of the last opcode's time in
+ * cpuCyclesLeft. When an opcode started something else (DMA, a new H-IRQ dot,
+ * WAI, less than 2 dots) it returns the dots still to go, with that opcode's
+ * whole time in cpuCyclesLeft. dots 0: one opcode, and the caller does the time. */
+int cpu_runSpan(Cpu* cpu, int dots) {
+  Snes* s = (Snes*) cpu->mem;
+  Dma* dma = s->dma;
+  for(;;) {
+    if(s->hIrqEnabled && dots) snes_matchIrq(s);
+    cpu->memOps = 0;
+    if(__builtin_expect(cpu_attention(cpu), 0)) {
+      if(cpu->stopped) { cpu->cyclesUsed = 1; goto done; }
+
+      if(cpu->waiting) {
+        /* WAI holds the CPU until an interrupt is pending — including one the I flag
+         * will not let it take, which still wakes it. */
+        if(!(cpu->irqWanted || cpu->nmiWanted)) { cpu->cyclesUsed = 1; goto done; }
+        cpu->waiting = false;
+      }
+
+      // not stopped or waiting, execute a opcode or go to interrupt
+      if((!cpu->i && cpu->irqWanted) || cpu->nmiWanted) {
+        cpu->cyclesUsed = 7; // interrupt: at least 7 cycles
+        if(cpu->uninterrupted == (1u << 24 | (uint32_t)cpu->k << 16 | cpu->pc)) {
+          cpu->uninterrupted = 0; // not yet: see cpu.h
+        } else if(cpu->nmiWanted) {
+          cpu->nmiWanted = false;
+          cpu_doInterrupt(cpu, false);
+        } else {
+          // must be irq
+          cpu_doInterrupt(cpu, true);
+        }
+      }
+    }
+    uint8_t opcode = cpu_readOpcode(cpu);
+    cpu->cyclesUsed = cyclesPerOpcode[opcode];
+    cpu_doOpcode(cpu, opcode);
+  done:
+    if(dots == 0) return 0;
+    const int left = (uint8_t) (cpu->cyclesUsed * 6 + cpu->memOps * 2);
+    if(__builtin_expect(dma_attention(dma) || cpu->waiting || left < 2, 0)) {
+      s->cpuCyclesLeft = left;
+      return dots;
+    }
+    if(left >= dots) {
+      s->hPos += dots;
+      s->apuDotsAccum += dots;
+      s->cpuCyclesLeft = left - dots;
+      return 0;
+    }
+    s->hPos += left;
+    s->apuDotsAccum += left;
+    dots -= left;
+  }
+}
+
+int cpu_runOpcode(Cpu* cpu) {
+  cpu_runSpan(cpu, 0);
+  return cpu->cyclesUsed;
+}
+#endif
 
 
 
@@ -270,6 +350,13 @@ static inline __attribute__((always_inline)) uint8_t cpu_readOpcode(Cpu* cpu) {
 }
 
 static uint16_t cpu_readOpcodeWord(Cpu* cpu) {
+#ifdef CPU_PAIRS
+  const uint8_t* p = cpu_pair(cpu, g_snes_rdmap, (cpu->k << 16) | cpu->pc);
+  if(p) {
+    cpu->pc += 2;
+    return p[0] | (p[1] << 8);
+  }
+#endif
   uint8_t low = cpu_readOpcode(cpu);
   return low | (cpu_readOpcode(cpu) << 8);
 }
@@ -336,21 +423,57 @@ static void cpu_pushByte(Cpu* cpu, uint8_t value) {
 }
 
 static uint16_t cpu_pullWord(Cpu* cpu) {
+#ifdef CPU_PAIRS
+  if(!cpu->e && cpu->sp < 0xfffe) {
+    const uint8_t* p = cpu_pair(cpu, g_snes_rdmap, cpu->sp + 1);
+    if(p) {
+      cpu->sp += 2;
+      return p[0] | (p[1] << 8);
+    }
+  }
+#endif
   uint8_t value = cpu_pullByte(cpu);
   return value | (cpu_pullByte(cpu) << 8);
 }
 
 static void cpu_pushWord(Cpu* cpu, uint16_t value) {
+#ifdef CPU_PAIRS
+  if(!cpu->e && cpu->sp) {
+    uint8_t* p = cpu_pair(cpu, g_snes_wrmap, cpu->sp - 1);
+    if(p) {
+      p[1] = value >> 8;
+      p[0] = value;
+      cpu->sp -= 2;
+      return;
+    }
+  }
+#endif
   cpu_pushByte(cpu, value >> 8);
   cpu_pushByte(cpu, value & 0xff);
 }
 
 static uint16_t cpu_readWord(Cpu* cpu, uint32_t adrl, uint32_t adrh) {
+#ifdef CPU_PAIRS
+  if(__builtin_expect(adrh == adrl + 1, 1)) {
+    const uint8_t* p = cpu_pair(cpu, g_snes_rdmap, adrl);
+    if(p) return p[0] | (p[1] << 8);
+  }
+#endif
   uint8_t value = cpu_read(cpu, adrl);
   return value | (cpu_read(cpu, adrh) << 8);
 }
 
 static void cpu_writeWord(Cpu* cpu, uint32_t adrl, uint32_t adrh, uint16_t value, bool reversed) {
+#ifdef CPU_PAIRS
+  if(__builtin_expect(adrh == adrl + 1, 1)) {
+    uint8_t* p = cpu_pair(cpu, g_snes_wrmap, adrl);
+    if(p) {
+      p[0] = value;
+      p[1] = value >> 8;
+      return;
+    }
+  }
+#endif
   if(reversed) {
     cpu_write(cpu, adrh, value >> 8);
     cpu_write(cpu, adrl, value & 0xff);
@@ -880,7 +1003,7 @@ void DumpCpuHistory() {
   }
 }
 
-static void cpu_doOpcode(Cpu* cpu, uint8_t opcode) {
+static inline __attribute__((always_inline)) void cpu_doOpcode(Cpu* cpu, uint8_t opcode) {
 
 restart:
   switch(opcode) {

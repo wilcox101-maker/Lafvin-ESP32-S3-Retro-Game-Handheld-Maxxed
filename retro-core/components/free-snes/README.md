@@ -15,6 +15,10 @@ No code was taken from Snes9x. The old app is `main/main_snes9x.c`, built only w
 - The Super FX code (from ZSNES, GPL-2.0) is left out, with tables that had been made from game code. Super FX games
   are refused with a message; they did not run before either.
 - The 65816 reads and writes RAM and ROM through the page map without a call (`cpu.c`).
+- The 65816 runs one opcode after another in one loop (`cpu.c`, `cpu_runSpan`), and reads or writes two bytes next to each
+  other with one look at the page map. The S-DD1's ROM windows are in the page map too; a DMA still gets unpacked data.
+- The chips' functions have no weak stand-ins any more (`cart.c`): with them the linker left the DSP-1 and others out of
+  the kit's build, and Super Mario Kart stayed black.
 - The sound processor can run on the chip's second core (`snes.c`, `snes_publishApu`). Picture and sound stay the same to
   the bit, because the main core waits wherever the two processors can see each other.
 - More than 10,000 cycles of sound processor time in one go are no longer dropped (`snes.c`).

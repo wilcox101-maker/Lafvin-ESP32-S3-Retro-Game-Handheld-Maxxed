@@ -53,10 +53,10 @@
  * from `a` to `stopped`. Those 27 bytes are A X Y SP PC DP K DB, every flag
  * (E M X included) and the IRQ/NMI/WAI/STP state, contiguous in the struct
  * (asserted in idle_skip.c), so recurrence is a handful of word compares. */
-#define IDLE_IMG_LEN 27
+#define IDLE_IMG_LEN 30
 typedef struct {
   uint16_t pc;
-  uint8_t  img[IDLE_IMG_LEN + 1];   /* at offset 2: img+14 (the flags) is word-aligned */
+  uint8_t  img[IDLE_IMG_LEN];   /* at offset 2: img+14 (the flags) is word-aligned */
 } __attribute__((aligned(4))) IdleState;
 
 #define IDLE_SITES 12
