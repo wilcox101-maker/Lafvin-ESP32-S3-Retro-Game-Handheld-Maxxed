@@ -213,7 +213,7 @@ static void play(tab_t *tab, int index)
         }
         if (keys.repeat & (RG_KEY_UP | RG_KEY_DOWN))
         {
-            rg_audio_set_volume(rg_audio_get_volume() + ((keys.repeat & RG_KEY_UP) ? 1 : -1));
+            speaker_change_volume((keys.repeat & RG_KEY_UP) ? 1 : -1);
             redraw = true;
         }
         if (keys.pressed & (RG_KEY_LEFT | RG_KEY_RIGHT))
@@ -305,7 +305,7 @@ static void play(tab_t *tab, int index)
                 .track = station + 1,
                 .tracks = count,
                 .position = second,
-                .volume = rg_audio_get_volume(),
+                .volume = speaker_volume_text(),
                 .paused = paused,
                 .status = status,
                 .is_radio = true,

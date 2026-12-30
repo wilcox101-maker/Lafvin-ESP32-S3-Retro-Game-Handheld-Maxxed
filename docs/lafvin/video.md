@@ -22,7 +22,7 @@ with a beep. It shows pictures that are left out, sound that drifts away from th
 | B | Stop, back to the list |
 | LEFT, RIGHT | 10 seconds back or on |
 | LEFT, RIGHT held | Move through the film, faster after three seconds; it jumps when you let go |
-| UP, DOWN | Volume, 1% a step |
+| UP, DOWN | Volume, 1% a step; above 100% on to [+6 dB](music.md#louder-than-100) |
 
 The name, time and volume show for two seconds after a button and while the film is paused. Auto sleep waits while a film
 plays and works as usual when it is paused.

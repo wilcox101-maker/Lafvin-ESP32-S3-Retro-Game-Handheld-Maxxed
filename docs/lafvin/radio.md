@@ -19,7 +19,7 @@ You can also write a list yourself, with up to 64 stations in one file. Save it 
 | A | Pause and play |
 | B | Stop, back to the list |
 | LEFT, RIGHT | Previous and next station in the same file |
-| UP, DOWN | Volume, 1% a step |
+| UP, DOWN | Volume, 1% a step; above 100% on to [+6 dB](music.md#louder-than-100) |
 | SELECT | Screen off to save power. Any button turns it on again and does nothing else |
 
 The song's name shows when the station sends it. Auto sleep waits while the radio plays.
