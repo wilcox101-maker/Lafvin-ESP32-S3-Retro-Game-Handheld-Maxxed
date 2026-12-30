@@ -5,6 +5,7 @@
 #include "options.h"
 #include "pb.h"
 #include "score.h"
+#include "surround.h"
 #include "TPinballTable.h"
 #include "winmain.h"
 
@@ -60,6 +61,9 @@ void render::uninit()
 
 void render::update()
 {
+	// The DS port read this list to send only what had changed to its screen. Here the whole picture goes out every
+	// frame and nobody reads it, so without this it grew for as long as the game ran (2 MB in ten minutes)
+	dirty_regions.clear();
 	unpaint_balls();
 
 	// Clip dirty sprites with vScreen, clear clipping (dirty) rectangles 
@@ -95,6 +99,8 @@ void render::update()
 			zdrv::fill(zscreen, width, height, xPos, yPos, 0xFFFF);
 			if (background_bitmap)
 				gdrv::copy_bitmap(vscreen, width, height, xPos, yPos, background_bitmap, xPos, yPos);
+			else if (surround::picture)
+				gdrv::copy_bitmap(vscreen, width, height, xPos, yPos, surround::picture, xPos, yPos);
 			else
 				gdrv::fill_bitmap(vscreen, width, height, xPos, yPos, 0);
 
