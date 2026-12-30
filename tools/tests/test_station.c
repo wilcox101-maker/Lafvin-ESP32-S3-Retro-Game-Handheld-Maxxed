@@ -6,7 +6,7 @@
 #include "station.h"
 
 static int failures = 0;
-#define CHECK(cond, what) do { printf("%s  %s\n", (cond) ? "ok  " : "FAIL", what); failures += !(cond); } while (0)
+#define CHECK(cond, what) do { const bool good_ = (cond); printf("%s  %s\n", good_ ? "ok  " : "FAIL", what); failures += !good_; } while (0)
 
 int main(int argc, char **argv)
 {
@@ -74,8 +74,7 @@ int main(int argc, char **argv)
     listed_station_t listed[3];
     char list[] = "#EXTM3U\n#EXTINF:-1,No genre yet\nhttp://a/0\n#EXTGRP:Jazz\r\n#EXTINF:-1,One, two\r\nhttps://a/1\r\nhttp://a/no-name\n"
                   "#EXTINF:-1,Bad address\nftp://a/2\n#EXTGRP:Rock\n#EXTINF:-1,Three\nhttp://a/3\n#EXTINF:-1,Four\nhttp://a/4\n#EXTINF:-1,Five\nhttp://a/5\n";
-    const int found = station_parse_catalogue(list, listed, 3); // changes the text, and CHECK looks twice
-    CHECK(found == 3 && !strcmp(listed[0].genre, "Jazz") && !strcmp(listed[0].name, "One, two") &&
+    CHECK(station_parse_catalogue(list, listed, 3) == 3 && !strcmp(listed[0].genre, "Jazz") && !strcmp(listed[0].name, "One, two") &&
           !strcmp(listed[0].url, "https://a/1") && !strcmp(listed[1].genre, "Rock") && !strcmp(listed[2].name, "Four"), "a list with genres");
     char name[12];
     station_file_name("a/b:c. ", name, sizeof(name));
