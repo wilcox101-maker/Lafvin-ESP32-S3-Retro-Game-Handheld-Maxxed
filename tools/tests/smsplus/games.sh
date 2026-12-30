@@ -11,7 +11,7 @@ sed -i 's/ long int/ int/' "$O/src/smsplus/shared.h"  # uint32 has to be 32 bits
 old=$O/src/smsplus/cpu/z80.c
 for v in was 1 0; do
     [ $v = 1 ] && { mv "$old" "$O/was.c"; python3 "$R/tools/tests/smsplus/corrected.py" "$O/was.c" "$old" || exit 1; }
-    (cd "$O/src" && gcc -O2 -g -w -DSMS_OLD_Z80=${v/was/1} -Ismsplus -Ismsplus/cpu -Ismsplus/sound run_game.c \
+    (cd "$O/src" && gcc -O2 -g -w -DSMS_OLD_Z80=${v/was/1} -DZ80_TABLES= -Ismsplus -Ismsplus/cpu -Ismsplus/sound run_game.c \
         smsplus/*.c smsplus/*/*.c -lm -o "$O/game$v") || exit 1
 done
 bad=0

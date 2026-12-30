@@ -11,6 +11,7 @@
 #ifndef Z80_GUEST
 #include "arcade.h"
 #include "z80.h"
+#define Z80_TABLES
 #define Z80_RUN void ARC_HOT z80_run         // How the main loop is declared
 #define Z80_IN(c, port, n) (c)->in(port)     // n: cycles of this instruction not yet in r.cycles at that moment.
 #define Z80_OUT(c, port, v, n) (c)->out(port, v) // The boards do not look at them.
@@ -22,6 +23,12 @@
 #define Z80_IRQ_STOPS 0                      // 1: leave when an interrupt itself uses up the slice
 #endif
 
+#ifndef Z80_CB_CODE
+#define Z80_CB_CODE
+#endif
+#ifndef Z80_COLD
+#define Z80_COLD
+#endif
 #ifndef Z80_BEGIN
 #define Z80_BEGIN(c, code) // Called with the first byte of every instruction
 #endif
@@ -35,8 +42,13 @@
 #define ZF 0x40
 #define SF 0x80
 
-static uint8_t SZ[256];  // Sign, zero and the two undocumented bits
-static uint8_t SZP[256]; // The same with parity
+#ifndef Z80_TABLES
+#define Z80_TABLES static // "extern" in a guest that lives in the same program as the arcade: fast RAM is short
+#endif
+#define SZ z80_flags_sz
+#define SZP z80_flags_szp
+Z80_TABLES uint8_t SZ[256];  // Sign, zero and the two undocumented bits
+Z80_TABLES uint8_t SZP[256]; // The same with parity
 
 #define A  c->r.af.b.h
 #define F  c->r.af.b.l
@@ -220,7 +232,7 @@ INLINE void bit(z80_t *c, uint8_t op, uint8_t v, uint8_t xy)
     F = (F & CF) | HF | (r ? (r & SF) : (ZF | PF)) | (xy & (XF | YF));
 }
 
-static void exec_cb(z80_t *c)
+Z80_CB_CODE static void exec_cb(z80_t *c)
 {
     uint8_t op = fetch(c);
     c->r.r++;
@@ -509,7 +521,7 @@ static bool exec_xy(z80_t *c, z80_pair_t *xy, uint8_t op)
 #undef EA
 }
 
-static void interrupt(z80_t *c)
+Z80_COLD static void interrupt(z80_t *c)
 {
     if (c->r.nmi_pending)
     {

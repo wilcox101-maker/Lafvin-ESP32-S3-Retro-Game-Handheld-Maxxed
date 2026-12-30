@@ -70,8 +70,9 @@ On a PC, `tools/tests/smsplus` (needs gcc and Python 3; test programs and games 
 | Knuckle Meridian (Game Gear) | 658,000 | 651,000 | -1% |
 
 QEMU counts instructions, not the time spent waiting for memory. The old core also needed two tables of 128 KB each in
-the slow PSRAM for every addition, subtraction and comparison, which the new one does not have. It takes about half a KB
-more of the fast internal RAM. **Speed on a kit is not measured**: bench row 133.
+the slow PSRAM for every addition, subtraction and comparison, which the new one does not have. With the kit's
+settings the app has 480 bytes more fast internal RAM free than with the old core: the flag tables are the arcade's, and
+the CB instructions and the start of an interrupt stay in flash. **Speed on a kit is not measured**: bench row 133.
 
 ## Mega Drive's Z80
 

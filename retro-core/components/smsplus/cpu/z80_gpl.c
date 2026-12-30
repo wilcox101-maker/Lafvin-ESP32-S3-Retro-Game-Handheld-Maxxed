@@ -54,6 +54,12 @@ static inline void port_out(z80_t *c, uint16_t port, uint8_t v, int cycles)
 #define Z80_EXTRA_INI 4 // and 20; kept, so that the timing of every game stays as it was
 #define Z80_IRQ_ACK(c) (c)->r.irq_vector = Z80.irq_callback(0)
 #define Z80_RETI(c)
+// Fast RAM is short: these two stay in flash, where the old core had its CB instructions too
+#define Z80_CB_CODE __attribute__((noinline))
+#define Z80_COLD __attribute__((noinline))
+#ifndef Z80_TABLES
+#define Z80_TABLES extern // The arcade's, in the same program
+#endif
 #include "../../arcade/z80.c"
 
 static UINT8 no_read(UINT16 addr) { return 0; }
