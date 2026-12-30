@@ -217,6 +217,7 @@ void usbdrive_run(void)
     }
 
     int shown = -1;
+    bool was_connected = false;
     while (!given_back)
     {
         int connected = tud_mounted() && !tud_suspended(); // a pulled cable shows up as a suspended bus
@@ -225,8 +226,11 @@ void usbdrive_run(void)
             rg_display_clear(C_BLACK);
             if (connected)
                 rg_gui_draw_message("USB drive mode\n\nConnected. Copy your files, then\neject the drive on the PC.\n\nB: leave without ejecting");
+            else if (was_connected) // "Safely remove" in Windows looks just like a sleeping PC or a pulled cable
+                rg_gui_draw_message("USB drive mode\n\nThe PC let go of the card.\nIf you ejected the drive,\nyou are done.\n\nB: restart the console");
             else
-                rg_gui_draw_message("USB drive mode\n\nWaiting for a PC on the USB port...\n\nB: leave");
+                rg_gui_draw_message("USB drive mode\n\nMove the cable to the\nsocket marked USB, not COM.\n\nWaiting for a PC...\n\nB: leave");
+            was_connected |= connected;
             shown = connected;
         }
         if (rg_input_key_is_pressed(RG_KEY_B))
