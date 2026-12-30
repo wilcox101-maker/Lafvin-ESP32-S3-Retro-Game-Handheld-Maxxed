@@ -3,10 +3,9 @@
 A new app, `quake`, runs id Software's Quake natively on the kit: it is the game's own engine rebuilt for this
 chip, not an emulator. You bring the game data.
 
-**State:** built for the kit and run in Espressif's QEMU emulator with the shareware episode. On the
-kit, 1.46-lafvin.17 stopped at the start: too little internal RAM was left in one piece for the game's stack. Later
-builds change that (see [Measured](#measured)) but have **not run on a kit yet**, so speed, sound quality and control
-feel are unknown.
+**State:** plays on the kit since 1.46-lafvin.18, at 21 to 49 frames a second and about 40 on average in the first
+session's log, with saving and loading. Looking up and down came after that build and has only run in Espressif's
+QEMU emulator, with the shareware episode.
 
 The app has its own slot, `quake`, 1.5 MB at 0xC90000, straight after `gbsp`; every other app keeps its place. A kit
 whose flash was laid out before this slot existed needs **one flash over USB**: the updater refuses an image with a
@@ -36,11 +35,15 @@ there are harmless.
 | D-pad | Walk and turn | Move |
 | A | Fire | Choose; "yes" to a question |
 | B | Jump, swim up | Back; "no" to a question |
-| SELECT | Next weapon | |
+| SELECT, tapped | Next weapon | |
+| SELECT, held | Up and down look instead of walk | |
 | START | Quake's menu | Back |
 | OPTION, held | Left and right step sideways | |
-| OPTION, tapped | The kit's options | |
+| OPTION, tapped | The kit's options | The kit's options |
 | MENU | The kit's game menu | The kit's game menu |
+
+Shots go up or down to an enemy by themselves when it is within about 20 degrees of where you face, so looking is
+mostly for switches, for a view of what is above or below, and for steering under water. Walking on levels the view.
 
 Running is on from the first start; Quake's Options > Always run changes that. Bluetooth pads do not work in Quake:
 there is no room for the radio beside the game.
@@ -60,7 +63,7 @@ kit's options shows it line for line with black bars, which sends fewer pixels.
 
 | | |
 |---|---|
-| App size, kit release build | 1,022,432 bytes |
+| App size, kit release build | 1,023,440 bytes |
 | Fixed internal RAM, code included | 315 of 342 KB |
 | Internal RAM free in play | about 30 KB, largest piece 19 KB (QEMU, with the memory the kit's drivers take added) |
 | Game stack left at the deepest point seen | 7.9 of 44 KB (QEMU) |

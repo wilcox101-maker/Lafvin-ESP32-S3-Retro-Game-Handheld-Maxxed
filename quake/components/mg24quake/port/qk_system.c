@@ -105,6 +105,8 @@ void qk_frame_start(void)
 #endif
 }
 
+extern int64_t qk_menu_time;     // qk_input.c
+
 void quake_run(void)
 {
     const rg_app_t *app = rg_system_get_app();
@@ -141,6 +143,7 @@ void quake_run(void)
         }
         Host_Frame((start - last) * (1.0f / 1000000.0f));
         last = start;
-        rg_system_tick(rg_system_timer() - start);
+        rg_system_tick(RG_MAX(rg_system_timer() - start - qk_menu_time, 0)); // a menu is not work
+        qk_menu_time = 0;
     }
 }
