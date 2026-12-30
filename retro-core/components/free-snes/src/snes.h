@@ -156,9 +156,6 @@ bool snes_loadRom(Snes* snes, const uint8_t* data, int length);
 enum { SNES_COPRO_NONE, SNES_COPRO_DSP1, SNES_COPRO_CX4, SNES_COPRO_SDD1,
        SNES_COPRO_SPC7110, SNES_COPRO_GSU, SNES_COPRO_SA1 };
 int snes_rom_coprocessor(const uint8_t* data, int length);
-/* Whether the code for coprocessor `kind` is present (device: its overlay is
-   loaded). cart_attach* refuse the chip otherwise. Weak default: true. */
-bool snes_copro_overlay_ready(int kind);
 void snes_setPixels(Snes* snes, uint8_t* pixelData);
 void snes_setSamples(Snes* snes, int16_t* sampleData, int samplesPerFrame);
 void snes_saveload(Snes *snes, SaveLoadFunc *func, void *ctx);
@@ -166,6 +163,7 @@ void snes_saveload(Snes *snes, SaveLoadFunc *func, void *ctx);
 void snes_run_line(Snes *snes);
 uint8_t snes_readBBusOrg(Snes *snes, uint8_t adr);
 void snes_catchupApu(Snes *snes);
+void snes_publishApu(Snes *snes);
 
 extern int snes_frame_counter;
 #endif

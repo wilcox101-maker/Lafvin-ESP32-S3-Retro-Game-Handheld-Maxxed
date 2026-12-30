@@ -589,7 +589,7 @@ uint8_t dsp1_readDR(Dsp1* d) {
   }
 }
 
-/* strong allocation pair for cart.c's weak fallbacks */
+
 #include <stdlib.h>
 Dsp1* dsp1_alloc(void) {
   return (Dsp1*)snes_zalloc(sizeof(Dsp1));

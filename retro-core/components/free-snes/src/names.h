@@ -176,7 +176,6 @@
 #define sdd1_size lake_sdd1_size
 #define snes_apu_wake lake_snes_apu_wake
 #define snes_catchupApu lake_snes_catchupApu
-#define snes_copro_overlay_ready lake_snes_copro_overlay_ready
 #define snes_cpuRead lake_snes_cpuRead
 #define snes_cpuWrite lake_snes_cpuWrite
 #define snes_frame_counter lake_snes_frame_counter

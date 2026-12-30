@@ -53,3 +53,6 @@ uint8_t dsp1_readDR(Dsp1* d);
 void dsp1_writeDR(Dsp1* d, uint8_t val);
 uint8_t dsp1_readSR(Dsp1* d);
 
+
+Dsp1* dsp1_alloc(void);
+uint32_t dsp1_size(void);

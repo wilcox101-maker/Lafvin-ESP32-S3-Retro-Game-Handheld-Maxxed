@@ -14,92 +14,22 @@
 #include "sa1.h"
 #include "snes_gnw_alloc.h"
 
-/* Weak fallbacks so build scripts that list snes/*.c files explicitly and
- * predate dsp1_hle.c still link; without the strong definitions a DSP cart
- * just behaves as before (status reads 0). Harness globs pick up the real
- * implementation automatically. */
-/* main_snes.c overrides this on the device, where each coprocessor's code is an
-   overlay loaded only for its carts; elsewhere all of it is linked in. */
-__attribute__((weak)) bool snes_copro_overlay_ready(int kind) { (void)kind; return true; }
-
-/* A chip whose code is not loaded is not attached: cart->x stays NULL, and
-   every call into its code is behind that pointer. */
-static bool cart_copro_ready(int kind, const char *name) {
-  if (snes_copro_overlay_ready(kind)) return true;
-  printf("snes: %s code not loaded, chip not attached\n", name);
-  return false;
-}
-
-__attribute__((weak)) void dsp1_reset(Dsp1* d) { (void)d; }
-__attribute__((weak)) uint8_t dsp1_readDR(Dsp1* d) { (void)d; return 0; }
-__attribute__((weak)) void dsp1_writeDR(Dsp1* d, uint8_t v) { (void)d; (void)v; }
-__attribute__((weak)) uint8_t dsp1_readSR(Dsp1* d) { (void)d; return 0; }
-
-/* sizeof(Dsp1) is unknown when only weak stubs are linked, so allocation lives
- * here behind the same weak mechanism: the strong version in dsp1_hle.c
- * allocates for real. */
-__attribute__((weak)) Dsp1* dsp1_alloc(void) { return NULL; }
-__attribute__((weak)) uint32_t dsp1_size(void) { return 0; }
-
-__attribute__((weak)) void cx4_init(Cx4* c) { (void)c; }
-__attribute__((weak)) uint8_t cx4_read(Cx4* c, uint16_t a) { (void)c; (void)a; return 0; }
-__attribute__((weak)) void cx4_write(Cx4* c, uint16_t a, uint8_t v,
-                                    const uint8_t* rom, uint32_t rom_size) {
-  (void)c; (void)a; (void)v; (void)rom; (void)rom_size;
-}
-__attribute__((weak)) Cx4* cx4_alloc(void) { return NULL; }
-__attribute__((weak)) uint32_t cx4_size(void) { return 0; }
-
-__attribute__((weak)) void sdd1_reset(Sdd1* s) { (void)s; }
-__attribute__((weak)) uint8_t sdd1_mmio_read(Sdd1* s, uint16_t a) { (void)s; (void)a; return 0; }
-__attribute__((weak)) void sdd1_mmio_write(Sdd1* s, uint16_t a, uint8_t v) { (void)s; (void)a; (void)v; }
-__attribute__((weak)) uint8_t sdd1_read(Sdd1* s, uint32_t a, const uint8_t* rom, uint32_t sz) {
-  (void)s; (void)a; (void)rom; (void)sz; return 0;
-}
-__attribute__((weak)) Sdd1* sdd1_alloc(void) { return NULL; }
-__attribute__((weak)) uint32_t sdd1_size(void) { return 0; }
-
-__attribute__((weak)) void spc7110_reset(Spc7110* s) { (void)s; }
-__attribute__((weak)) uint8_t spc7110_mmio_read(Spc7110* s, uint16_t a, const uint8_t* rom, uint32_t sz) {
-  (void)s; (void)a; (void)rom; (void)sz; return 0;
-}
-__attribute__((weak)) void spc7110_mmio_write(Spc7110* s, uint16_t a, uint8_t v, const uint8_t* rom, uint32_t sz) {
-  (void)s; (void)a; (void)v; (void)rom; (void)sz;
-}
-__attribute__((weak)) uint8_t spc7110_read(Spc7110* s, uint32_t a, const uint8_t* rom, uint32_t sz) {
-  (void)s; (void)a; (void)rom; (void)sz; return 0;
-}
-__attribute__((weak)) Spc7110* spc7110_alloc(void) { return NULL; }
-__attribute__((weak)) uint32_t spc7110_size(void) { return 0; }
-
-__attribute__((weak)) Gsu* gsu_alloc(void) { return NULL; }
-__attribute__((weak)) void gsu_saveload(Gsu* g, SaveLoadFunc* func, void* ctx) { (void)g; (void)func; (void)ctx; }
-__attribute__((weak)) void gsu_reset(Gsu* g) { (void)g; }
-__attribute__((weak)) void gsu_link(Gsu* g, Snes* s, uint8_t* rom, uint32_t rs,
+/* No Super FX code here (README.md). The other chips' functions must have no
+ * fallback: with a weak one here the linker does not take the real one out of
+ * the component's library, and the chip is silently missing. */
+Gsu* gsu_alloc(void) { return NULL; }
+void gsu_saveload(Gsu* g, SaveLoadFunc* func, void* ctx) { (void)g; (void)func; (void)ctx; }
+void gsu_reset(Gsu* g) { (void)g; }
+void gsu_link(Gsu* g, Snes* s, uint8_t* rom, uint32_t rs,
                                     uint8_t* ram, uint32_t as) {
   (void)g; (void)s; (void)rom; (void)rs; (void)ram; (void)as;
 }
-__attribute__((weak)) uint8_t gsu_mmio_read(Gsu* g, uint16_t a) { (void)g; (void)a; return 0; }
-__attribute__((weak)) void gsu_mmio_write(Gsu* g, uint16_t a, uint8_t v) { (void)g; (void)a; (void)v; }
-__attribute__((weak)) bool gsu_cpu_ram_blocked(Gsu* g) { (void)g; return false; }
-__attribute__((weak)) bool gsu_cpu_rom_blocked(Gsu* g) { (void)g; return false; }
-__attribute__((weak)) void gsu_runLine(Gsu* g) { (void)g; }
-__attribute__((weak)) void gsu_vblank(Gsu* g) { (void)g; }
-/* SA-1: host-only for now; the device core links these stubs */
-__attribute__((weak)) Sa1* sa1_alloc(void) { return NULL; }
-__attribute__((weak)) void sa1_link(Sa1* s, Snes* snes, uint8_t* rom, uint32_t rs, uint8_t* ram, uint32_t ramSize) {
-  (void)s; (void)snes; (void)rom; (void)rs; (void)ram; (void)ramSize; }
-__attribute__((weak)) void sa1_reset(Sa1* s) { (void)s; }
-__attribute__((weak)) void sa1_saveload(Sa1* s, SaveLoadFunc* func, void* ctx) { (void)s; (void)func; (void)ctx; }
-__attribute__((weak)) uint8_t sa1_snes_read(Sa1* s, uint8_t bank, uint16_t adr) { (void)s; (void)bank; (void)adr; return 0; }
-__attribute__((weak)) void sa1_run(Sa1* s, uint32_t masterClocks) { (void)s; (void)masterClocks; }
-__attribute__((weak)) void sa1_sync(Sa1* s, uint16_t v, uint16_t h) { (void)s; (void)v; (void)h; }
-__attribute__((weak)) uint8_t* sa1_snes_page(Sa1* s, uint8_t bank, uint16_t adr) { (void)s; (void)bank; (void)adr; return NULL; }
-__attribute__((weak)) void sa1_iram_write(Sa1* s, uint32_t adr, uint8_t val) { (void)s; (void)adr; (void)val; }
-__attribute__((weak)) bool sa1_asleep(const Sa1* s) { (void)s; return false; }
-__attribute__((weak)) uint8_t sa1_peek(Sa1* s, uint8_t bank, uint16_t adr) { (void)s; (void)bank; (void)adr; return 0; }
-__attribute__((weak)) bool sa1_snes_irq(const Sa1* s) { (void)s; return false; }
-__attribute__((weak)) void sa1_snes_write(Sa1* s, uint8_t bank, uint16_t adr, uint8_t val) { (void)s; (void)bank; (void)adr; (void)val; }
+uint8_t gsu_mmio_read(Gsu* g, uint16_t a) { (void)g; (void)a; return 0; }
+void gsu_mmio_write(Gsu* g, uint16_t a, uint8_t v) { (void)g; (void)a; (void)v; }
+bool gsu_cpu_ram_blocked(Gsu* g) { (void)g; return false; }
+bool gsu_cpu_rom_blocked(Gsu* g) { (void)g; return false; }
+void gsu_runLine(Gsu* g) { (void)g; }
+void gsu_vblank(Gsu* g) { (void)g; }
 
 #include <assert.h>
 #include "gw_malloc.h"
@@ -213,7 +143,6 @@ Cart* cart_init(Snes* snes) {
 }
 
 void cart_attachDsp1(Cart* cart) {
-  if (!cart_copro_ready(SNES_COPRO_DSP1, "DSP-1")) return;
   if (cart->dsp1 == NULL) cart->dsp1 = dsp1_alloc();
   if (cart->dsp1) {
     dsp1_reset(cart->dsp1);
@@ -225,7 +154,6 @@ void cart_attachDsp1(Cart* cart) {
 }
 
 void cart_attachCx4(Cart* cart) {
-  if (!cart_copro_ready(SNES_COPRO_CX4, "Cx4")) return;
   if (cart->cx4 == NULL) cart->cx4 = cx4_alloc();
   if (cart->cx4) {
     cx4_init(cart->cx4);
@@ -237,7 +165,6 @@ void cart_attachCx4(Cart* cart) {
 }
 
 void cart_attachSdd1(Cart* cart) {
-  if (!cart_copro_ready(SNES_COPRO_SDD1, "S-DD1")) return;
   if (cart->sdd1 == NULL) cart->sdd1 = sdd1_alloc();
   if (cart->sdd1) {
     sdd1_reset(cart->sdd1);
@@ -253,7 +180,6 @@ void cart_attachSdd1(Cart* cart) {
 }
 
 void cart_attachSpc7110(Cart* cart) {
-  if (!cart_copro_ready(SNES_COPRO_SPC7110, "SPC7110")) return;
   if (cart->spc7110 == NULL) cart->spc7110 = spc7110_alloc();
   if (cart->spc7110) {
     spc7110_reset(cart->spc7110);
@@ -269,7 +195,6 @@ void cart_attachSpc7110(Cart* cart) {
 }
 
 void cart_attachGsu(Cart* cart) {
-  if (!cart_copro_ready(SNES_COPRO_GSU, "Super FX")) return;
   if (cart->gsu == NULL) cart->gsu = gsu_alloc();
   if (cart->gsu) {
     /* The GSU shares ROM and Game Pak RAM with the 65816, so the fetch-page
@@ -286,7 +211,6 @@ void cart_attachGsu(Cart* cart) {
 }
 
 void cart_attachSa1(Cart* cart) {
-  if (!cart_copro_ready(SNES_COPRO_SA1, "SA-1")) return;
   /* no room was left for its BW-RAM (the 128 KB carts, beside the SA-1's code
    * in the pool): the chip is not attached rather than run without it */
   if (!cart->ram || cart->ramSize < 0x2000) {
