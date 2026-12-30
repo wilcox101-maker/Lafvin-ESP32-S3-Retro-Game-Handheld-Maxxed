@@ -3,8 +3,8 @@
 A signature is a seal that only the owner's private key can make. A kit that knows the matching public key can tell the owner's
 [app list](apps.md#the-list) and firmware from forged ones, even if someone takes over the web site or the GitHub account.
 
-**State:** the app list is signed (list number 1). GitHub's check and the site's check refuse a list that isn't. No firmware checks a
-signature yet, and no firmware image is signed yet.
+**State:** the app list is signed (list number 1). GitHub's check and the site's check refuse a list that isn't. Firmware from
+build .20 on checks the list and firmware images; that has not run on a kit yet. No firmware image is signed yet.
 
 ## Making the keys, once
 

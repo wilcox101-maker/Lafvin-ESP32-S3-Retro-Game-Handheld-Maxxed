@@ -79,12 +79,39 @@ static void update_value(const char *section, const char *key, cJSON *new_value)
         cJSON_Delete(new_value);
 }
 
-void rg_settings_init(bool _safe_mode)
+void rg_settings_init(bool _safe_mode, bool load_boot)
 {
+    if (config_root)
+        cJSON_Delete(config_root);
     config_root = cJSON_CreateObject();
-    safe_mode = _safe_mode;
-    json_root(NS_GLOBAL, 0);
+    safe_mode = _safe_mode && !load_boot;
     json_root(NS_BOOT, 0);
+    safe_mode = _safe_mode || (load_boot && ((int)rg_settings_get_number(NS_BOOT, "BootFlags", 0) & RG_BOOT_SAFE));
+    json_root(NS_GLOBAL, 0);
+}
+
+bool rg_settings_is_safe_mode(void)
+{
+    return safe_mode;
+}
+
+static bool write_branch(cJSON *branch)
+{
+    char *name = cJSON_GetStringValue(cJSON_GetObjectItem(branch, "namespace"));
+    char *buffer = cJSON_Print(cJSON_GetObjectItem(branch, "values"));
+    if (!buffer)
+        return false;
+
+    size_t buffer_len = strlen(buffer) + 1;
+    char pathbuf[RG_PATH_MAX];
+    snprintf(pathbuf, RG_PATH_MAX, "%s/%s.json", RG_BASE_PATH_CONFIG, name);
+    bool written = rg_storage_write_file(pathbuf, buffer, buffer_len, 0) ||
+                   (rg_storage_mkdir(rg_dirname(pathbuf)) && rg_storage_write_file(pathbuf, buffer, buffer_len, 0));
+    if (written)
+        cJSON_SetNumberHelper(cJSON_GetObjectItem(branch, "changed"), 0);
+
+    cJSON_free(buffer);
+    return written;
 }
 
 void rg_settings_commit(void)
@@ -94,30 +121,26 @@ void rg_settings_commit(void)
 
     for (cJSON *branch = config_root->child; branch; branch = branch->next)
     {
-        char *name = cJSON_GetStringValue(cJSON_GetObjectItem(branch, "namespace"));
-        int changed = cJSON_GetNumberValue(cJSON_GetObjectItem(branch, "changed"));
-
-        if (!changed)
-            continue;
-
-        char *buffer = cJSON_Print(cJSON_GetObjectItem(branch, "values"));
-        if (!buffer)
-            continue;
-
-        size_t buffer_len = strlen(buffer) + 1;
-
-        char pathbuf[RG_PATH_MAX];
-        snprintf(pathbuf, RG_PATH_MAX, "%s/%s.json", RG_BASE_PATH_CONFIG, name);
-        if (rg_storage_write_file(pathbuf, buffer, buffer_len, 0) ||
-            (rg_storage_mkdir(rg_dirname(pathbuf)) && rg_storage_write_file(pathbuf, buffer, buffer_len, 0)))
-        {
-            cJSON_SetNumberHelper(cJSON_GetObjectItem(branch, "changed"), 0);
-        }
-
-        cJSON_free(buffer);
+        if (cJSON_GetNumberValue(cJSON_GetObjectItem(branch, "changed")))
+            write_branch(branch);
     }
 
     rg_storage_commit();
+}
+
+bool rg_settings_commit_section(const char *section)
+{
+    cJSON *values = json_root(section, 0);
+    for (cJSON *branch = config_root ? config_root->child : NULL; branch; branch = branch->next)
+    {
+        if (cJSON_GetObjectItem(branch, "values") == values)
+        {
+            bool written = write_branch(branch);
+            rg_storage_commit();
+            return written;
+        }
+    }
+    return false;
 }
 
 void rg_settings_reset(void)

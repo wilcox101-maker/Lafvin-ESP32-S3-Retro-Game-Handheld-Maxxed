@@ -8,6 +8,13 @@
 // time. An app cannot overwrite the partition it runs from, so the work is split in two:
 // the launcher refreshes the "updater" partition, then the updater app writes everything else.
 
+typedef enum
+{
+    RG_UPDATE_NOT_CHECKED, // this build has no keys, or this app leaves it to the updater
+    RG_UPDATE_NOT_SIGNED,
+    RG_UPDATE_SIGNED,      // by the owner's key
+} rg_update_signature_t;
+
 typedef struct
 {
     char name[29];
@@ -15,11 +22,15 @@ typedef struct
     char target[29];
     uint32_t timestamp;
     uint32_t crc32;
+    rg_update_signature_t signature;
 } rg_update_info_t;
 
 typedef void (*rg_update_progress_cb_t)(const char *label, int percent);
 
-// Checks the whole file: footer, target name, CRC32, and that its partition table is the one in
+// Reads only the end of the file, for a list. info is filled in as far as it is known.
+const char *rg_update_read_info(const char *path, const char *target, rg_update_info_t *info);
+
+// Checks the whole file: footer, target name, CRC32, signature (one that is there must be right), and that its partition table is the one in
 // this device's flash. Returns NULL when the image may be installed, otherwise the reason.
 const char *rg_update_check_image(const char *path, const char *target, rg_update_info_t *info,
                                   rg_update_progress_cb_t progress);

@@ -82,3 +82,17 @@ emulator has no screen, speaker, buttons or real card.
 The apps and `extras/apps-common` are MIT, written for this project, with no Retro-Go code. The letters are Google's Noto
 fonts under the SIL Open Font License 1.1 (`extras/apps-common/fonts/OFL.txt`), made into pictures by
 `tools/lafvin/make_app_fonts.py`. ESP-IDF, which every app is built with, has its own licences, mostly Apache 2.0.
+
+## Kit test
+
+Looks at the kit's parts, one page each. It writes nothing to the card or the flash. B goes back; on the BUTTONS page, where
+B is under test too, MENU held for a second does.
+
+- **Buttons:** where they sit on the board, how long the last press was, and how often the contact bounced. A button that
+  shows many bounces or presses by itself is worn or dirty.
+- **Screen, sound, light:** colours, edges and single dots; a tone, its loudness and a slide from 100 Hz to 8 kHz; the
+  colours of the RGB light on the board.
+- **Card:** type, name, maker, date, size, bus and its clock, file system, free space. A reads for a few seconds and shows the speed.
+- **Memory:** all, free, lowest since the start and largest piece, for the fast memory in the chip and the main memory.
+- **Chip and flash:** model, clock, temperature inside the chip, why it started last, and what is in each part of the flash.
+- **Wi-Fi:** the networks around and their strength. It only listens and doesn't connect.

@@ -43,10 +43,10 @@ sets it to always (Carousel) or never (Browser) open first.
 | Computers | Commodore 64, MSX |
 | Ports | DOOM, Quake, Tyrian |
 | Media | Music |
-| Extras | Apps ([extra apps from outside the firmware](apps.md)) |
+| Apps | Apps ([extra apps from outside the firmware](apps.md)) |
 
 - UP and DOWN choose a group, A or RIGHT goes to its systems, A opens one, B or LEFT goes back. A group with one
-  system opens at once.
+  system, such as Arcade or Apps, opens at once.
 - SELECT and START still step through every system, now in the order above.
 - Classic keeps its carousel, with the group's name above the system: UP and DOWN go to the next group, LEFT and RIGHT
   to the next system.

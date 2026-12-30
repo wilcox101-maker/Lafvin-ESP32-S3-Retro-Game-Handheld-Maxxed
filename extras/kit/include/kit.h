@@ -14,6 +14,7 @@ void kit_main(void);
 const char *kit_file(void);        // the file picked in the launcher, "" if none
 void kit_exit(void);               // back to the launcher
 bool kit_card_ready(void);         // the card is at /sd
+void *kit_card(void);              // ESP-IDF's sdmmc_card_t of it, NULL without a card
 
 // Screen: 320x240, 16 bits a pixel (5 red, 6 green, 5 blue) in the processor's own byte order
 #define KIT_WIDTH  320

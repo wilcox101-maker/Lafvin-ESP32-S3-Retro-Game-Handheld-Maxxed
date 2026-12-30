@@ -22,6 +22,7 @@
 #include "webui.h"
 #include "usbdrive.h"
 #include "updater.h"
+#include <rg_recovery.h>
 
 static rg_app_t *app;
 
@@ -456,6 +457,26 @@ static rg_gui_event_t restart_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t settings_backup_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event != RG_DIALOG_ENTER)
+        return RG_DIALOG_VOID;
+    rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+    gui_save_config();
+    rg_recovery_backup_settings();
+    return RG_DIALOG_REDRAW;
+}
+
+static rg_gui_event_t settings_restore_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    if (event != RG_DIALOG_ENTER)
+        return RG_DIALOG_VOID;
+    rg_input_wait_for_key(RG_KEY_ANY, false, 1000);
+    gui_save_config();
+    rg_recovery_restore_settings();
+    return RG_DIALOG_REDRAW;
+}
+
 // A on the System page. Every row is a setting or an action that also has its place in the other menus.
 static void system_controls(void)
 {
@@ -469,6 +490,8 @@ static void system_controls(void)
 #ifdef RG_SLEEP_WAKE_GPIO
     options[count++] = (rg_gui_option_t){0, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, &sleep_cb};
 #endif
+    options[count++] = (rg_gui_option_t){0, "Back up settings", NULL, RG_DIALOG_FLAG_NORMAL, &settings_backup_cb};
+    options[count++] = (rg_gui_option_t){0, "Restore settings", NULL, RG_DIALOG_FLAG_NORMAL, &settings_restore_cb};
     options[count++] = (rg_gui_option_t){0, "Restart", NULL, RG_DIALOG_FLAG_NORMAL, &restart_cb};
     options[count++] = (rg_gui_option_t){0, "Shut down", NULL, RG_DIALOG_FLAG_NORMAL, &shutdown_cb};
     options[count] = (rg_gui_option_t)RG_DIALOG_END;
@@ -499,6 +522,7 @@ static void retro_loop(void)
     int open_tab = -1; // like change_tab, but for a chosen tab
     int browse_last = -1;
     bool redraw_pending = true;
+    uint32_t still_held = 0;
 
     gui_init(app->isColdBoot);
 #ifdef RG_PROJECT_NAME_SUFFIX // it shows that name
@@ -525,6 +549,9 @@ static void retro_loop(void)
         gui.selected_tab = 0;
     tab = gui_set_current_tab(gui.selected_tab);
 
+    // A button held since before the start, from leaving a game or an app, does nothing until it is let go
+    still_held = rg_input_read_gamepad();
+
     while (true)
     {
         // At the moment the HTTP server has absolute priority because it may change UI elements.
@@ -540,7 +567,11 @@ static void retro_loop(void)
         prev_joystick = gui.joystick;
         joystick = 0;
 
-        if ((gui.joystick = rg_input_read_gamepad()))
+        gui.joystick = rg_input_read_gamepad();
+        still_held &= gui.joystick;
+        gui.joystick &= ~still_held;
+
+        if (gui.joystick)
         {
             if (prev_joystick != gui.joystick)
             {
@@ -660,7 +691,7 @@ static void retro_loop(void)
             else if (classic && (joystick & (RG_KEY_LEFT|RG_KEY_RIGHT))) {
                 change_tab = (joystick & RG_KEY_LEFT) ? -1 : 1;
             }
-            else if (joystick == RG_KEY_A) {
+            else if (joystick == RG_KEY_A || (joystick == RG_KEY_RIGHT && gui_find_tab(gui.selected_tab, 1, false) == gui.selected_tab)) {
                 // A group of one opens at once
                 if (classic || gui.pick_system || gui_find_tab(gui.selected_tab, 1, false) == gui.selected_tab)
                     gui.browse = true;
