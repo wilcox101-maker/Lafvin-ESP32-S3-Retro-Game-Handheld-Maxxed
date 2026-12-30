@@ -1,13 +1,37 @@
 // Z80 CPU core for the arcade boards.
-// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0 (see COPYING in the repository root).
+// Copyright (C) 2026 wilcox101-maker and contributors. Licence: GPL-2.0-or-later (see COPYING in the repository root).
 //
 // Written for speed on the ESP32-S3: paged memory so that ROM and RAM never go through a function call,
 // and flags kept as one byte with lookup tables.
 // Sources: Zilog Z80 CPU User Manual (UM0080), Sean Young's "The Undocumented Z80 Documented".
 // tools/tests/arcade checks it with ZEXALL and, instruction by instruction, against superzazu/z80 (MIT).
+//
+// SMS Plus uses it too: smsplus/cpu/z80_gpl.c defines Z80_GUEST and the hooks below, then includes this file.
 #include <string.h>
+#ifndef Z80_GUEST
 #include "arcade.h"
 #include "z80.h"
+#define Z80_TABLES
+#define Z80_RUN void ARC_HOT z80_run         // How the main loop is declared
+#define Z80_IN(c, port, n) (c)->in(port)     // n: cycles of this instruction not yet in r.cycles at that moment.
+#define Z80_OUT(c, port, v, n) (c)->out(port, v) // The boards do not look at them.
+#define Z80_IRQ_ACK(c) if ((c)->irq_ack) (c)->r.irq_vector = (c)->irq_ack()
+#define Z80_RETI(c) ((c)->reti ? (c)->reti() : (void)0)
+#define Z80_IRQ_REFRESH 1                    // Taking an interrupt counts one refresh cycle in R
+#define Z80_EXTRA_XYH 0                      // Added to the 4 cycles of instructions on the halves of IX and IY
+#define Z80_EXTRA_INI 0                      // Added to the 16 cycles of INI and its relatives
+#define Z80_IRQ_STOPS 0                      // 1: leave when an interrupt itself uses up the slice
+#endif
+
+#ifndef Z80_CB_CODE
+#define Z80_CB_CODE
+#endif
+#ifndef Z80_COLD
+#define Z80_COLD
+#endif
+#ifndef Z80_BEGIN
+#define Z80_BEGIN(c, code) // Called with the first byte of every instruction
+#endif
 
 #define CF 0x01
 #define NF 0x02
@@ -18,8 +42,13 @@
 #define ZF 0x40
 #define SF 0x80
 
-static uint8_t SZ[256];  // Sign, zero and the two undocumented bits
-static uint8_t SZP[256]; // The same with parity
+#ifndef Z80_TABLES
+#define Z80_TABLES static // "extern" in a guest that lives in the same program as the arcade: fast RAM is short
+#endif
+#define SZ z80_flags_sz
+#define SZP z80_flags_szp
+Z80_TABLES uint8_t SZ[256];  // Sign, zero and the two undocumented bits
+Z80_TABLES uint8_t SZP[256]; // The same with parity
 
 #define A  c->r.af.b.h
 #define F  c->r.af.b.l
@@ -39,6 +68,7 @@ static uint8_t SZP[256]; // The same with parity
 
 #define INLINE static inline __attribute__((always_inline))
 
+#ifndef Z80_GUEST // A guest brings its own rm() and wm()
 INLINE uint8_t rm(z80_t *c, uint16_t a)
 {
     const uint8_t *p = c->rd[a >> Z80_PAGE_BITS];
@@ -53,6 +83,7 @@ INLINE void wm(z80_t *c, uint16_t a, uint8_t v)
     else
         c->write(a, v);
 }
+#endif
 
 INLINE uint8_t fetch(z80_t *c) { return rm(c, PC++); }
 INLINE uint16_t fetch16(z80_t *c)
@@ -201,7 +232,7 @@ INLINE void bit(z80_t *c, uint8_t op, uint8_t v, uint8_t xy)
     F = (F & CF) | HF | (r ? (r & SF) : (ZF | PF)) | (xy & (XF | YF));
 }
 
-static void exec_cb(z80_t *c)
+Z80_CB_CODE static void exec_cb(z80_t *c)
 {
     uint8_t op = fetch(c);
     c->r.r++;
@@ -248,7 +279,8 @@ INLINE void iox(z80_t *c, uint8_t v, unsigned k)
 }
 INLINE void inx(z80_t *c, int d)
 {
-    uint8_t v = c->in(BC);
+    uint8_t v = Z80_IN(c, BC, 0);
+    c->r.cycles -= Z80_EXTRA_INI;
     WZ = BC + d;
     B--;
     wm(c, HL, v);
@@ -260,7 +292,7 @@ INLINE void outx(z80_t *c, int d)
     uint8_t v = rm(c, HL);
     B--;
     WZ = BC + d;
-    c->out(BC, v);
+    Z80_OUT(c, BC, v, 0);
     HL += d;
     iox(c, v, v + L);
 }
@@ -276,7 +308,7 @@ static void exec_ed(z80_t *c)
         {
         case 0x0: case 0x8: // IN r,(C)
         {
-            uint8_t v = c->in(BC);
+            uint8_t v = Z80_IN(c, BC, 12);
             WZ = BC + 1;
             F = (F & CF) | SZP[v];
             if (((op >> 3) & 7) != 6)
@@ -285,7 +317,7 @@ static void exec_ed(z80_t *c)
             return;
         }
         case 0x1: case 0x9: // OUT (C),r
-            c->out(BC, ((op >> 3) & 7) == 6 ? 0 : *reg(c, op >> 3));
+            Z80_OUT(c, BC, ((op >> 3) & 7) == 6 ? 0 : *reg(c, op >> 3), 12);
             WZ = BC + 1;
             c->r.cycles -= 12;
             return;
@@ -329,8 +361,8 @@ static void exec_ed(z80_t *c)
         case 0x5: case 0xD: // RETN / RETI
             c->r.iff1 = c->r.iff2;
             PC = WZ = pop(c);
-            if (op == 0x4D && c->reti) // Zilog's peripheral chips watch for this one to end their interrupt
-                c->reti();
+            if (op == 0x4D) // Zilog's peripheral chips watch for this one to end their interrupt
+                Z80_RETI(c);
             c->r.cycles -= 14;
             return;
         case 0x6: case 0xE: // IM
@@ -422,12 +454,12 @@ static bool exec_xy(z80_t *c, z80_pair_t *xy, uint8_t op)
     case 0x2A: WZ = fetch16(c); xy->w = rm16(c, WZ++); c->r.cycles -= 16; return true;
     case 0x23: xy->w++; c->r.cycles -= 6; return true;
     case 0x2B: xy->w--; c->r.cycles -= 6; return true;
-    case 0x24: xy->b.h = inc8(c, xy->b.h); c->r.cycles -= 4; return true;
-    case 0x25: xy->b.h = dec8(c, xy->b.h); c->r.cycles -= 4; return true;
-    case 0x26: xy->b.h = fetch(c); c->r.cycles -= 7; return true;
-    case 0x2C: xy->b.l = inc8(c, xy->b.l); c->r.cycles -= 4; return true;
-    case 0x2D: xy->b.l = dec8(c, xy->b.l); c->r.cycles -= 4; return true;
-    case 0x2E: xy->b.l = fetch(c); c->r.cycles -= 7; return true;
+    case 0x24: xy->b.h = inc8(c, xy->b.h); c->r.cycles -= 4 + Z80_EXTRA_XYH; return true;
+    case 0x25: xy->b.h = dec8(c, xy->b.h); c->r.cycles -= 4 + Z80_EXTRA_XYH; return true;
+    case 0x26: xy->b.h = fetch(c); c->r.cycles -= 7 + Z80_EXTRA_XYH; return true;
+    case 0x2C: xy->b.l = inc8(c, xy->b.l); c->r.cycles -= 4 + Z80_EXTRA_XYH; return true;
+    case 0x2D: xy->b.l = dec8(c, xy->b.l); c->r.cycles -= 4 + Z80_EXTRA_XYH; return true;
+    case 0x2E: xy->b.l = fetch(c); c->r.cycles -= 7 + Z80_EXTRA_XYH; return true;
     case 0x34: EA(); wm(c, WZ, inc8(c, rm(c, WZ))); c->r.cycles -= 19; return true;
     case 0x35: EA(); wm(c, WZ, dec8(c, rm(c, WZ))); c->r.cycles -= 19; return true;
     case 0x36: EA(); { uint8_t n = fetch(c); wm(c, WZ, n); } c->r.cycles -= 15; return true;
@@ -462,6 +494,8 @@ static bool exec_xy(z80_t *c, z80_pair_t *xy, uint8_t op)
             EA(), *reg(c, d) = rm(c, WZ), c->r.cycles -= 15;
         else if (d == 6)
             EA(), wm(c, WZ, *reg(c, s)), c->r.cycles -= 15;
+        else if (Z80_EXTRA_XYH && (s >> 1) != 2 && (d >> 1) != 2)
+            return false; // Neither H nor L in it
         else
         {
             uint8_t v = s == 4 ? xy->b.h : s == 5 ? xy->b.l : *reg(c, s);
@@ -471,7 +505,7 @@ static bool exec_xy(z80_t *c, z80_pair_t *xy, uint8_t op)
                 xy->b.l = v;
             else
                 *reg(c, d) = v;
-            c->r.cycles -= 4;
+            c->r.cycles -= 4 + Z80_EXTRA_XYH;
         }
         return true;
     }
@@ -480,21 +514,21 @@ static bool exec_xy(z80_t *c, z80_pair_t *xy, uint8_t op)
         if ((op & 7) == 6)
             EA(), alu(c, op >> 3, rm(c, WZ)), c->r.cycles -= 15;
         else
-            alu(c, op >> 3, (op & 7) == 4 ? xy->b.h : xy->b.l), c->r.cycles -= 4;
+            alu(c, op >> 3, (op & 7) == 4 ? xy->b.h : xy->b.l), c->r.cycles -= 4 + Z80_EXTRA_XYH;
         return true;
     }
     return false;
 #undef EA
 }
 
-static void interrupt(z80_t *c)
+Z80_COLD static void interrupt(z80_t *c)
 {
     if (c->r.nmi_pending)
     {
         c->r.nmi_pending = 0;
         c->r.halted = 0;
         c->r.iff1 = 0;
-        c->r.r++;
+        c->r.r += Z80_IRQ_REFRESH;
         rst(c, 0x66);
         c->r.cycles -= 11;
         return;
@@ -503,11 +537,10 @@ static void interrupt(z80_t *c)
         return;
     c->r.halted = 0;
     c->r.iff1 = c->r.iff2 = 0;
-    c->r.r++;
+    c->r.r += Z80_IRQ_REFRESH;
     if (c->r.irq_hold)
         c->r.irq_line = c->r.irq_hold = 0;
-    if (c->irq_ack)
-        c->r.irq_vector = c->irq_ack();
+    Z80_IRQ_ACK(c);
     if (c->r.im == 2)
     {
         push(c, PC);
@@ -544,7 +577,7 @@ static void interrupt(z80_t *c)
 #define COMMA ,
 #define T(n) c->r.cycles -= (n)
 
-void ARC_HOT z80_run(z80_t *c, int cycles)
+Z80_RUN(z80_t *c, int cycles)
 {
     c->r.cycles += cycles;
     while (c->r.cycles > 0)
@@ -553,6 +586,13 @@ void ARC_HOT z80_run(z80_t *c, int cycles)
         {
             if (!c->r.after_ei)
                 interrupt(c);
+#if Z80_IRQ_STOPS
+            if (c->r.cycles <= 0)
+            {
+                c->r.after_ei = 0;
+                break;
+            }
+#endif
         }
         c->r.after_ei = 0;
         if (c->r.halted)
@@ -564,6 +604,7 @@ void ARC_HOT z80_run(z80_t *c, int cycles)
             break;
         }
         uint8_t op = fetch(c);
+        Z80_BEGIN(c, op);
         c->r.r++;
     dispatch:
         switch (op)
@@ -683,8 +724,8 @@ void ARC_HOT z80_run(z80_t *c, int cycles)
         case 0xC3: PC = WZ = fetch16(c); T(10); break;
         case 0xC9: PC = WZ = pop(c); T(10); break;
         case 0xCD: WZ = fetch16(c); push(c, PC); PC = WZ; T(17); break;
-        case 0xD3: { uint8_t n = fetch(c); c->out(n | (A << 8), A); WZ = ((n + 1) & 0xFF) | (A << 8); } T(11); break;
-        case 0xDB: { uint16_t p = fetch(c) | (A << 8); A = c->in(p); WZ = p + 1; } T(11); break;
+        case 0xD3: { uint8_t n = fetch(c); Z80_OUT(c, n | (A << 8), A, 11); WZ = ((n + 1) & 0xFF) | (A << 8); } T(11); break;
+        case 0xDB: { uint16_t p = fetch(c) | (A << 8); A = Z80_IN(c, p, 11); WZ = p + 1; } T(11); break;
         case 0xD9:
         {
             uint16_t t;
@@ -717,6 +758,16 @@ void ARC_HOT z80_run(z80_t *c, int cycles)
     }
 }
 
+static void make_tables(void)
+{
+    for (int i = 0; i < 256; i++)
+    {
+        SZ[i] = (i & (SF | YF | XF)) | (i ? 0 : ZF);
+        SZP[i] = SZ[i] | (__builtin_parity(i) ? 0 : PF);
+    }
+}
+
+#ifndef Z80_GUEST
 static uint8_t no_read(uint16_t a) { return 0xFF; }
 static void no_write(uint16_t a, uint8_t v) {}
 
@@ -725,11 +776,7 @@ void z80_init(z80_t *c)
     memset(c, 0, sizeof(*c));
     c->read = c->in = no_read;
     c->write = c->out = no_write;
-    for (int i = 0; i < 256; i++)
-    {
-        SZ[i] = (i & (SF | YF | XF)) | (i ? 0 : ZF);
-        SZP[i] = SZ[i] | (__builtin_parity(i) ? 0 : PF);
-    }
+    make_tables();
     z80_reset(c);
 }
 
@@ -748,3 +795,4 @@ void z80_map(z80_t *c, uint16_t start, uint16_t end, const uint8_t *rd, uint8_t 
         c->wr[p] = wr ? wr + (i << Z80_PAGE_BITS) : NULL;
     }
 }
+#endif

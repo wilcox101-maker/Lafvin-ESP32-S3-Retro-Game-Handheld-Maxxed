@@ -19,7 +19,6 @@ __license__ = "GPLv3"
 #include <stdio.h>
 #include <stdint.h>
 #include <assert.h>
-#include "Z80.h"
 #include "z80inst.h"
 #include "m68k.h"
 #include "gwenesis_bus.h"
@@ -39,9 +38,19 @@ static int initialized = 0;
 
 unsigned char *Z80_RAM;
 
+#if MD_OLD_Z80
+#include "Z80.h"
 static Z80 cpu;
-
-void ResetZ80(register Z80 *R);
+typedef Z80 cpu_saved_t;
+static int cycles_left(void) { return cpu.ICount; }
+static void cpu_reset(void) { cpu.IPeriod = 1, cpu.Trap = 0x0009, ResetZ80(&cpu); }
+static int cpu_run(int cycles) { return ExecZ80(&cpu, cycles); }
+static void cpu_irq(unsigned int level) { cpu.IRequest = level ? INT_IRQ : INT_NONE; }
+static void cpu_save(cpu_saved_t *s) { *s = cpu; }
+static void cpu_load(const cpu_saved_t *s) { cpu = *s; }
+#else
+#include "z80_gpl.h"
+#endif
 
 #define Z80_INST_DISABLE_LOGGING 1
 
@@ -69,11 +78,7 @@ int Z80_BANK;
 
 
 void z80_start() {
-    cpu.IPeriod = 1;
-    cpu.ICount = 0;
-    cpu.Trace = 0;
-    cpu.Trap = 0x0009;
-    ResetZ80(&cpu);
+    cpu_reset();
     reset=1;
     reset_once=0;
     bus_ack=0;
@@ -81,7 +86,7 @@ void z80_start() {
 }
 
 void z80_pulse_reset() {
-  ResetZ80(&cpu);
+  cpu_reset();
 }
 static int current_timeslice = 0;
 
@@ -100,7 +105,7 @@ current_timeslice = 0;
   if ((reset_once == 1) && (bus_ack == 0) && (reset == 0)) {
 
    // z80_log("z80_run", "%1d%1d%1d||zclk=%d,tgt=%d",reset_once, bus_ack, reset, zclk, target);
-    rem = ExecZ80(&cpu, current_timeslice / Z80_FREQ_DIVISOR);
+    rem = cpu_run(current_timeslice / Z80_FREQ_DIVISOR);
 
   }
 
@@ -183,10 +188,7 @@ void z80_irq_line(unsigned int value)
 {
     if (reset_once == 0) return;
 
-    if (value)
-        cpu.IRequest = INT_IRQ;
-    else
-        cpu.IRequest = INT_NONE;
+    cpu_irq(value);
 
     z80_log(__FUNCTION__,"Interrupt = %d ", value);
 
@@ -261,18 +263,21 @@ void zvdp_mem_w8(unsigned int address, unsigned int value)
 
 */
 
+#if MD_OLD_Z80
 word LoopZ80(register Z80 *R)
 {
     return 0;
 }
-
 byte RdZ80(register word Addr) {
+#else
+static uint8_t RdZ80(uint16_t Addr) {
+#endif
 
   if (Addr < 0x4000)
     return Z80_RAM[Addr & 0x1FFF];
 
   if (Addr < 0x6000)
-    return YM2612Read(zclk + current_timeslice - (cpu.ICount * Z80_FREQ_DIVISOR));
+    return YM2612Read(zclk + current_timeslice - (cycles_left() * Z80_FREQ_DIVISOR));
 
   z80_log(__FUNCTION__, "addr= %x", Addr);
 
@@ -286,7 +291,11 @@ byte RdZ80(register word Addr) {
 
 extern int system_clock;
 
+#if MD_OLD_Z80
 void WrZ80(register word Addr, register byte Value) {
+#else
+static void WrZ80(uint16_t Addr, uint8_t Value) {
+#endif
 
   // ZRAM & mirror
   if (Addr < 0x4000) {
@@ -296,8 +305,8 @@ void WrZ80(register word Addr, register byte Value) {
 
   // @4000-4003
   if (Addr < 0x6000) {
-    z80_log("Z80","ZZYM(%x,%x) zk=%d,tgt=%d",Addr&0x3,Value, zclk, zclk + current_timeslice -(cpu.ICount * Z80_FREQ_DIVISOR) );
-    YM2612Write(Addr&0x3, Value, zclk + current_timeslice -(cpu.ICount * Z80_FREQ_DIVISOR) );
+    z80_log("Z80","ZZYM(%x,%x) zk=%d,tgt=%d",Addr&0x3,Value, zclk, zclk + current_timeslice -(cycles_left() * Z80_FREQ_DIVISOR) );
+    YM2612Write(Addr&0x3, Value, zclk + current_timeslice -(cycles_left() * Z80_FREQ_DIVISOR) );
     return;
   }
 
@@ -309,8 +318,8 @@ void WrZ80(register word Addr, register byte Value) {
 
   // @7F11
   if (Addr ==  0x7F11) {
-    z80_log("Z80","ZZSN zk=%d,tgt=%d", zclk, zclk + current_timeslice -(cpu.ICount * Z80_FREQ_DIVISOR) );
-    gwenesis_SN76489_Write(Value,zclk + current_timeslice -(cpu.ICount * Z80_FREQ_DIVISOR) );
+    z80_log("Z80","ZZSN zk=%d,tgt=%d", zclk, zclk + current_timeslice -(cycles_left() * Z80_FREQ_DIVISOR) );
+    gwenesis_SN76489_Write(Value,zclk + current_timeslice -(cycles_left() * Z80_FREQ_DIVISOR) );
     return;
   }
  
@@ -325,15 +334,19 @@ void WrZ80(register word Addr, register byte Value) {
 }
 
 
+#if MD_OLD_Z80
 byte InZ80(register word Port) {return 0;}
 void OutZ80(register word Port, register byte Value) {;}
 void PatchZ80(register Z80 *R) {;}
 void DebugZ80(register Z80 *R) {;}
+#endif
 
 void gwenesis_z80inst_save_state() {
     SaveState* state;
     state = saveGwenesisStateOpenForWrite("z80inst");
-    saveGwenesisStateSetBuffer(state, "cpu", &cpu, sizeof(Z80));
+    cpu_saved_t saved;
+    cpu_save(&saved);
+    saveGwenesisStateSetBuffer(state, "cpu", &saved, sizeof(saved));
     saveGwenesisStateSet(state, "bus_ack", bus_ack);
     saveGwenesisStateSet(state, "reset", reset);
     saveGwenesisStateSet(state, "reset_once", reset_once);
@@ -345,7 +358,10 @@ void gwenesis_z80inst_save_state() {
 
 void gwenesis_z80inst_load_state() {
     SaveState* state = saveGwenesisStateOpenForRead("z80inst");
-    saveGwenesisStateGetBuffer(state, "cpu", &cpu, sizeof(Z80));
+    cpu_saved_t saved;
+    cpu_save(&saved); // What stays if the file has none
+    saveGwenesisStateGetBuffer(state, "cpu", &saved, sizeof(saved));
+    cpu_load(&saved);
     bus_ack = saveGwenesisStateGet(state, "bus_ack");
     reset = saveGwenesisStateGet(state, "reset");
     reset_once = saveGwenesisStateGet(state, "reset_once");
