@@ -248,9 +248,12 @@ static cJSON *fetch_json(const char *url, const char **error)
         goto cleanup;
     }
 
-    if (rg_network_http_read(req, buffer, buffer_length) < 16)
+    // With nothing published the whole answer is "[]"
+    int received = rg_network_http_read(req, buffer, buffer_length);
+    RG_LOGI("The server answered with %d bytes", received);
+    if (received < 2)
     {
-        RG_LOGW("Read from releases URL '%s' returned (almost) no bytes, aborting update check.", url);
+        RG_LOGW("Read from releases URL '%s' returned no bytes, aborting update check.", url);
         goto cleanup;
     }
 
@@ -321,7 +324,9 @@ void updater_show_dialog(void)
     }
     if (!releases_count)
     {
-        rg_gui_alert(dialog_title, _("Received empty list!"));
+        char message[100];
+        snprintf(message, sizeof(message), "No updates yet.\n\nInstalled: %s", rg_system_get_app()->version);
+        rg_gui_alert(dialog_title, message);
         cJSON_Delete(releases_json);
         return;
     }

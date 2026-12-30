@@ -353,6 +353,7 @@ static void game_menu(void)
         {3, _("Options"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {4, _("About"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
 #ifdef RG_SLEEP_WAKE_GPIO
+        {7, _("Sleep"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
         {5, "Shut down", NULL, RG_DIALOG_FLAG_NORMAL, NULL},
 #endif
         {6, _("Quit"), NULL, RG_DIALOG_FLAG_NORMAL, NULL},
@@ -368,6 +369,7 @@ static void game_menu(void)
         case 3: rg_gui_options_menu(); break;
         case 4: rg_gui_about_menu(); break;
 #ifdef RG_SLEEP_WAKE_GPIO
+        case 7: rg_system_sleep(); break;
         case 5: rg_system_shutdown(); break;
 #endif
         case 6: rg_system_exit(); break;

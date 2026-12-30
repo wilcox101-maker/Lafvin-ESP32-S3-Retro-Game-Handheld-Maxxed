@@ -103,7 +103,8 @@ CORES = [
     ("MD_OLD_68K", "Gwenesis", ("cpus/M68K/m68k.h", "old 68000"), ("cpus/m68000/m68kcpu.h", "68000")),
 ]
 
-INTRO = """Licences of the LAFVIN kit firmware
+INTRO = """Licences of Retro-Go ReMaxxed, firmware for the LAFVIN Retro Game Kit
+Based on Retro-Go 1.46 by ducalex and its contributors: https://github.com/ducalex/retro-go
 
 @
 
@@ -112,8 +113,8 @@ at the tag or commit the image was built from. Built with ESP-IDF v5.3.2 (https:
 What goes where: docs/lafvin/licences.md in that repository.
 
 Changed files are marked in each part's README or in the repository's history. There is no warranty.
-Not connected with LAFVIN, Retro-Go or any console or game maker; their names are their owners' trademarks and only
-say what the firmware runs on or works with.
+Not connected with LAFVIN, the Retro-Go project, My Arcade's Gamestation Retro Go or any console or game maker;
+their names are their owners' trademarks and only say what the firmware runs on or works with.
 """
 
 

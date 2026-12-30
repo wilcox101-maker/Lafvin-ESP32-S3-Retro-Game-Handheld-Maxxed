@@ -78,7 +78,7 @@ OPTION > High scores shows the list.
 MENU > Save keeps the game exactly as it stands: balls in flight, lights, timers, quests, score and the message on
 show. Load, or Save & Sleep, brings it back to the same frame. Only the tune starts from its beginning. A save takes
 40 to 55 KB on the card. Dragon's Keep, Skulduggery and both editions of Space Cadet use the same code
-(`saved_state.cpp`); the Windows edition has not been tried yet.
+(`saved_state.cpp`). Tried on a PC with all of them, not yet on a kit.
 
 A save belongs to its table, and to firmware whose table parts hold the same fields. A save that does not fit, or a
 damaged one, is refused with a message and the running game goes on.
