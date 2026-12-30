@@ -79,6 +79,19 @@ On the owner's kit the picture is clean, and Super Mario World went from a littl
 beyond the ST7789V datasheet's rating, so another kit may show glitches. The first start at 80 MHz is a trial: if the
 picture is wrong, switching off and on goes back to 40 MHz.
 
+### Being built: 1.46-lafvin.19
+
+The kit runs 1.46-lafvin.18. This is the plan for the next build. **Nothing in this list has run on the kit yet.**
+
+| Change | State |
+|---|---|
+| Doom: a fix for a crash when the music changes | In the code |
+| Doom: more stack memory left on large levels. On 1.46-lafvin.18 the margin was thin in a short play, without a crash | Written, not merged yet |
+| Quake: SELECT held with UP or DOWN looks up and down, a tap stays next weapon; time spent in the menu no longer counts in the Busy figure | Written, not merged yet |
+| Game list: systems in groups, such as Nintendo, Sega and Pinball | Draft |
+| Pictures tab for JPG and PNG files on the card | Draft |
+| PICO-8 games | Just started; may come later |
+
 ## Screenshots
 
 These are PC and emulator pictures made with this firmware's own code, not photos of the kit.

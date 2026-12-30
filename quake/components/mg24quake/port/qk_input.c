@@ -7,6 +7,7 @@
 #undef printf
 
 #define OPTION_TAP_US 300000    // shorter than this, with nothing else pressed: options menu
+#define LOOK_HOLD_US  200000    // SELECT held longer than this: up and down look instead of walk
 
 static const struct
 {
@@ -20,7 +21,6 @@ static const struct
     {RG_KEY_RIGHT,  K_RIGHTARROW, K_RIGHTARROW},
     {RG_KEY_A,      K_CTRL,       K_ENTER},     // fire
     {RG_KEY_B,      K_SPACE,      K_ESCAPE},    // jump, swim up
-    {RG_KEY_SELECT, '/',          0},           // next weapon
     {RG_KEY_START,  K_ESCAPE,     K_ESCAPE},    // Quake's menu
     {RG_KEY_OPTION, K_ALT,        0},           // held: left and right step sideways
     {RG_KEY_L,      ',',          0},           // sidestep
@@ -32,6 +32,9 @@ static uint8_t sentKey[RG_COUNT(keymap)];
 static uint32_t oldButtons;
 static int64_t optionTime;
 static bool optionAlone;
+static int64_t selectTime;
+static bool selectHeld, looked;
+int64_t qk_menu_time;           // spent in Retro-Go's menus since quake_run() last looked
 
 qboolean qk_yes_no(void);        // menu.c
 extern qboolean scr_modal;       // a question is waiting for its answer
@@ -54,9 +57,56 @@ static void release_all(void)
     }
 }
 
+static void send_key(int i, uint8_t key)
+{
+    if (sentKey[i])
+        Key_Event(sentKey[i], false);
+    sentKey[i] = key;
+    if (key)
+        Key_Event(key, true);
+}
+
+// SELECT let go is the next weapon; held, it turns up and down into looking. The keys are again those of
+// Quake's own default bindings. Walking on levels the view, as it always did.
+static void select_button(uint32_t buttons, bool inGame)
+{
+    bool down = buttons & RG_KEY_SELECT;
+    if (down && !selectHeld && inGame)
+    {
+        selectHeld = true;
+        looked = false;
+        selectTime = rg_system_timer();
+    }
+    if (!selectHeld)
+        return;
+    bool look = down && inGame && rg_system_timer() - selectTime >= LOOK_HOLD_US;
+    for (int i = 0; i < 2; i++) // up and down are the first two of the keymap
+    {
+        uint8_t lookKey = i == 0 ? 'a' : 'z';
+        if (look && (buttons & keymap[i].button) && sentKey[i] != lookKey)
+        {
+            send_key(i, lookKey);
+            looked = true;
+        }
+        else if (!look && sentKey[i] == lookKey)
+            send_key(i, inGame && (buttons & keymap[i].button) ? keymap[i].game : 0);
+    }
+    if (!down)
+    {
+        selectHeld = false;
+        if (inGame && !looked)
+        {
+            Key_Event('/', true);
+            Key_Event('/', false);
+        }
+    }
+}
+
 static void kit_menu(bool options)
 {
     release_all();
+    selectHeld = false;
+    int64_t start = rg_system_timer();
     qk_video_wait();
     if (options)
     {
@@ -70,6 +120,7 @@ static void kit_menu(bool options)
     scr_fullupdate = 0;                                 // the status bar too
     oldButtons = RG_KEY_ALL;                            // what is still held does nothing until let go
     optionAlone = false;
+    qk_menu_time += rg_system_timer() - start;
 }
 
 void Sys_SendKeyEvents(void)
@@ -122,16 +173,12 @@ void Sys_SendKeyEvents(void)
                 key = 'y';
             else if (keymap[i].button == RG_KEY_B && qk_yes_no())
                 key = 'n';
-            sentKey[i] = key;
-            if (key)
-                Key_Event(key, true);
+            send_key(i, key);
         }
         else if (sentKey[i])
-        {
-            Key_Event(sentKey[i], false);
-            sentKey[i] = 0;
-        }
+            send_key(i, 0);
     }
+    select_button(buttons, !inMenu);
 }
 
 void IN_Init(void) {}
