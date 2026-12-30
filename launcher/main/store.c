@@ -10,6 +10,7 @@
 #include <string.h>
 
 #ifdef ESP_PLATFORM
+#include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #endif
@@ -168,6 +169,7 @@ static const char *download(const char *url, const char *path, uint32_t max, con
 {
     const char *error = NULL;
     uint8_t *buffer = NULL;
+    size_t buffer_size = 16 * 1024;
     FILE *fp = NULL;
     uint32_t received = 0;
     int len = 0;
@@ -175,6 +177,11 @@ static const char *download(const char *url, const char *path, uint32_t max, con
 #ifndef STORE_SELFTEST // there it is a cable
     if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
         return "Wi-Fi is not connected.\nSwitch it on under Options > Wi-Fi.";
+#endif
+#ifdef ESP_PLATFORM
+    // 4 KB at a time if 16 would leave the network and the card too little fast memory (as in updater.c)
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < buffer_size + 16 * 1024)
+        buffer_size = 4 * 1024;
 #endif
     rg_gui_draw_message("Connecting...");
     rg_http_req_t *req = rg_network_http_open(url, NULL);
@@ -187,12 +194,12 @@ static const char *download(const char *url, const char *path, uint32_t max, con
         error = "The server answered with an error.\nTry again later.";
     else if (req->content_length > (int)max)
         error = "The file is larger than it should be.";
-    else if (!(buffer = malloc(16 * 1024)))
+    else if (!(buffer = malloc(buffer_size)))
         error = "Out of memory.";
     else if (!(fp = fopen(path, "wb")))
         error = "The card can't be written.";
 
-    while (!error && (len = rg_network_http_read(req, buffer, 16 * 1024)) > 0)
+    while (!error && (len = rg_network_http_read(req, buffer, buffer_size)) > 0)
     {
         received += len;
         if (received > max)
