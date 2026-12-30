@@ -52,7 +52,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Screen link | 40 MHz | 40 MHz, or 80 MHz from MENU > Bench | 80 MHz gives a clean picture on this kit |
 | TF card in SD 1-bit mode | No | Trial in MENU > Bench | The card did not answer; it went back to SPI as designed |
 | Volume steps | 5% | 1% | No result yet |
-| USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | Works: a 10 MB file came back identical. After ejecting, press B to restart |
+| USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | Up to 1.46-lafvin.19.1 a large copy can lose data without an error: compare it, or use a card reader. Repaired in 1.0.20-beta, not yet proven on the kit. After ejecting, press B to restart |
 | USB gamepad for a PC | No | Yes, MENU in the launcher | No result yet |
 | Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | Works, in the game list and in a game |
 | Bluetooth LE game controllers | No | Yes, off until switched on | Switched on, games still run. Untested with a real controller |

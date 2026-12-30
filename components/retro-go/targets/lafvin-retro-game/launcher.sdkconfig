@@ -1,3 +1,5 @@
 # On top of sdkconfig, for the launcher only.
 # Secure connections run in the main task. With 8192 only 1,500 bytes were left after a download (kit, 1.46-lafvin.19.1).
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
+# USB drive mode writes to the card, and starts it again when it must, in this task (usbdrive.c). The default is 4096.
+CONFIG_TINYUSB_TASK_STACK_SIZE=6144
