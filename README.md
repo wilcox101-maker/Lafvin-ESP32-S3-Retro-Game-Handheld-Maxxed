@@ -132,14 +132,14 @@ Needs ESP-IDF 5.3 (built with v5.3.2).
 ## Licence and credit
 
 **Free of charge only: do not sell this firmware, or a device with it installed.** This project's own code is GPL-2.0,
-the same as Retro-Go ([`COPYING`](COPYING)), but some emulators in the image do not allow commercial use: Snes9x (SNES)
-and fMSX (MSX). Every part, its licence and what is
+the same as Retro-Go ([`COPYING`](COPYING)), but Snes9x (SNES) and some of the launcher's pictures do not allow
+commercial use. Every part, its licence and what is
 still open: [`docs/lafvin/licences.md`](docs/lafvin/licences.md).
 
 Retro-Go is by ducalex and its contributors; each emulator keeps its own authors and licence. The LAFVIN board build is by
 `wilcox101-maker`. The arcade boards follow [MAME](https://github.com/mamedev/mame)'s drivers, Game Boy Advance is
 gpSP with pjcau's Xtensa translator, pinball is Andrey Muzychenko's Space Cadet decompilation, Tyrian is OpenTyrian,
-and MP3 decoding is lieff's minimp3; the guides give each source and licence.
+MP3 decoding is lieff's minimp3, and MSX is written for this project; the guides give each source and licence.
 
 No games are included and none will be. ColecoVision games need your own copy of the console's BIOS on the card, as
 `retro-go/bios/coleco.rom`. Console and game names are their owners' trademarks and only say what the
