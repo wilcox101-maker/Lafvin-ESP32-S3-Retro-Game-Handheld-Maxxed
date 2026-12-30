@@ -16,7 +16,7 @@ are fewer than on the kit.
 | Main memory | The 8 MB memory chip in the module |
 | Card | Free and total space, in units of 1,024 like Windows |
 | Largest piece | The largest free piece of fast memory. A task needs its memory in one piece, so this can run out first |
-| Chip | The chip's own temperature sensor. It reads the chip, which is warmer than the room |
+| Chip | The chip's own temperature sensor. It reads the chip, which is warmer than the room. "n/a" if it gives no answer |
 | Speed | The processor's clock |
 | Wi-Fi | Off, connecting, or the signal strength |
 | BT pad | State of the Bluetooth pad support |
@@ -45,7 +45,8 @@ Shut down. Apart from Restart, they are the settings and actions of the other me
   file table, which is up to about 4 MB on a 32 GB card, so that runs in a task of its own while the page says "reading...".
 - Temperature: ESP-IDF's
   [temperature sensor driver](https://docs.espressif.com/projects/esp-idf/en/v5.3.3/esp32s3/api-reference/peripherals/temp_sensor.html)
-  in its -10 to 80 C range (error under 1 C). It is on only while the page is open.
+  in its -10 to 80 C range (error under 1 C). It is on only while the page is open. The driver waits for
+  the sensor without a time limit, so the page first checks, for a few milliseconds, that the sensor answers.
 - App sizes: the image header and its segment headers.
 
 Others with such a page: [Batocera](https://wiki.batocera.org/menu_tree) lists disk usage, temperature and processor;

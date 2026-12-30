@@ -7,9 +7,11 @@
 #ifdef ESP_PLATFORM
 #include <esp_idf_version.h>
 #include <esp_partition.h>
-#include <soc/soc_caps.h>
-#if SOC_TEMP_SENSOR_SUPPORTED && !defined(RG_NO_CHIP_TEMPERATURE) && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
+#if CONFIG_IDF_TARGET_ESP32S3 && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
 #include <driver/temperature_sensor.h>
+#include <freertos/FreeRTOS.h>
+#include <rom/ets_sys.h>
+#include <soc/sens_struct.h>
 #define HAVE_CHIP_TEMPERATURE 1
 #endif
 #endif
@@ -62,6 +64,39 @@ static gui_meter_t *add_meter(const char *label, int64_t used, int64_t total)
         }                                                                                            \
     } while (0)
 
+#ifdef HAVE_CHIP_TEMPERATURE
+extern portMUX_TYPE rtc_spinlock; // ESP-IDF's own lock for this sensor, which Wi-Fi reads too
+
+// Does the sensor finish a measurement? ESP-IDF's driver waits for that without a time limit and with interrupts off
+// (hal/esp32s3/include/hal/temperature_sensor_ll.h), so a sensor that never answers would stop the launcher.
+static bool sensor_answers(void)
+{
+    for (int attempt = 0; attempt < 5; attempt++)
+    {
+        bool ready = false;
+        portENTER_CRITICAL(&rtc_spinlock);
+        SENS.sar_tctrl.tsens_dump_out = 1;
+        for (int us = 0; us < 300 && !(ready = SENS.sar_tctrl.tsens_ready); us += 5)
+            ets_delay_us(5);
+        SENS.sar_tctrl.tsens_dump_out = 0;
+        portEXIT_CRITICAL(&rtc_spinlock);
+        if (ready)
+            return true;
+        rg_task_delay(10);
+    }
+    return false;
+}
+
+static void sensor_close(void)
+{
+    if (!info->sensor)
+        return;
+    temperature_sensor_disable(info->sensor);
+    temperature_sensor_uninstall(info->sensor);
+    info->sensor = NULL;
+}
+#endif
+
 static void collect_status(void)
 {
     const rg_app_t *app = rg_system_get_app();
@@ -89,8 +124,12 @@ static void collect_status(void)
     ADD_FACT("Largest piece", "%d KB", stats.freeBlockInt / 1024); // of the fast memory: a game's task needs one piece
 #ifdef HAVE_CHIP_TEMPERATURE
     float celsius;
+    if (info->sensor && !sensor_answers())
+        sensor_close(); // it isn't asked again while the page is open
     if (info->sensor && temperature_sensor_get_celsius(info->sensor, &celsius) == ESP_OK)
         ADD_FACT("Chip", "%d C", (int)(celsius + 0.5f));
+    else
+        ADD_FACT("Chip", "%s", "n/a");
 #elif !defined(ESP_PLATFORM)
     ADD_FACT("Chip", "%d C", 47);
 #endif
@@ -271,11 +310,7 @@ void sysinfo_run(void (*controls)(void))
         rg_task_delay(100);
     }
 #ifdef HAVE_CHIP_TEMPERATURE
-    if (info->sensor)
-    {
-        temperature_sensor_disable(info->sensor);
-        temperature_sensor_uninstall(info->sensor);
-    }
+    sensor_close();
 #endif
     gui.page = NULL;
     free(info);

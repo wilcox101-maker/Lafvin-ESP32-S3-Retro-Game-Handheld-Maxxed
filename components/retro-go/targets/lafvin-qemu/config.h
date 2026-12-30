@@ -25,6 +25,3 @@
 
 // Built in for its memory use only, as on the kit; never switched on, QEMU has no radio
 #define RG_BLE_GAMEPAD              1
-
-// QEMU has no temperature sensor, and the driver waits for its answer for ever
-#define RG_NO_CHIP_TEMPERATURE      1
