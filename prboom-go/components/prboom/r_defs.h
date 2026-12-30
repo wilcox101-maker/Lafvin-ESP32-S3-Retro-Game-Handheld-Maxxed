@@ -88,13 +88,14 @@ typedef struct
 // Stores things/mobjs.
 //
 
-typedef struct
+typedef struct sector_s
 {
   fixed_t floorheight;
   fixed_t ceilingheight;
   short nexttag,firsttag;  // killough 1/30/98: improves searches for tags.
   int soundtraversed;    // 0 = untraversed, 1,2 = sndlines-1
   mobj_t *soundtarget;   // thing that made a sound (or null)
+  struct sector_s *soundnext; // next sector reached by the same noise (P_NoiseAlert)
   int blockbox[4];       // mapblock bounding box for height changes
   degenmobj_t soundorg;  // origin for any sounds played by the sector
   int validcount;        // if == validcount, already checked
