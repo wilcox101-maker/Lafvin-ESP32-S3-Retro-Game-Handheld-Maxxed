@@ -21,6 +21,7 @@
 static int64_t clock_ms;
 static time_t wall = 1798650000; // 30 December 2026, 17:00 UTC
 static const uint16_t *shown;
+static uint16_t *sent; // what the screen shows: parts are sent on their own
 static uint32_t sound_sum;
 static char *script, *line;
 
@@ -173,6 +174,11 @@ time_t plat_time(void)
     return wall + clock_ms / 1000;
 }
 
+int64_t plat_time_ms(void)
+{
+    return wall * 1000LL + clock_ms;
+}
+
 void plat_set_time(time_t now)
 {
     wall = now - clock_ms / 1000;
@@ -188,9 +194,17 @@ void plat_delay(int ms)
 #endif
 }
 
+void plat_show_part(const uint16_t *screen, int x, int y, int width, int height)
+{
+    if (!sent)
+        shown = sent = plat_alloc(KIT_WIDTH * KIT_HEIGHT * 2);
+    for (int row = y; sent && row < y + height; row++)
+        memcpy(sent + row * KIT_WIDTH + x, screen + row * KIT_WIDTH + x, width * 2);
+}
+
 void plat_show(const uint16_t *screen)
 {
-    shown = screen;
+    plat_show_part(screen, 0, 0, KIT_WIDTH, KIT_HEIGHT);
 }
 
 void plat_light(int percent)

@@ -251,7 +251,7 @@ static void read_lines(int page, bool more)
 
 static void draw_menu(int cursor)
 {
-    begin("KIT TEST", "UP DOWN A: open   B or RESET: to the launcher");
+    begin("KIT TEST", "UP DOWN A: open   B or RESET: exit");
     for (int i = 0; i < PAGES; i++)
     {
         const int y = 34 + i * 21;

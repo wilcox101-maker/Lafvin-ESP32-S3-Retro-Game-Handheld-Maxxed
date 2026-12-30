@@ -22,6 +22,13 @@ time_t plat_time(void)
     return time(NULL); // the chip keeps counting through the restart from the launcher into the app
 }
 
+int64_t plat_time_ms(void)
+{
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    return now.tv_sec * 1000LL + now.tv_usec / 1000;
+}
+
 void plat_set_time(time_t now)
 {
     settimeofday(&(struct timeval){now, 0}, NULL);
@@ -40,6 +47,11 @@ uint32_t plat_buttons(void)
 void plat_show(const uint16_t *screen)
 {
     kit_show(screen, KIT_WIDTH, 0, 0, KIT_WIDTH, KIT_HEIGHT);
+}
+
+void plat_show_part(const uint16_t *screen, int x, int y, int width, int height)
+{
+    kit_show(screen + y * KIT_WIDTH + x, KIT_WIDTH, x, y, width, height);
 }
 
 void plat_light(int percent)
