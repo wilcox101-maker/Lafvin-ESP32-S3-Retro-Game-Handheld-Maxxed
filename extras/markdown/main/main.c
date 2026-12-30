@@ -29,8 +29,8 @@ static const char guide[] =
     "- [ ] Tick this box\n"
     "- [ ] Write a first note\n\n"
     "## Typing\n\n"
-    "Six tiles lie like the arrows, B and A. Press a button for its tile, then a button for the letter. "
-    "Every letter is always the same two presses. MENU has letter keys instead.\n\n"
+    "The arrows move over the letter keys, A types, B deletes. MENU has six tiles instead: they lie like the arrows, "
+    "B and A, and every letter is always the same two presses.\n\n"
     "| Button | Does |\n| --- | --- |\n"
     "| START | space |\n| SELECT | delete |\n| OPTION | take the grey word |\n| OPTION + arrows | move the cursor |\n"
     "| OPTION + A | Markdown shortcuts |\n| MENU | save, undo |\n\n"
@@ -42,7 +42,7 @@ static void load_settings(void)
     char *cfg = card_load(SETTINGS, NULL, 4096);
     set.size = cfg_int(cfg, "size", 1);
     set.color = cfg_int(cfg, "color", 0);
-    typing_grid = cfg_int(cfg, "keys", 0) == 1;
+    typing_grid = cfg_int(cfg, "tiles", 0) != 1; // 1.0 had "keys" here and began with the tiles
     if (set.size < 0 || set.size > 2)
         set.size = 1;
     if (set.color < 0 || set.color >= COLORS)
@@ -53,7 +53,7 @@ static void load_settings(void)
 static void save_settings(void)
 {
     char cfg[64];
-    card_save(SETTINGS, cfg, snprintf(cfg, sizeof(cfg), "size=%d\ncolor=%d\nkeys=%d\n", set.size, set.color, typing_grid));
+    card_save(SETTINGS, cfg, snprintf(cfg, sizeof(cfg), "size=%d\ncolor=%d\ntiles=%d\n", set.size, set.color, !typing_grid));
 }
 
 // ---- Reading ----

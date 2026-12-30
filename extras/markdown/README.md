@@ -4,7 +4,8 @@ Reads and writes Markdown notes in the folder `notes` on the card of the LAFVIN 
 
 ![Reading, a table, ticking a box, a suggested word; the second press, shortcuts, letter keys, the Terminal look](../../docs/lafvin/images/app-markdown.png)
 
-**State:** tested on a PC and in the chip emulator. **Not run on a kit yet.**
+**State:** 1.0 ran on a kit from the card (2026-12-30): reading, colours, shortcuts, saving and opening again. 1.1 begins with the
+letter keys instead of the six tiles; that change is tested on a PC and in the chip emulator only.
 
 ## Reading
 
@@ -16,9 +17,11 @@ Not shown: pictures (their description is), HTML tags, emoji, Chinese, Japanese 
 
 ## Typing
 
-| Button | Six tiles | Letter keys |
+The letter keys come first. MENU changes to the six tiles, and the app remembers it.
+
+| Button | Letter keys | Six tiles |
 |---|---|---|
-| Arrows, B, A | first the tile, then the letter | arrows move, A types, B deletes |
+| Arrows, B, A | arrows move, A types, B deletes | first the tile, then the letter |
 | START | space | space |
 | SELECT | delete | delete |
 | OPTION | take the grey word | take the grey word |
@@ -31,7 +34,7 @@ Shortcuts: heading, bold, italic, to-do, list; under "More" numbered list, quote
 line, today's date, further in and out. Bold, italic, code and strike through go round the word at the cursor, and off again.
 ENTER in a list goes on with the list, and ends it on an empty item. Sentences begin with a capital by themselves.
 
-**Why tiles:** counted over this project's own guides (172,000 characters), a letter takes 2.0 presses with the tiles and 3.9 with
+**Why tiles as well:** counted over this project's own guides (172,000 characters), a letter takes 2.0 presses with the tiles and 3.9 with
 the letter keys. Codes on a few buttons are proven: [H4-Writer](https://www.yorku.ca/mack/uist2011.html) needs 2.3 presses on
 four buttons, and people reached 20 words a minute after ten sessions. How fast these tiles are has not been measured.
 

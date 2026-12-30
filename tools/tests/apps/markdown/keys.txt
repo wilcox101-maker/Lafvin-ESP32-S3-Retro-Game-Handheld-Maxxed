@@ -49,6 +49,13 @@ press UP
 press A
 shot new
 wait 100
+press MENU
+press DOWN
+press DOWN
+press A
+press B
+shot tiles
+wait 100
 press OPTION+A
 shot shortcuts
 wait 100

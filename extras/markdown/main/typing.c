@@ -1,5 +1,6 @@
 // MIT licence, see extras/LICENCE.txt.
-// Why tiles: moving a marker over a keyboard takes 3.9 presses for a character of this project's own Markdown files, the
+// The letter keys come first, the owner's pick after typing with both on a kit (2026-12-30).
+// Why tiles as well: moving a marker over a keyboard takes 3.9 presses for a character of this project's own Markdown files, the
 // tiles take 2.0. Short codes on a few buttons are proven: H4-Writer (MacKenzie, Soukoreff, Helga, 2011,
 // https://www.yorku.ca/mack/uist2011.html) needs 2.3 on four buttons, and people reached 20 words a minute with it.
 #include "typing.h"
@@ -10,7 +11,7 @@
 #define SHIFT   1
 #define SYMBOLS 2
 
-bool typing_grid;
+bool typing_grid = true;
 static bool symbols, shortcuts, option, option_used;
 static int first = -1, shift; // the tile that was pressed; shift 1 for one letter, 2 for all
 static int row = 1, column = 4;

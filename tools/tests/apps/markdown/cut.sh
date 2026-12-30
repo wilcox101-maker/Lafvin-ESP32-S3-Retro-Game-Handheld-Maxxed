@@ -8,9 +8,10 @@ cc -shared -fPIC -o cut.so cut.c -ldl
 SAN= "$HERE/../build.sh" markdown "$PWD/app"
 python3 - <<'P'
 import os
-os.makedirs("base/notes", exist_ok=True); os.makedirs("base/test", exist_ok=True); os.makedirs("base/retro-go/config", exist_ok=True)
+os.makedirs("base/notes", exist_ok=True); os.makedirs("base/test", exist_ok=True); os.makedirs("base/retro-go/config", exist_ok=True); os.makedirs("base/retro-go/app-data", exist_ok=True)
 old = "".join("Line %d of a note that is long enough to be cut.\r\n" % i for i in range(400))
 open("base/notes/long.md", "w", newline="").write(old)
+open("base/retro-go/app-data/markdown.txt", "w").write("tiles=1\n")
 open("old", "w", newline="").write(old); open("new", "w", newline="").write("Ab" + old)
 P
 # Open the only note, type "ab" at its start, wait for the draft, save

@@ -65,6 +65,8 @@ press("B", "B")
 # A new note
 press("UP", "UP", "UP", "UP", "A")
 shot("new")
+press("MENU", "DOWN", "DOWN", "A", "B")  # from the letter keys to the six tiles
+shot("tiles")
 press("OPTION+A")
 shot("shortcuts")
 press("UP")
