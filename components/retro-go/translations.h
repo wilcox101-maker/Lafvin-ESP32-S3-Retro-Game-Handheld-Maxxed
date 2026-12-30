@@ -94,9 +94,9 @@ static const char *translations[][RG_LANG_MAX] =
         [RG_LANG_DE] = "Optionen",
     },
     {
-        [RG_LANG_EN] = "About Retro-Go",
-        [RG_LANG_FR] = "A propos de Retro-go",
-        [RG_LANG_DE] = "Über Retro-Go",
+        [RG_LANG_EN] = "About " RG_PROJECT_NAME,
+        [RG_LANG_FR] = "A propos de " RG_PROJECT_NAME,
+        [RG_LANG_DE] = "Über " RG_PROJECT_NAME,
     },
     {
         [RG_LANG_EN] = "Reset all settings?",
@@ -872,9 +872,9 @@ static const char *translations[][RG_LANG_MAX] =
     },
     // message when no rom
     {
-        [RG_LANG_EN] = "Welcome to Retro-Go!",
-        [RG_LANG_FR] = "Bienvenue sur Retro-Go!",
-        [RG_LANG_DE] = "Wilkommen bei Retro-Go!",
+        [RG_LANG_EN] = "Welcome to " RG_PROJECT_NAME "!",
+        [RG_LANG_FR] = "Bienvenue sur " RG_PROJECT_NAME "!",
+        [RG_LANG_DE] = "Wilkommen bei " RG_PROJECT_NAME "!",
     },
     {
         [RG_LANG_EN] = "Place roms in folder: %s",

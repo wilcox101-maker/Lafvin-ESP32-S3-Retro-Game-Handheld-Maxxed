@@ -81,7 +81,8 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSE
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."""
 
-INTRO = """Licences of the LAFVIN kit firmware
+INTRO = """Licences of Retro-Go ReMaxxed, firmware for the LAFVIN Retro Game Kit
+Based on Retro-Go by ducalex and its contributors: https://github.com/ducalex/retro-go
 
 The image holds several programs with different licences. Some of them may not be used commercially (Snes9x, fMSX, and
 the processor emulators inside SMS Plus and Gwenesis), so do not sell this firmware or a device with it installed.
@@ -91,7 +92,7 @@ at the tag or commit the image was built from. Built with ESP-IDF v5.3.2 (https:
 What goes where: docs/lafvin/licences.md in that repository.
 
 Changed files are marked in each part's README or in the repository's history. There is no warranty.
-Not connected with LAFVIN, Retro-Go or any console or game maker; their names are their owners' trademarks and only
+Not connected with LAFVIN, the Retro-Go project, My Arcade's Gamestation Retro Go or any console or game maker; their names are their owners' trademarks and only
 say what the firmware runs on or works with.
 """
 

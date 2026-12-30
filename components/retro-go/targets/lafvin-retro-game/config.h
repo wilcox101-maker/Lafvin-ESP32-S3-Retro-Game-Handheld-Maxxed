@@ -11,8 +11,10 @@
 
 #define RG_TARGET_NAME             "LAFVIN-RETRO-GAME"
 
-#define RG_PROJECT_NAME            "Retro-Go (LAFVIN kit)"
-#define RG_PROJECT_CREDITS         "Retro-Go: ducalex\nLAFVIN kit build: wilcox101-maker\n"
+#define RG_PROJECT_NAME_SUFFIX     "ReMaxxed"
+#define RG_PROJECT_NAME            "Retro-Go " RG_PROJECT_NAME_SUFFIX
+#define RG_PROJECT_CREDITS         "Based on Retro-Go\nby ducalex.\n\nReMaxxed for LAFVIN kits\nby wilcox101-maker.\n\nNot connected with other\nproducts of a similar\nname."
+#define RG_PROJECT_CREDITS_ITEM    1   // show them in the About menu
 
 // Updates come from this fork's own releases, never upstream's (those are not built for this kit).
 // The launcher downloads a .img to the card, or takes one already there, and the "updater" app
@@ -21,6 +23,7 @@
 #define RG_UPDATER_GITHUB_RELEASES  "https://api.github.com/repos/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/releases?per_page=10"
 #define RG_UPDATER_APPLICATION      "updater"
 #define RG_UPDATER_DOWNLOAD_LOCATION RG_STORAGE_ROOT "/retro-go/firmware"
+// Kits in use only accept this target name, and look for releases at the address above: never change either.
 #define RG_UPDATER_TARGET           "lafvin-retro-game"
 #define RG_PROJECT_WEBSITE          "github.com/wilcox101-maker"
 

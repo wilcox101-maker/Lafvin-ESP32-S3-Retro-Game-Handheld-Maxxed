@@ -146,7 +146,7 @@ Built here with ESP-IDF v5.3.2. Back up the stock firmware first, then write the
 port marked COM:
 
     esptool --chip esp32s3 --port COM5 read-flash 0 0x1000000 lafvin-stock-backup.bin
-    esptool --chip esp32s3 --port COM5 write-flash 0x0 retro-go_1.46-lafvin.1_lafvin-retro-game.img
+    esptool --chip esp32s3 --port COM5 write-flash 0x0 retro-go-remaxxed_1.46-lafvin.20_lafvin-retro-game.img
 
 To go back: `write-flash 0x0 lafvin-stock-backup.bin`. Games and saves are on the TF card and are not touched.
 

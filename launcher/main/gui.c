@@ -720,13 +720,17 @@ static void draw_terminal(tab_t *tab)
     }
     else
     {
-        term_text(cw, y, "RETRO-GO", magenta, black);
+        term_text(cw, y, RG_PROJECT_NAME, magenta, black);
         y += ch;
     }
 
     memset(rule, '=', cols);
     rule[cols] = 0;
     term_text(0, y, rule, grey, black);
+#ifdef RG_PROJECT_NAME_SUFFIX
+    if (y > 2 * ch) // the banner only says RETRO-GO
+        term_text(cw * (cols - (int)strlen(RG_PROJECT_NAME_SUFFIX) - 2), y, " " RG_PROJECT_NAME_SUFFIX " ", magenta, black);
+#endif
     y += ch;
 
     // Systems as a row of tabs with their full names: the open one in brackets, then those that fit whole
@@ -1320,7 +1324,7 @@ void gui_draw_picture_bar(rg_surface_t *picture, const char *title, const char *
 // Any key ends it; the key does nothing else. Auto sleep still counts from the last key.
 void gui_screensaver(void)
 {
-    static const char *const word = "RETRO-GO";
+    static const char *const word = RG_PROJECT_NAME;
     const int W = gui.width, H = gui.height;
     const int64_t started = rg_input_get_last_activity();
     int x = W / 4, y = H / 4, dx = 2, dy = 1, frame = 0, tint = 0;
@@ -1344,7 +1348,7 @@ void gui_screensaver(void)
             static const rg_color_t tints[6] = {RGB565(255, 85, 255), RGB565(85, 255, 255), RGB565(255, 255, 85),
                                                 RGB565(85, 255, 85), C_WHITE, RGB565(255, 85, 85)};
             rg_gui_draw_rect(0, 0, W, H, 0, 0, C_BLACK);
-            rg_gui_draw_text(x, y, 0, "> RETRO-GO_", tints[tint % 6], C_BLACK, 0);
+            rg_gui_draw_text(x, y, 0, "> " RG_PROJECT_NAME "_", tints[tint % 6], C_BLACK, 0);
         }
         else
         {
