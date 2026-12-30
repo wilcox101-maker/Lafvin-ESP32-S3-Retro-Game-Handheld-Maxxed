@@ -185,7 +185,7 @@ void usbpad_run(void)
     if (!rg_gui_confirm(_("USB gamepad"),
             "The console becomes a gamepad for a PC.\n"
             "Use the port marked USB, not UART.\n"
-            "Hold MENU for two seconds to leave.\n\nStart?", true))
+            "Hold MENU for two seconds to exit.\n\nStart?", true))
         return;
 
     const tinyusb_config_t usb_config = {
@@ -209,8 +209,8 @@ void usbpad_run(void)
         if (connected != shown)
         {
             rg_display_clear(C_BLACK);
-            rg_gui_draw_message(connected ? "USB gamepad\n\nConnected.\n\nHold MENU to leave"
-                                          : "USB gamepad\n\nWaiting for a PC on the USB port...\n\nHold MENU to leave");
+            rg_gui_draw_message(connected ? "USB gamepad\n\nConnected.\n\nHold MENU to exit"
+                                          : "USB gamepad\n\nWaiting for a PC on the USB port...\n\nHold MENU to exit");
             shown = connected;
         }
 
@@ -263,7 +263,7 @@ void usbdrive_run(void)
     if (!rg_gui_confirm(_("USB drive mode"),
             "The card will show up on your PC as a drive.\n"
             "Use the port marked USB, not UART.\n"
-            "The console restarts when you leave.\n\nStart?", true))
+            "The console restarts when you exit.\n\nStart?", true))
         return;
 
 #ifdef RG_ENABLE_NETWORKING
@@ -311,11 +311,11 @@ void usbdrive_run(void)
         {
             rg_display_clear(C_BLACK);
             if (connected)
-                rg_gui_draw_message("USB drive mode\n\nConnected. Copy your files, then\neject the drive on the PC.\n\nB: leave without ejecting");
+                rg_gui_draw_message("USB drive mode\n\nConnected. Copy your files, then\neject the drive on the PC.\n\nB: exit without ejecting");
             else if (was_connected) // "Safely remove" in Windows looks just like a sleeping PC or a pulled cable
                 rg_gui_draw_message("USB drive mode\n\nThe PC let go of the card.\nIf you ejected the drive,\nyou are done.\n\nB: restart the console");
             else
-                rg_gui_draw_message("USB drive mode\n\nMove the cable to the\nsocket marked USB, not UART.\n\nWaiting for a PC...\n\nB: leave");
+                rg_gui_draw_message("USB drive mode\n\nMove the cable to the\nsocket marked USB, not UART.\n\nWaiting for a PC...\n\nB: exit");
             was_connected |= connected;
             shown = connected;
         }
@@ -331,7 +331,7 @@ void usbdrive_run(void)
         {
             rg_input_wait_for_key(RG_KEY_ANY, false, 2000);
             if (!(tud_mounted() && !tud_suspended()) || rg_gui_confirm(_("USB drive mode"),
-                    "The PC has not ejected the drive.\nLeaving now can lose files\nthat are still being written.\n\nLeave anyway?", false))
+                    "The PC has not ejected the drive.\nExiting now can lose files\nthat are still being written.\n\nExit anyway?", false))
                 break;
             shown = -1;
         }
