@@ -1,5 +1,6 @@
 // Loads a picture file and makes it fit the screen. Each screen pixel becomes the average of the picture's pixels that fall
-// on it. JPEG files are decoded block by block, so a large photo needs no more memory than a small one.
+// on it. JPEG files are decoded block by block and PNG files line by line, so a large picture needs little more memory
+// than a small one.
 #include <lodepng.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -8,6 +9,15 @@
 
 #include "picture.h"
 #include "tjpgd.h"
+
+#ifdef ESP_PLATFORM
+#include <esp_idf_version.h>
+#endif
+#if defined(ESP_PLATFORM) && ESP_IDF_VERSION_MAJOR < 5
+#include <rom/miniz.h>
+#else
+#include <miniz.h>
+#endif
 
 typedef struct
 {
@@ -27,11 +37,12 @@ typedef struct
 #define WORK_SIZE (12 * 1024) // the JPEG decoder's working memory
 
 static const char *NO_MEMORY = "Not enough memory";
+static const char *DAMAGED = "The file is damaged";
 
 static const char *fit_open(fit_t *fit, int source_width, int source_height, int width, int height)
 {
     if (source_width < 1 || source_height < 1 || source_width > 65535 || source_height > 65535)
-        return "The file is damaged";
+        return DAMAGED;
     if (fit->turn >= 5) // these swap width and height
     {
         const int temp = width;
@@ -179,7 +190,7 @@ static const char *load_jpeg(FILE *fp, fit_t *fit, int width, int height)
     const JRESULT result = jd_prepare(&jd, read_source, work, WORK_SIZE, fp);
     const char *reason = result == JDR_OK ? fit_open(fit, jd.width, jd.height, width, height)
                          : result == JDR_FMT3 ? "This kind of JPEG can't be shown.\nSave it as a baseline JPEG."
-                                              : "The file is damaged";
+                                              : DAMAGED;
     if (reason)
     {
         free(work);
@@ -222,53 +233,186 @@ done:
     return NULL;
 }
 
-static const char *load_png(FILE *fp, fit_t *fit, int width, int height)
+static inline void fit_add_row(const fit_t *fit, int y, const uint8_t *rgba)
+{
+    cell_t *row = fit_row(fit, y);
+    for (int x = 0; x < fit->source_width; x++, rgba += 4)
+    {
+        const int solid = rgba[3]; // see-through parts go to black
+        fit_add(&row[fit->columns[x]], rgba[0] * solid / 255, rgba[1] * solid / 255, rgba[2] * solid / 255);
+    }
+}
+
+// An interlaced file comes as seven pictures, one after the other: LodePNG sorts them out, in memory
+static const char *load_png_whole(FILE *fp, fit_t *fit)
 {
     uint8_t *data = NULL, *image = NULL;
-    unsigned w = 0, h = 0;
-    const char *reason = NO_MEMORY;
-    LodePNGState state;
+    unsigned w = 0, h = 0, error = 83;
 
+    if ((int64_t)fit->source_width * fit->source_height > 1000000) // 4 MB, and LodePNG needs it twice
+        return "The picture is too large.\nInterlaced PNG: up to 1 million pixels.";
     fseek(fp, 0, SEEK_END);
     const long size = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    lodepng_state_init(&state);
-    if (size <= 0 || !(data = malloc(size)))
-        goto done;
-    reason = "The file is damaged";
-    if (fread(data, 1, size, fp) != (size_t)size || lodepng_inspect(&w, &h, &state, data, size) != 0)
-        goto done;
-    if ((uint64_t)w * h > 1000000) // unlike a JPEG it has to fit in memory whole, twice: 6 to 8 MB
-    {
-        reason = "The picture is too large.\nPNG: up to 1 million pixels.";
-        goto done;
-    }
-    const bool alpha = lodepng_can_have_alpha(&state.info_png.color);
-    const int bytes = alpha ? 4 : 3;
-    const unsigned error = lodepng_decode_memory(&image, &w, &h, data, size, alpha ? LCT_RGBA : LCT_RGB, 8);
-    if (error)
-    {
-        reason = error == 83 ? NO_MEMORY : reason;
-        goto done;
-    }
+    if (size > 0 && (data = malloc(size)))
+        error = fread(data, 1, size, fp) == (size_t)size ? lodepng_decode32(&image, &w, &h, data, size) : 1;
     free(data);
-    data = NULL;
+    if (!error)
+    {
+        for (unsigned y = 0; y < h; y++)
+            fit_add_row(fit, y, image + (size_t)y * w * 4);
+    }
+    free(image);
+    return error == 83 ? NO_MEMORY : error ? DAMAGED : NULL;
+}
+
+// PNG specification, filter method 0. left: bytes to the same part of the pixel before.
+static bool unfilter(int type, uint8_t *line, const uint8_t *above, size_t length, size_t left)
+{
+    switch (type)
+    {
+        case 0:
+            return true;
+        case 1:
+            for (size_t i = left; i < length; i++)
+                line[i] += line[i - left];
+            return true;
+        case 2:
+            for (size_t i = 0; i < length; i++)
+                line[i] += above[i];
+            return true;
+        case 3:
+            for (size_t i = 0; i < length; i++)
+                line[i] += ((i < left ? 0 : line[i - left]) + above[i]) >> 1;
+            return true;
+        case 4:
+            for (size_t i = 0; i < length; i++)
+            {
+                const int a = i < left ? 0 : line[i - left], b = above[i], c = i < left ? 0 : above[i - left];
+                const int pa = abs(b - c), pb = abs(a - c), pc = abs(a + b - 2 * c);
+                line[i] += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+            }
+            return true;
+    }
+    return false;
+}
+
+// Unpacks and shrinks the picture line by line, so that its height doesn't matter for the memory
+static const char *load_png(FILE *fp, fit_t *fit, int width, int height)
+{
+    enum { INPUT = 8192, CHUNK = 12 + 256 * 3 }; // CHUNK: the largest palette with its head and checksum
+    const char *reason = DAMAGED;
+    uint8_t *input = malloc(INPUT), *dict = malloc(TINFL_LZ_DICT_SIZE), *lines = NULL, *rgba = NULL;
+    tinfl_decompressor *inflator = malloc(sizeof(tinfl_decompressor));
+    const LodePNGColorMode to = {.colortype = LCT_RGBA, .bitdepth = 8};
+    LodePNGState state;
+    unsigned w = 0, h = 0;
+    uint32_t left_in_chunk = 0;
+
+    lodepng_state_init(&state);
+    if (!input || !dict || !inflator)
+    {
+        reason = NO_MEMORY;
+        goto done;
+    }
+    fseek(fp, 0, SEEK_SET);
+    if (fread(input, 1, 33, fp) != 33 || lodepng_inspect(&w, &h, &state, input, 33) != 0)
+        goto done;
     if ((reason = fit_open(fit, w, h, width, height)))
         goto done;
-    const uint8_t *p = image;
-    for (unsigned y = 0; y < h; y++)
+    if (state.info_png.interlace_method)
     {
-        cell_t *row = fit_row(fit, y);
-        for (unsigned x = 0; x < w; x++, p += bytes)
+        reason = load_png_whole(fp, fit);
+        goto done;
+    }
+
+    // The colours come before the picture
+    reason = DAMAGED;
+    LodePNGColorMode *from = &state.info_png.color;
+    while (true)
+    {
+        if (fread(input, 1, 8, fp) != 8)
+            goto done;
+        left_in_chunk = lodepng_chunk_length(input);
+        if (lodepng_chunk_type_equals(input, "IDAT"))
+            break;
+        if (left_in_chunk > INT32_MAX - 4 || lodepng_chunk_type_equals(input, "IEND"))
+            goto done;
+        if (lodepng_chunk_type_equals(input, "PLTE") || lodepng_chunk_type_equals(input, "tRNS"))
         {
-            const int solid = alpha ? p[3] : 255; // see-through parts go to black
-            fit_add(&row[fit->columns[x]], p[0] * solid / 255, p[1] * solid / 255, p[2] * solid / 255);
+            if (left_in_chunk + 12 > CHUNK || fread(input + 8, 1, left_in_chunk + 4, fp) != left_in_chunk + 4 ||
+                lodepng_inspect_chunk(&state, 0, input, left_in_chunk + 12) != 0)
+                goto done;
         }
+        else if (fseek(fp, left_in_chunk + 4, SEEK_CUR) != 0)
+            goto done;
+    }
+    if (from->colortype == LCT_PALETTE && !from->palettesize)
+        goto done;
+
+    const size_t bpp = lodepng_get_bpp(from), length = (w * bpp + 7) / 8;
+    lines = calloc(2, length + 1); // each with its filter type in front
+    rgba = malloc(w * 4);
+    if (!lines || !rgba)
+    {
+        reason = NO_MEMORY;
+        goto done;
+    }
+
+    reason = NULL; // from here on, show what there is
+    uint8_t *line = lines, *above = lines + length + 1;
+    size_t in_pos = 0, in_size = 0, dict_pos = 0, filled = 0;
+    unsigned y = 0;
+    bool more = true;
+    tinfl_status status = TINFL_STATUS_NEEDS_MORE_INPUT;
+    tinfl_init(inflator);
+    while (y < h)
+    {
+        if (in_pos == in_size && more)
+        {
+            while (left_in_chunk == 0 && more) // the next part, after this one's checksum
+            {
+                uint8_t head[12];
+                more = fread(head, 1, 12, fp) == 12 && lodepng_chunk_type_equals(head + 4, "IDAT");
+                left_in_chunk = more ? lodepng_chunk_length(head + 4) : 0;
+            }
+            in_pos = 0;
+            in_size = more ? fread(input, 1, left_in_chunk < INPUT ? left_in_chunk : INPUT, fp) : 0;
+            left_in_chunk -= in_size;
+            more = in_size > 0;
+        }
+        size_t taken = in_size - in_pos, made = TINFL_LZ_DICT_SIZE - dict_pos;
+        status = tinfl_decompress(inflator, input + in_pos, &taken, dict, dict + dict_pos, &made,
+                                  TINFL_FLAG_PARSE_ZLIB_HEADER | (more ? TINFL_FLAG_HAS_MORE_INPUT : 0));
+        in_pos += taken;
+        for (size_t pos = dict_pos, end = dict_pos + made; pos < end && y < h;)
+        {
+            const size_t part = end - pos < length + 1 - filled ? end - pos : length + 1 - filled;
+            memcpy(line + filled, dict + pos, part);
+            pos += part;
+            filled += part;
+            if (filled <= length)
+                break;
+            if (!unfilter(line[0], line + 1, above + 1, length, bpp < 8 ? 1 : bpp / 8) ||
+                lodepng_convert(rgba, line + 1, &to, from, w, 1) != 0)
+                goto done;
+            fit_add_row(fit, y++, rgba);
+            uint8_t *temp = line;
+            line = above;
+            above = temp;
+            filled = 0;
+        }
+        dict_pos = (dict_pos + made) & (TINFL_LZ_DICT_SIZE - 1);
+        if (status <= TINFL_STATUS_DONE || (status == TINFL_STATUS_NEEDS_MORE_INPUT && !more))
+            break;
     }
 done:
     lodepng_state_cleanup(&state);
-    free(image);
-    free(data);
+    free(inflator);
+    free(input);
+    free(dict);
+    free(lines);
+    free(rgba);
     return reason;
 }
 
