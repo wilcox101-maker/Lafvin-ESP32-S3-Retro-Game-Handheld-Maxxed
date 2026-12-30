@@ -17,8 +17,6 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=app_main")
 # rg_display and rg_audio benefit from higher optimization (which of -O2 or -O3 is better depends...)
 
 component_compile_options(
-    -DLODEPNG_NO_COMPILE_ANCILLARY_CHUNKS
-    -DLODEPNG_NO_COMPILE_ERROR_TEXT
     -Os
     -Wno-unused-function
 )

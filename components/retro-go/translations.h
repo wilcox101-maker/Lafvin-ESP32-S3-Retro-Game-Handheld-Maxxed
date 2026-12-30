@@ -901,6 +901,11 @@ static const char *translations[][RG_LANG_MAX] =
         [RG_LANG_FR] = "Fichier non présent",
         [RG_LANG_DE] = "Datei nicht gefunden",
     },
+    {
+        [RG_LANG_EN] = "Game did not start",
+        [RG_LANG_FR] = "Le jeu n'a pas démarré",
+        [RG_LANG_DE] = "Spiel nicht gestartet",
+    },
 
     // rom options
     {

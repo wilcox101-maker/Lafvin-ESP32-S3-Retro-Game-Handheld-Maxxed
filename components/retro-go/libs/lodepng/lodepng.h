@@ -26,6 +26,15 @@ freely, subject to the following restrictions:
 #ifndef LODEPNG_H
 #define LODEPNG_H
 
+/*Retro-Go: set here and not on the compiler's command line, because these change the size of the structs below:
+lodepng.c and everything that includes this file must agree on them*/
+#ifndef LODEPNG_NO_COMPILE_ANCILLARY_CHUNKS
+#define LODEPNG_NO_COMPILE_ANCILLARY_CHUNKS
+#endif
+#ifndef LODEPNG_NO_COMPILE_ERROR_TEXT
+#define LODEPNG_NO_COMPILE_ERROR_TEXT
+#endif
+
 #include <string.h> /*for size_t*/
 
 extern const char* LODEPNG_VERSION_STRING;
