@@ -99,6 +99,21 @@ static bool reset_handler(bool hard)
     return true;
 }
 
+static bool save_state_handler(const char *filename)
+{
+    return pin_save_state(filename);
+}
+
+static bool load_state_handler(const char *filename)
+{
+    int result = pin_load_state(filename);
+    if (result == PIN_LOAD_OTHER)
+        rg_gui_alert(_("Load"), _("This save is from another table or firmware version."));
+    else if (result == PIN_LOAD_DAMAGED)
+        rg_gui_alert(_("Load"), _("The save file is damaged."));
+    return result == PIN_LOAD_DONE;
+}
+
 static bool screenshot_handler(const char *filename, int width, int height)
 {
     return rg_surface_save_image_file(currentUpdate, filename, width, height);
@@ -107,6 +122,8 @@ static bool screenshot_handler(const char *filename, int width, int height)
 void pinball_main(void)
 {
     const rg_handlers_t handlers = {
+        .loadState = &load_state_handler,
+        .saveState = &save_state_handler,
         .reset = &reset_handler,
         .screenshot = &screenshot_handler,
         .event = &event_handler,
@@ -129,6 +146,9 @@ void pinball_main(void)
             (int)(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM) / 1024));
     pin_music_enable(rg_settings_get_number(NS_APP, SETTING_MUSIC, 1));
     scores_load();
+
+    if (app->bootFlags & RG_BOOT_RESUME)
+        rg_emu_load_state(app->saveSlot);
 
     rg_system_set_tick_rate(60);
     app->frameskip = 0;

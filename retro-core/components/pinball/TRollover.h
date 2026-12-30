@@ -7,6 +7,7 @@ class TRollover :
 protected:
 	TRollover(TPinballTable* table, int groupIndex, bool createWall);
 public:
+	void Fields(class saved_state& s) override;
 	TRollover(TPinballTable* table, int groupIndex);
 	~TRollover() override = default;
 	int Message(int code, float value) override;

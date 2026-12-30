@@ -5,6 +5,7 @@ class TBlocker :
 	public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TBlocker(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 

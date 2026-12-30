@@ -49,6 +49,7 @@ public:
 class TAccelerator : public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TAccelerator(TPinballTable* table, int groupIndex);
 	void Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef,
 	               TEdgeSegment* edge) override;
@@ -63,6 +64,7 @@ public:
 class TDiverter : public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TDiverter(TPinballTable* table, int groupIndex);
 	void Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef,
 	               TEdgeSegment* edge) override;
@@ -78,6 +80,7 @@ public:
 class TStateBlocker : public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TStateBlocker(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 	void SetState(int state);
@@ -97,6 +100,7 @@ public:
 class TMagnet : public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TMagnet(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 	void Collision(TBall* ball, vector_type* nextPosition, vector_type* direction, float coef,
@@ -113,6 +117,7 @@ public:
 class TLightSweep : public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TLightSweep(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 	void Stop();

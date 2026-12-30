@@ -7,6 +7,7 @@ class TFlipper :
 	public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TFlipper(TPinballTable* table, int groupIndex);
 	~TFlipper() override;
 	int Message(int code, float value) override;

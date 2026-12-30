@@ -25,6 +25,7 @@ struct score_struct_super
 class TPinballTable : public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TPinballTable();
 	~TPinballTable() override;
 	TPinballComponent* find_component(LPCSTR componentName);

@@ -76,6 +76,7 @@ namespace ft_rules
 class control
 {
 public:
+	static void Fields(class saved_state& s);
 	static TPinballTable* TableG;
 	static component_info score_components[88];
 	static component_tag_base* simple_components[145];
