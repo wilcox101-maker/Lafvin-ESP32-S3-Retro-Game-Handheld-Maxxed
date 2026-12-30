@@ -5,6 +5,7 @@ class TTimer :
 	public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TTimer(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 	static void TimerExpired(int timerId, void* caller);

@@ -11,6 +11,7 @@ class TBumper :
 	public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TBumper(TPinballTable* table, int groupIndex);
 	~TBumper() override = default;
 	int Message(int code, float value) override;

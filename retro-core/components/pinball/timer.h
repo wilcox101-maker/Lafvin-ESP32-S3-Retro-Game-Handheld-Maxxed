@@ -12,6 +12,7 @@ struct timer_struct
 class timer
 {
 public:
+	static void Fields(class saved_state& s);
 	static int init(int count);
 	static void uninit();
 	static int kill(int timerId);

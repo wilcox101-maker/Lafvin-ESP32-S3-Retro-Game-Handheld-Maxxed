@@ -7,6 +7,7 @@ class TTextBox :
 	public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	int OffsetX;
 	int OffsetY;
 	int Width;
@@ -24,6 +25,9 @@ public:
 	// "picture": the text is drawn with the table's picture font (Full Tilt!'s other tables)
 	void Display(const char* text, float time, bool picture = false);
 	void Draw();
+	void Erase();
+	void Paint();
+	void Repaint();
 
 	static void TimerExpired(int timerId, void* tb);
 };

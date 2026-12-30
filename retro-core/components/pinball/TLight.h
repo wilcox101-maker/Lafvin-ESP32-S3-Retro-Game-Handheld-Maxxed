@@ -30,6 +30,7 @@ class TLight :
 	public TPinballComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TLight(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 	void Reset();

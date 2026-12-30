@@ -5,6 +5,7 @@ class TSoloTarget :
 	public TCollisionComponent
 {
 public:
+	void Fields(class saved_state& s) override;
 	TSoloTarget(TPinballTable* table, int groupIndex);
 	int Message(int code, float value) override;
 	void put_scoring(int index, int score) override;

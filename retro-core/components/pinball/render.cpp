@@ -134,6 +134,21 @@ void render::update()
 	dirty_list.clear();
 }
 
+void render::paint_everything()
+{
+	dirty_list.clear();
+	if (surround::picture)
+		gdrv::copy_bitmap(vscreen, vscreen->Width, vscreen->Height, 0, 0, surround::picture, 0, 0);
+	zdrv::fill(zscreen, zscreen->Width, zscreen->Height, 0, 0, 0xFFFF);
+	for (auto sprite : sprite_list)
+	{
+		auto kept = sprite->DirtyRect;
+		if (maths::rectangle_clip(&sprite->BmpRect, &vscreen_rect, &sprite->DirtyRect))
+			repaint(sprite);
+		sprite->DirtyRect = kept;
+	}
+}
+
 void render::sprite_modified(render_sprite_type_struct* sprite)
 {
 	if (sprite->VisualType != VisualTypes::Ball && dirty_list.size() < 999)
@@ -319,10 +334,10 @@ void render::repaint(struct render_sprite_type_struct* sprite)
 }
 
 
-void render::paint_balls()
+void render::paint_balls(bool sort)
 {
-	// Sort ball sprites by depth
-	for (auto i = 0u; i < ball_list.size(); i++)
+	// Sort ball sprites by depth. Not for a loaded game: it is in order, and a second pass can change that
+	for (auto i = 0u; sort && i < ball_list.size(); i++)
 	{
 		for (auto j = i; j < ball_list.size() / 2; ++j)
 		{
