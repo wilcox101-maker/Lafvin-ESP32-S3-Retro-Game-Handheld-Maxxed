@@ -13,8 +13,8 @@ export OUT=${OUT:-/tmp/recovery-qemu}
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../.." && pwd); mkdir -p "$OUT"; BAD=0
 
 build() { # name version [crash after seconds]
-    sed -i '/CRASHTEST/d' base.cmake
-    [ -z "$3" ] || sed -i "s/^macro(rg_setup_compile_options)/&\n    component_compile_options(-DCRASHTEST=$3)/" base.cmake
+    sed -i '/#define CRASHTEST/d' components/retro-go/rg_system.h
+    [ -z "$3" ] || sed -i "s/^#pragma once/&\n#define CRASHTEST $3/" components/retro-go/rg_system.h
     for app in launcher updater retro-core; do # in QEMU the hardware's sums are not to be trusted (store_qemu.sh)
         printf 'CONFIG_MBEDTLS_HARDWARE_SHA=n\nCONFIG_MBEDTLS_HARDWARE_MPI=n\nCONFIG_MBEDTLS_HARDWARE_AES=n\n' > $app/sdkconfig
     done

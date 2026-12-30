@@ -687,7 +687,7 @@ static void retro_loop(void)
             else if (classic && (joystick & (RG_KEY_LEFT|RG_KEY_RIGHT))) {
                 change_tab = (joystick & RG_KEY_LEFT) ? -1 : 1;
             }
-            else if (joystick == RG_KEY_A) {
+            else if (joystick == RG_KEY_A || (joystick == RG_KEY_RIGHT && gui_find_tab(gui.selected_tab, 1, false) == gui.selected_tab)) {
                 // A group of one opens at once
                 if (classic || gui.pick_system || gui_find_tab(gui.selected_tab, 1, false) == gui.selected_tab)
                     gui.browse = true;

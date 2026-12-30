@@ -1,6 +1,6 @@
 # Apps page: extra apps from outside the firmware
 
-The Apps tab, in the group Extras, lists programs that are not part of this firmware. Each is a program of its own, with
+The Apps page lists programs that are not part of this firmware. Each is a program of its own, with
 its own licence and source. The kit downloads one only when you choose it, and you can remove it again.
 
 ![The Apps page in Classic, Side wheel, Terminal and Neon grid](images/apps-page.png)

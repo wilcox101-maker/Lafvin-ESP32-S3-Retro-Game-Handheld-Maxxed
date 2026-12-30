@@ -115,7 +115,7 @@ typedef enum {
     GROUP_COMPUTERS,
     GROUP_PORTS,
     GROUP_MEDIA,
-    GROUP_EXTRAS,
+    GROUP_APPS,
     GROUP_COUNT,
 } tab_group_t;
 

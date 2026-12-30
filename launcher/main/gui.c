@@ -95,7 +95,7 @@ static const struct {const char *name; tab_group_t group;} tab_groups[] = {
     {"pictures", GROUP_MEDIA},
     {"radio",    GROUP_MEDIA},
     {"browser",  GROUP_MEDIA},
-    {"apps",     GROUP_EXTRAS},
+    {"apps",     GROUP_APPS},
 };
 
 static int tab_rank(const char *name)
@@ -121,7 +121,7 @@ const char *gui_get_group_name(tab_group_t group)
         case GROUP_COMPUTERS: return "Computers";
         case GROUP_PORTS:     return "Ports";
         case GROUP_MEDIA:     return "Media";
-        case GROUP_EXTRAS:    return "Extras";
+        case GROUP_APPS:      return "Apps";
         default:              return "";
     }
 }
@@ -1069,6 +1069,13 @@ static void draw_systems(tab_t *current)
     }
 
     const int height = H - foot - 2 - top;
+    // A group of one has nothing to choose: it opens from the left, and isn't listed again when it has the group's name
+    const bool alone = systems_count == 1;
+    if (alone)
+        gui.pick_system = false;
+    if (alone && strcmp(current->desc, gui_get_group_name(current->group)) == 0)
+        systems_count = 0;
+
     // All groups at once: draw_name takes a smaller font if the user's is too tall for that
     const int step = RG_MAX(terminal ? line : 9, RG_MIN(line + 6, height / GROUP_COUNT));
     const int rows = RG_MAX(height / step, 1);
@@ -1095,7 +1102,7 @@ static void draw_systems(tab_t *current)
         }
     }
 
-    const char *hints = gui.pick_system ? "A open  B groups  UP/DOWN system" : "A choose  UP/DOWN group";
+    const char *hints = gui.pick_system ? "A open  B groups  UP/DOWN system" : alone ? "A open  UP/DOWN group" : "A choose  UP/DOWN group";
     rg_gui_draw_text(terminal ? 0 : 6, H - foot + 3, W - 6, hints, hint, foot_back, flags);
     if (terminal)
         rg_gui_use_font(user_font);
@@ -1156,8 +1163,9 @@ void gui_redraw(void)
             draw_name(LOGO_WIDTH + 12, (gui.height + HEADER_HEIGHT) / 2 - 16, gui.width - LOGO_WIDTH - 16, 18, tab->desc,
                       gui.theme->foreground, C_NONE, C_TRANSPARENT, false, 0);
         // The group stands above the system: UP and DOWN go to the next group, LEFT and RIGHT to the next system
-        rg_gui_draw_text(LOGO_WIDTH + 12, (gui.height - HEADER_HEIGHT) / 2 - 18, 0, gui_get_group_name(tab->group),
-                         gui.theme->foreground, C_TRANSPARENT, 0);
+        if (strcmp(tab->desc, gui_get_group_name(tab->group)) != 0)
+            rg_gui_draw_text(LOGO_WIDTH + 12, (gui.height - HEADER_HEIGHT) / 2 - 18, 0, gui_get_group_name(tab->group),
+                             gui.theme->foreground, C_TRANSPARENT, 0);
         // gui_draw_tab_indicator();
     }
 
