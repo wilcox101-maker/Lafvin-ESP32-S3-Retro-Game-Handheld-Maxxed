@@ -16,10 +16,11 @@ the kit holds one copy of every save on one card.
 
 ## Desk clock
 
-![Clock, alarm, timer, stopwatch, a ringing alarm and setting the time](images/app-desk-clock.png)
+![The three faces, alarm, timer, stopwatch, a ringing alarm, the clock alone and setting the time](images/app-desk-clock.png)
 
 START goes to the next page: clock, alarm, timer, stopwatch. The clock has 12 or 24 hours and can dim itself from 22:00
-to 7:00. The alarm has three sounds and five more minutes on A.
+to 7:00. OPTION changes its face: digits, analog or 7 segments. The alarm has three sounds and five more minutes on A;
+the timer rings with the sound and loudness chosen there.
 
 - **The alarm and the timer ring only while the app is open.** The kit can't wake itself from the launcher or a game.
 - The kit has no clock chip that runs while it is off. The time is the launcher's, set by Wi-Fi; without Wi-Fi, set it by
@@ -27,10 +28,10 @@ to 7:00. The alarm has three sounds and five more minutes on A.
 
 ## Book reader
 
-![The shelf, a page, the menu, chapters, paper colours and Go to](images/app-book-reader.png)
+![The shelf, a page, the menu, chapters, and a page and menu in light colours](images/app-book-reader.png)
 
 Reads `.epub` (2 and 3) and `.txt` from the folder `books` on the card, with folders in it. LEFT/RIGHT turn the page,
-START/SELECT go to the next or previous chapter, MENU has chapters, Go to, three letter sizes, three colour sets and the
+START/SELECT go to the next or previous chapter, OPTION switches between dark and light, MENU has chapters, Go to, three letter sizes, three colour sets and the
 light. Every book opens where it was left.
 
 - No books come with it. Free ones: [Project Gutenberg](https://www.gutenberg.org/), [Standard Ebooks](https://standardebooks.org/).
