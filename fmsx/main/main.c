@@ -471,6 +471,9 @@ void app_main(void)
     };
 
     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
+#ifdef MSXTEST
+    selftest_take_memory();
+#endif
 
     updates[0] = rg_surface_create(MSX_WIDTH, MSX_HEIGHT, RG_PIXEL_565_BE, MEM_FAST);
     updates[1] = rg_surface_create(MSX_WIDTH, MSX_HEIGHT, RG_PIXEL_565_BE, MEM_FAST);

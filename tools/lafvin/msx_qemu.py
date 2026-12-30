@@ -6,6 +6,7 @@
 Needs an exported ESP-IDF and qemu-system-xtensa (Espressif's 9.2.2 or newer) on PATH or in $QEMU. The app is built with
 MSXTEST=1: it presses its own buttons (fmsx/main/msx_selftest.h). QEMU counts instructions here, 4 ns each, so its times
 compare two builds but are not the chip's: that one also waits for its memory.
+FREE and PIECE are the internal memory left to the app and its largest piece, in KB; without them as on the kit, 96 and 31.
 """
 import json, os, shutil, struct, subprocess, sys, time
 
@@ -29,6 +30,8 @@ for f in os.listdir(bios):
         shutil.copy(os.path.join(bios, f), os.path.join(card, "retro-go/bios/msx", f))
 with open(os.path.join(card, "retro-go/config/boot.json"), "w") as f:
     json.dump({"BootName": "msx", "BootArgs": "/sd/roms/msx/" + name, "BootFlags": 0}, f)
+with open(os.path.join(card, "retro-go/config/msx.json"), "w") as f:
+    json.dump({"TestFree": int(os.environ.get("FREE", 96)), "TestPiece": int(os.environ.get("PIECE", 31))}, f)
 fat = os.path.join(out, "card.bin")
 subprocess.run([sys.executable, os.path.join(os.environ["IDF_PATH"], "components/fatfs/wl_fatfsgen.py"), "--long_name_support",
                 "--partition_size", str(12 << 20), "--sector_size", "4096", "--output_file", fat, card],

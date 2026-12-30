@@ -10,6 +10,23 @@ static unsigned st_frame;
 static volatile bool st_loaded;
 static bool is_fmsx_state(const char *filename);
 
+// The kit has less internal memory left than QEMU: leaves "TestFree" KB, in pieces of "TestPiece" KB at most (both in
+// the app's settings). The same way as PICO-8's test does it
+static void selftest_take_memory(void)
+{
+    const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    const size_t leave = rg_settings_get_number(NS_APP, "TestFree", 96) * 1024;
+    const size_t piece = rg_settings_get_number(NS_APP, "TestPiece", 31) * 1024;
+    size_t largest;
+    while ((largest = heap_caps_get_largest_free_block(caps)) > piece + 1024)
+        if (!heap_caps_malloc(RG_MAX(largest - piece - 512, 1024), caps))
+            break;
+    while (heap_caps_get_free_size(caps) > leave + 1024)
+        if (!heap_caps_malloc(1024, caps))
+            break;
+    printf("MSXTEST start internal %d piece %d\n", (int)heap_caps_get_free_size(caps), (int)heap_caps_get_largest_free_block(caps));
+}
+
 static uint32_t selftest_buttons(void)
 {
     static const struct {unsigned from, to; uint32_t button;} script[] = {
