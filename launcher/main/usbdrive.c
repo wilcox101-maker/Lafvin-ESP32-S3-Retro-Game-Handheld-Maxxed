@@ -233,6 +233,8 @@ void usbdrive_run(void)
             was_connected |= connected;
             shown = connected;
         }
+        if (connected)
+            rg_input_reset_last_activity(); // no auto sleep while the PC has the card
         if (rg_input_key_is_pressed(RG_KEY_B))
         {
             rg_input_wait_for_key(RG_KEY_ANY, false, 2000);
