@@ -163,6 +163,7 @@ typedef struct {
     bool http_lock; // FIXME: should be a mutex...
     bool low_memory_mode;
     rg_surface_t *surface;
+    void (*page)(void); // draws a page that covers the launcher (the System page), or NULL
 } retro_gui_t;
 
 typedef struct {
@@ -177,6 +178,23 @@ typedef struct {
     const char *status;  // instead of "Playing", or NULL
     bool is_radio;       // there is no place in it to go to
 } gui_player_t;
+
+// One page of figures: rows with a bar first, then short facts
+typedef struct {
+    char label[24];
+    char value[48];
+    int percent; // the bar's filled part, negative = unknown
+} gui_meter_t;
+
+typedef struct {
+    const char *title;
+    const char *hint;
+    int page, pages; // from 1
+    gui_meter_t meters[12];
+    int meters_count;
+    struct { char label[16], value[28]; } facts[8];
+    int facts_count;
+} gui_figures_t;
 
 extern retro_gui_t gui;
 extern const binfile_t *builtin_images[];
@@ -207,6 +225,7 @@ void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
 void gui_screensaver(void);
 void gui_draw_player(const gui_player_t *player);
+void gui_draw_figures(const gui_figures_t *figures);
 #ifdef RG_GUI_DUMP_FRAMES
 void gui_dump_surface(const char *prefix, const rg_surface_t *surface);
 #endif

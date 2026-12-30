@@ -1,7 +1,7 @@
 # Internet radio
 
-The launcher's Radio tab plays MP3 stations over Wi-Fi. It has not been tried on a kit yet: it was written and tested on a
-PC, against a made-up station.
+The launcher's Radio tab plays MP3 stations over Wi-Fi. It has not been tried on a kit yet: it was tested on a PC
+and in a chip emulator, against made-up stations.
 
 1. Connect the kit to Wi-Fi: MENU, Options, Wi-Fi options.
 2. Most stations offer a small `.m3u` or `.pls` file on their website ("listen in your own player"). Choose the MP3 one and
@@ -28,7 +28,9 @@ The song's name shows when the station sends it. Auto sleep waits while the radi
 
 - MP3 only. Many stations send AAC, some of them next to an MP3 stream. The tab says so when a station is not MP3.
 - Very old SHOUTcast servers that answer `ICY 200 OK` instead of a normal web reply can't be reached.
-- Addresses that start with `https` need a certificate from a known authority, which is checked.
+- Addresses that start with `https` need a certificate from a known authority, which is checked. They also need
+  about 33 KB of fast memory while they connect. With the Bluetooth pad on as well there may be too little, and the tab says
+  that the station does not answer: switch the pad off and restart, or use the station's `http` address.
 - The radio stops when you leave the tab: it can't play behind the menus or a game.
 
 ## How it fits
