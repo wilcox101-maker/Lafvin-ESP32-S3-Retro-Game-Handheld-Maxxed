@@ -28,9 +28,7 @@ The song's name shows when the station sends it. Auto sleep waits while the radi
 
 - MP3 only. Many stations send AAC, some of them next to an MP3 stream. The tab says so when a station is not MP3.
 - Very old SHOUTcast servers that answer `ICY 200 OK` instead of a normal web reply can't be reached.
-- Addresses that start with `https` need a certificate from a known authority, which is checked. They also need
-  about 33 KB of fast memory while they connect. With the Bluetooth pad on as well there may be too little, and the tab says
-  that the station does not answer: switch the pad off and restart, or use the station's `http` address.
+- Addresses that start with `https` need a certificate from a known authority, which is checked.
 - The radio stops when you leave the tab: it can't play behind the menus or a game.
 
 ## How it fits

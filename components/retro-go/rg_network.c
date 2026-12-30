@@ -23,6 +23,8 @@
 #include <esp_http_client.h>
 #if defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE) && !defined(CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY)
 #include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
 #define HTTP_VERIFY_SERVER 1 // the target checks who it is talking to
 #endif
 #include <esp_system.h>
@@ -331,6 +333,20 @@ static esp_err_t http_event_handler(esp_http_client_event_t *event)
         snprintf(req->icy_name, sizeof(req->icy_name), "%s", event->header_value);
     return ESP_OK;
 }
+
+#if defined(HTTP_VERIFY_SERVER) && defined(CONFIG_SPIRAM)
+// Memory for secure connections. One takes about 40 KB, and with Wi-Fi and Bluetooth on there isn't that much fast
+// memory left. So it comes from there as long as 20 KB stay free for the network and the card, then from PSRAM.
+// (ESP-IDF's own choice is all of one or all of the other. Its AES and SHA code takes either: esp_aes_dma_core.c, sha.c.)
+static void *tls_calloc(size_t count, size_t size)
+{
+    const uint32_t fast = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    void *ptr = NULL;
+    if (heap_caps_get_free_size(fast) >= count * size + 20 * 1024)
+        ptr = heap_caps_calloc(count, size, fast);
+    return ptr ? ptr : heap_caps_calloc_prefer(count, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, fast);
+}
+#endif
 #endif
 
 rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
@@ -343,6 +359,10 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
         RG_LOGE("Out of memory");
         return NULL;
     }
+
+#if defined(HTTP_VERIFY_SERVER) && defined(CONFIG_SPIRAM)
+    mbedtls_platform_set_calloc_free(&tls_calloc, &heap_caps_free);
+#endif
 
     req->config = cfg ? *cfg : (rg_http_cfg_t)RG_HTTP_DEFAULT_CONFIG();
     req->client = esp_http_client_init(&(esp_http_client_config_t){
