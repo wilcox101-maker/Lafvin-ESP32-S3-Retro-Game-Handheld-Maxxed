@@ -1207,7 +1207,7 @@ static void player_terminal(const gui_player_t *p, const char *times)
         term_text(cw, y, buffer, magenta, black);
     y += ch;
     x = term_text(cw, y, times, yellow, black);
-    snprintf(buffer, sizeof(buffer), "  volume %d%%", p->volume);
+    snprintf(buffer, sizeof(buffer), "  volume %s", p->volume);
     term_text(x, y, buffer, cyan, black);
     y += ch;
     term_text(cw, y, p->details, grey, black);
@@ -1283,7 +1283,7 @@ void gui_draw_player(const gui_player_t *p)
 
         // From the bottom of the card up: volume, times, progress
         y = top + box_h - line - 5;
-        snprintf(buffer, sizeof(buffer), _("Volume %d%%"), p->volume);
+        snprintf(buffer, sizeof(buffer), _("Volume %s"), p->volume);
         rg_gui_draw_text(x, y, w / 2, buffer, dim, card, 0);
         rg_gui_draw_text(x + w / 2, y, w - w / 2, p->details, dim, card, RG_TEXT_ALIGN_RIGHT);
         y -= line + 2;

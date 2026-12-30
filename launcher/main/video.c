@@ -235,7 +235,7 @@ static void play(tab_t *tab, int index)
         media_read_keys(&keys);
         if (keys.repeat & (RG_KEY_UP | RG_KEY_DOWN))
         {
-            rg_audio_set_volume(rg_audio_get_volume() + ((keys.repeat & RG_KEY_UP) ? 1 : -1));
+            speaker_change_volume((keys.repeat & RG_KEY_UP) ? 1 : -1);
             bar_until = now + 2000000;
             redraw = true;
         }
@@ -416,7 +416,7 @@ static void play(tab_t *tab, int index)
             if (now < bar_until || paused)
             {
                 char note[32];
-                snprintf(note, sizeof(note), _("Volume %d%%"), rg_audio_get_volume());
+                snprintf(note, sizeof(note), _("Volume %s"), speaker_volume_text());
                 gui_draw_video_bar(on_screen->surface, title, paused ? _("Paused") : note, seek_to >= 0 ? seek_to : film_ms / 1000, duration);
                 on_screen->has_bar = true;
             }

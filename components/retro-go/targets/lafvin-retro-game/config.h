@@ -25,6 +25,9 @@
 // Extra apps that are not part of this firmware (docs/lafvin/apps.md)
 #define RG_EXTRAS_LIST_URL          "https://benchtested.dev/lafvin/apps.json"
 #define RG_EXTRAS_LIST_URL_2        "https://raw.githubusercontent.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/main/store/apps.json" // when the first can't be read
+// Radio stations by genre for the Radio tab (docs/lafvin/radio.md)
+#define RG_STATIONS_LIST_URL        "https://benchtested.dev/lafvin/stations.m3u"
+#define RG_STATIONS_LIST_URL_2      "https://raw.githubusercontent.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/main/store/stations.m3u" // when the first can't be read
 #define RG_PROJECT_WEBSITE          "github.com/wilcox101-maker"
 
 // Storage [S][G]
@@ -38,6 +41,7 @@
 // Audio [S]: MAX98357, its SD (shutdown) pin is tied to VCC on the hub, so there is no mute pin [G]
 #define RG_AUDIO_USE_INT_DAC        0   // 0 = Disable, 1 = GPIO25, 2 = GPIO26, 3 = Both
 #define RG_AUDIO_USE_EXT_DAC        1   // 0 = Disable, 1 = Enable
+#define RG_AUDIO_MONO_SPEAKER       1   // with SD high the MAX98357A plays the left side only (its datasheet, table 5)
 
 // Video [S]
 #define RG_SCREEN_DRIVER            0   // 0 = ILI9341 (the same driver runs the ST7789)
