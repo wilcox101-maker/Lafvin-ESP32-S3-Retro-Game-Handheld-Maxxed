@@ -389,7 +389,13 @@ void snes_main(void)
         joystick = selftest_buttons();
 #endif
 
+#ifdef SNESSPEED
+        speedtest_core(true, drawFrame);
+#endif
         snes_core_frame(currentUpdate->data, read_buttons(&keymap, joystick), drawFrame);
+#ifdef SNESSPEED
+        speedtest_core(false, drawFrame);
+#endif
 
         if (drawFrame)
         {

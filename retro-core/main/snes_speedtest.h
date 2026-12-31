@@ -8,16 +8,73 @@
 // standing still for the second one, sound its own share of the sound processor, lines the making of the picture and
 // screen the handing over to the screen's task, sa1 the second processor some games have, all per frame. The last three
 // are what the caches had to fetch per frame, for both cores: instructions, data from the flash, data from the PSRAM.
+// Then where the main core's clocks go inside snes_core_frame, in thousands per frame, by the chip's own counters
+// (ESP-IDF's perfmon, xt_perf_consts.h; one of them after another, four frames each, interrupts left out):
+//   SNESCORE <drawn|hidden> insn <n> data <n> code <n> regs <n> jumps <n> bubbles <n> replays <n> windows <n> taken <n>
+// insn is instructions; data and code are waits for memory, regs for the result of the instruction before, jumps the
+// gaps after one, bubbles the rest of the gaps. replays, windows and taken (branches) are counts, not clocks.
 #pragma once
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 #include <soc/extmem_reg.h>
+#include <eri.h>
+#include <xtensa-debug-module.h>
+#include <xtensa/xt_perf_consts.h>
 #define SPEED_COUNTER(name) REG_READ(EXTMEM_##name##_CNT_REG)
 #else
 #define SPEED_COUNTER(name) 0
 #endif
 
 extern unsigned snes_speed_clocks[5]; // wait, sound, lines, screen, sa1 (free-snes/src/snes.c)
+
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+static const struct { const char *name; uint16_t select, mask; } core_events[] = {
+    {"data", XTPERF_CNT_D_STALL, XTPERF_MASK_D_STALL_ALL},
+    {"code", XTPERF_CNT_I_STALL, XTPERF_MASK_I_STALL_ALL},
+    {"regs", XTPERF_CNT_BUBBLES, XTPERF_MASK_BUBBLES_R_HOLD_REG_DEP},
+    {"jumps", XTPERF_CNT_BUBBLES, XTPERF_MASK_BUBBLES_CTI},
+    {"bubbles", XTPERF_CNT_BUBBLES, XTPERF_MASK_BUBBLES_ALL & ~(XTPERF_MASK_BUBBLES_R_HOLD_REG_DEP | XTPERF_MASK_BUBBLES_CTI)},
+    {"replays", XTPERF_CNT_EXR, XTPERF_MASK_EXR_REPLAYS},
+    {"windows", XTPERF_CNT_EXR, XTPERF_MASK_EXR_WINDOW},
+    {"taken", XTPERF_CNT_INSN, XTPERF_MASK_INSN_BRANCH_TAKEN},
+};
+#define CORE_EVENTS (sizeof(core_events) / sizeof(core_events[0]))
+
+// Just before and after snes_core_frame
+static void speedtest_core(bool start, bool drawn)
+{
+    static int64_t insn[2], sum[2][CORE_EVENTS];
+    static int frames[2], counted[2][CORE_EVENTS], n;
+    int event = n / 4 % CORE_EVENTS;
+    if (start)
+    {
+        eri_write(ERI_PERFMON_PGM, 0);
+        eri_write(ERI_PERFMON_PM0, 0);
+        eri_write(ERI_PERFMON_PM1, 0);
+        // No level: only clocks outside of interrupts
+        eri_write(ERI_PERFMON_PMCTRL0, XTPERF_CNT_INSN << PMCTRL_SELECT_SHIFT | XTPERF_MASK_INSN_ALL << PMCTRL_MASK_SHIFT);
+        eri_write(ERI_PERFMON_PMCTRL0 + 4, core_events[event].select << PMCTRL_SELECT_SHIFT | core_events[event].mask << PMCTRL_MASK_SHIFT);
+        eri_write(ERI_PERFMON_PGM, PGM_PMEN);
+        return;
+    }
+    eri_write(ERI_PERFMON_PGM, 0);
+    insn[drawn] += (uint32_t)eri_read(ERI_PERFMON_PM0), frames[drawn]++;
+    sum[drawn][event] += (uint32_t)eri_read(ERI_PERFMON_PM1), counted[drawn][event]++;
+    if (++n % 600)
+        return;
+    for (int i = 1; i >= 0; i--)
+    {
+        printf("SNESCORE %s insn %d", i ? "drawn" : "hidden", (int)(insn[i] / RG_MAX(frames[i], 1) / 1000));
+        for (int e = 0; e < CORE_EVENTS; e++)
+            printf(" %s %d", core_events[e].name, (int)(sum[i][e] / RG_MAX(counted[i][e], 1) / 1000));
+        printf("\n");
+    }
+    memset(insn, 0, sizeof(insn)), memset(sum, 0, sizeof(sum));
+    memset(frames, 0, sizeof(frames)), memset(counted, 0, sizeof(counted));
+}
+#else
+#define speedtest_core(start, drawn)
+#endif
 
 static void speedtest_frame(bool drawn, int work, int frameTime)
 {
