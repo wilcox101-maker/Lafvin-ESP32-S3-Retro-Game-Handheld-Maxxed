@@ -239,13 +239,12 @@ static char *save_stations(const station_t *stations, int count, const char *tit
 // file. Else START saves the one that plays, and *saved becomes the name of its file, for free().
 static int play_stations(tab_t *tab, const station_t *stations, int count, int station, const char *file_title, char **saved)
 {
-    if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
+    const char *reason = gui_wait_for_network();
+    if (reason)
     {
-        rg_gui_alert(_("Radio"), _("Wi-Fi is not connected.\nSee Wi-Fi options in the menu."));
+        rg_gui_alert(_("Radio"), reason);
         return station;
     }
-
-    const char *reason = NULL;
     // All in PSRAM: a safe connection takes 33 KB of fast memory (seen on a kit), and nothing else here is in a hurry
     void *scratch = rg_alloc(mp3file_scratch_size(), MEM_SLOW | MEM_NOPANIC);
     void *mp3 = rg_alloc(mp3stream_size(), MEM_SLOW | MEM_NOPANIC);

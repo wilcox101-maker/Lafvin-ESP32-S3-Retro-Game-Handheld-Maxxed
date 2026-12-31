@@ -251,20 +251,20 @@ const char *store_download(const char *url, const char *path, uint32_t max, cons
     int len = 0;
 
 #ifndef STORE_SELFTEST // there it is a cable
-    if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
-        return "Wi-Fi is not connected.\nSwitch it on under Options > Wi-Fi.";
+    if ((error = gui_wait_for_network()))
+        return error;
 #endif
 #ifdef ESP_PLATFORM
     // 4 KB at a time if 16 would leave the network and the card too little fast memory (as in updater.c)
     if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < buffer_size + 16 * 1024)
         buffer_size = 4 * 1024;
 #endif
-    rg_gui_draw_message("Connecting...");
+    rg_gui_draw_message("Asking the server...");
     rg_http_cfg_t config = RG_HTTP_DEFAULT_CONFIG();
     config.https_only = true;
     rg_http_req_t *req = rg_network_http_open(url, &config);
     if (!req)
-        return "The server could not be reached.";
+        return rg_gui_server_problem();
 
     if (req->status_code == 404)
         error = missing;

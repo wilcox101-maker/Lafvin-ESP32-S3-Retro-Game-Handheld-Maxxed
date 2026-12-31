@@ -5,6 +5,7 @@
 
 #include "applications.h"
 #include "gui.h"
+#include "store.h"
 
 #define HEADER_HEIGHT       (50)
 #define LOGO_WIDTH          (46)
@@ -1102,20 +1103,28 @@ static void draw_systems(tab_t *current)
         gui.pick_system = false;
     if (alone && strcmp(current->desc, gui_get_group_name(current->group)) == 0)
         systems_count = 0;
+    // The Apps group shows what is installed instead; those rows can't be chosen here
+    const bool list_apps = systems_count == 0 && current->group == GROUP_APPS;
+    int apps_count = 0;
+    while (list_apps && store_get_installed(apps_count))
+        apps_count++;
 
     // All groups at once: draw_name takes a smaller font if the user's is too tall for that
     const int step = RG_MAX(terminal ? line : 9, RG_MIN(line + 6, height / GROUP_COUNT));
     const int rows = RG_MAX(height / step, 1);
     for (int column = 0; column < 2; column++)
     {
-        const int count = column ? systems_count : groups_count, cursor = column ? system_cursor : group_cursor;
+        const int count = !column ? groups_count : list_apps ? apps_count : systems_count;
+        const int cursor = !column ? group_cursor : list_apps ? -1 : system_cursor;
         const int x = column ? right : 0, w = column ? W - right : split;
         const bool active = gui.pick_system == (column == 1);
         const int first = RG_MAX(RG_MIN(cursor - rows / 2, count - rows), 0);
         for (int i = 0; i < rows && first + i < count; i++)
         {
             const int idx = first + i, y = top + i * step;
-            const char *text = column ? gui.tabs[systems[idx]]->desc : gui_get_group_name(groups[idx]);
+            const char *text = !column ? gui_get_group_name(groups[idx]) : list_apps ? store_get_installed(idx)->name : gui.tabs[systems[idx]]->desc;
+            if (list_apps && column && i == rows - 1 && idx < count - 1)
+                text = "...";
             rg_color_t ink = column ? right_ink : left_ink, back = column ? right_back : left_back;
             if (idx == cursor)
             {
@@ -1129,11 +1138,33 @@ static void draw_systems(tab_t *current)
         }
     }
 
+    if (list_apps && !apps_count)
+    {
+        const int w = W - right - pad - 2;
+        if (terminal)
+            term_text(right, top + (step - line) / 2, "No apps installed yet", right_ink, right_back);
+        else
+            draw_name(right + pad, top, w, step, "No apps installed yet", right_ink, C_NONE, right_back, false, NAME_CENTRED);
+    }
+
     const char *hints = gui.pick_system ? "A open  B groups  UP/DOWN system" : alone ? "A open  UP/DOWN group" : "A choose  UP/DOWN group";
     rg_gui_draw_text(terminal ? 0 : 6, H - foot + 3, W - 6, hints, hint, foot_back, flags);
     if (terminal)
         rg_gui_use_font(user_font);
     rg_gui_draw_icons();
+}
+
+const char *gui_wait_for_network(void)
+{
+#ifdef RG_ENABLE_NETWORKING
+    const bool waits = rg_network_get_info().state == RG_NETWORK_CONNECTING;
+    const char *problem = rg_gui_wait_for_network();
+    if (waits)
+        gui_redraw(); // the box is gone
+    return problem;
+#else
+    return "This build has no Wi-Fi.";
+#endif
 }
 
 void gui_redraw(void)

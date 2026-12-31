@@ -211,11 +211,6 @@ static rg_gui_event_t startup_app_cb(rg_gui_option_t *option, rg_gui_event_t eve
 #ifdef RG_ENABLE_NETWORKING
 static rg_gui_event_t updater_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
-    if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
-    {
-        option->flags = RG_DIALOG_FLAG_DISABLED;
-        return RG_DIALOG_VOID;
-    }
     if (event == RG_DIALOG_ENTER)
     {
         updater_show_dialog();

@@ -466,9 +466,14 @@ static const char *translations[][RG_LANG_MAX] =
         [RG_LANG_DE] = "Nicht verbunden",
     },
     {
-        [RG_LANG_EN] = "Connecting...",
-        [RG_LANG_FR] = "Connexion...",
-        [RG_LANG_DE] = "Verbinde...",
+        [RG_LANG_EN] = "Searching for connection...",
+        [RG_LANG_FR] = "Recherche de connexion...",
+        [RG_LANG_DE] = "Suche Verbindung...",
+    },
+    {
+        [RG_LANG_EN] = "B: stop",
+        [RG_LANG_FR] = "B : arrêter",
+        [RG_LANG_DE] = "B: Abbrechen",
     },
     {
         [RG_LANG_EN] = "Disconnecting...",

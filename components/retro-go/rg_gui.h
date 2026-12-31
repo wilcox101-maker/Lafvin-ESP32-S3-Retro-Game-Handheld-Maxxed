@@ -138,6 +138,9 @@ void rg_gui_draw_input_screen(const char *title, const char *message, const char
 intptr_t rg_gui_dialog(const char *title, const rg_gui_option_t *options, int selected_index);
 bool rg_gui_confirm(const char *title, const char *message, bool default_yes);
 void rg_gui_alert(const char *title, const char *message);
+// Waits until Wi-Fi has joined its network. NULL when it has, otherwise what is wrong and what to do about it, for rg_gui_alert.
+const char *rg_gui_wait_for_network(void);
+const char *rg_gui_server_problem(void); // the same after rg_network_http_open has failed
 char *rg_gui_file_picker(const char *title, const char *path, bool (*validator)(const char *path), bool browse_tree, bool none_option);
 char *rg_gui_input_str(const char *title, const char *message, const char *default_value);
 int rg_gui_input_char(const rg_keyboard_layout_t *map);
