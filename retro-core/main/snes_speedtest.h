@@ -22,6 +22,9 @@
 #include <eri.h>
 #include <xtensa-debug-module.h>
 #include <xtensa/xt_perf_consts.h>
+#ifndef ERI_PERFMON_PM1 // ESP-IDF 5.3.2 has no name for the second counter
+#define ERI_PERFMON_PM1 (ERI_PERFMON_PM0 + 4)
+#endif
 #define SPEED_COUNTER(name) REG_READ(EXTMEM_##name##_CNT_REG)
 #else
 #define SPEED_COUNTER(name) 0
