@@ -283,6 +283,11 @@ pictures and sound as with everything in memory. **On a kit only Space Ranger ha
 - **Three more native routines**, the same in all 40 tables: `_tintsprite`, `lightbank::update`, `thread::updateall`. A
   picture takes 21,400 x86 instructions on average, 27,100 before.
 
+- **Two slips of the game are caught.** Golf's first scoop asks for a ball shadow its file does not hold, and Projectz's match
+  sound is deleted while the mixer still points at it (the match code is in every table). Both read stray memory and stopped
+  the table after 3 and 6 minutes of a scripted game. A missing shadow now becomes the first one, and a voice without a sound
+  buffer is not decoded. After that all 40 tables played ten minutes each, with two different scripts.
+
 Pages moved for all 40 tables together, 7 MB in both, second script:
 
 | | Loading: read / written | Play: read / written | Pictures with more than 4 reads |

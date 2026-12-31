@@ -1059,8 +1059,8 @@ static uint32_t n_drawsprite(void)
     }
 }
 
-enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7, N_THREADS = N_PANEL600 + 4, N_THREADS_BACK };
-static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
+enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7, N_THREADS = N_PANEL600 + 4, N_THREADS_BACK, N_SHADOWPICK, N_VOICEPICK };
+static uint32_t native_word[36][12];                     // the words left out of each routine's hash: what they point at
 
 // At 320x240 the dark gaps between the dots of the 800-wide panel only make it dim, so the kit has them filled
 static bool solid_panel;
@@ -1349,6 +1349,28 @@ static void leave_it(void)
 {
     static const uint8_t saved[5] = {EBX, ECX, EDX, ESI, EDI};
     for (int i = 0; i < 5; i++) x86_push(CPU, CPU->r[saved[i]]);
+}
+
+// Two slips of the game itself, which read whatever happens to lie in memory. Both stay in with winpin_native off.
+// kernel run(), a ball's shadow: a table may ask for a shadow picture it does not have (Golf's first scoop asks for its
+// second, and its bank holds one). The ball then gets the first one, for this and for the later steps of the drawing.
+static uint32_t n_shadowpick(void)
+{
+    uint32_t bp = CPU->r[EBP], ofs = x86_r32(bp - 0x60) * 0xE8, ball = x86_r32(x86_r32(bp - 0x64)) + ofs;
+    uint32_t pick = x86_r32(ball + 0x90);
+    if (pick >= x86_r32(native_word[N_SHADOWPICK][0] + 4)) x86_w32(ball + 0x90, pick = 0);
+    CPU->r[EDX] = ofs;
+    CPU->r[EAX] = pick;
+    return 0;
+}
+// soundmixer::update, which voices to go on decoding: a voice keeps pointing at its sound after that is deleted (the match
+// at the end of a game), and new contents can look like a packed sound. A voice that really plays one has a buffer.
+static uint32_t n_voicepick(void)
+{
+    uint32_t voice = x86_r32(CPU->r[ESP] + 8), sound = x86_r32(voice + 4);
+    CPU->r[EAX] = voice; CPU->r[ECX] = sound;
+    if (!sound || !x86_r32(voice + 0x2C) || (x86_r32(sound + 0x18) & 255) != 2) CPU->eip -= 0x11 + 0x24;    // the next voice
+    return 0;
 }
 
 // soundmixer::adpcm_decode(voice, to, count): 4-bit IMA ADPCM, high half first, going round at the end of a loop
@@ -1850,8 +1872,11 @@ static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; 
     {"lightbank::update next", n_lights_next, 0x57, 0x13b3283f, {0x8B, 0x5D, 0x7A, 0x8B, 0x4D, 0x6E, 0x83, 0xC6}, {0x53}, 0x13, 0x4F},
     [N_THREADS] = {"thread::updateall", n_threads, 0xF9, 0x3ba64052, {0x31, 0xDB, 0xBD, 2, 0, 0, 0, 0x31}, {0x0B, 0x4E, 0x92}, 0x09, 0xF0},
     [N_THREADS_BACK] = {"thread::updateall back", n_threads_back, 0xF9, 0x3ba64052, {0x31, 0xDB, 0xBD, 2, 0, 0, 0, 0x31}, {0x0B, 0x4E, 0x92}, 0xD2, 0xF0},
+    [N_SHADOWPICK] = {"shadow pick", n_shadowpick, 0x1C, 0x7d858cdc, {0x69, 0x55, 0xA0, 0xE8, 0, 0, 0, 0x8B}, {0x18}, 0, 0x13},
+    [N_VOICEPICK] = {"voice pick", n_voicepick, 0x11, 0xe0185347, {0x8B, 0x44, 0x24, 0x08, 0x8B, 0x48, 0x04, 0x85}, {0}, 0, 0x11},
 };
 #define NATIVES (sizeof natives / sizeof natives[0])
+_Static_assert(NATIVES <= sizeof native_word / sizeof native_word[0], "native_word needs more rows");
 static import_t native_call[NATIVES];
 
 static void natives_install(void)
@@ -1887,7 +1912,7 @@ static void natives_install(void)
                     native_call[n].name = natives[n].name;
                     continue;
                 }
-                if (!winpin_native) continue;
+                if (!winpin_native && n != N_SHADOWPICK && n != N_VOICEPICK) continue;
                 native_call[n] = (import_t){natives[n].name, natives[n].on ? HOOK : 0, natives[n].fn, fn + natives[n].on};
                 uint8_t jump[5] = {0xE9};                           // jmp to the stand-in's call number
                 uint32_t rel = hle_add(&native_call[n]) - (from + 5);
