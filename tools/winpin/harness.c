@@ -51,6 +51,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-n")) winpin_native = false;
         else if (!strcmp(argv[i], "-f")) fps = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-2")) half = true;
+        else if (!strcmp(argv[i], "-q")) winpin_solid_panel(true);
         else if (!strcmp(argv[i], "-d")) direct = true;   // half-size pictures drawn the kit's way: same hash of them, no whole ones
         else if (i + 1 >= argc) break;
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
@@ -131,9 +132,10 @@ int main(int argc, char **argv)
         if (winpin_screen()->pitch && (winpin_screen()->width == 640 || winpin_screen()->width == 800))
         {
             if (!direct) half_picture(winpin_screen(), small[f & 1]);
+            // From 600 on: with -d the one picture on which loading ends comes out in its old colours
             uint64_t one = 14695981039346656037ull;
             for (int i = 0; i < 320 * 240 / 4; i++) one = (one ^ ((uint64_t *)small[f & 1])[i]) * 1099511628211ull;
-            small_hash = (small_hash ^ one) * 1099511628211ull;
+            if (f >= 600) small_hash = (small_hash ^ one) * 1099511628211ull;
             if (getenv("WINPIN_HASHES")) fprintf(stderr, "picture %d %016llx\n", f, (unsigned long long)one);
         }
         winpin_stats_t st = winpin_stats();

@@ -1062,6 +1062,10 @@ static uint32_t n_drawsprite(void)
 enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7 };
 static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
 
+// At 320x240 the dark gaps between the dots of the 800-wide panel only make it dim, so the kit has them filled
+static bool solid_panel;
+void winpin_solid_panel(bool on) { solid_panel = on; }
+
 // _dotpanl.TSM _DrawPanel800(dots, screen, pitch): the score panel, 200 dots a row, each dot four bytes wide on two
 // screen rows (the second through a shading table), every third row left alone
 static uint32_t n_drawpanel(void)
@@ -1070,6 +1074,7 @@ static uint32_t n_drawpanel(void)
     uint8_t *shade = scratch, *dots = shade + 256, *top = dots + 200, *low = top + 800;
     uint8_t rows = (uint8_t)x86_r32(W.panel_height);
     if (!x86_copy_out(shade, W.panel_table, 256)) return 0;
+    const bool solid = solid_panel && W.screen.width == 800;
     do
     {
         if (!x86_copy_out(dots, from, 200)) return 0;
@@ -1078,6 +1083,7 @@ static uint32_t n_drawpanel(void)
             uint8_t d = dots[i], t = shade[d];
             top[i * 4] = top[i * 4 + 1] = d; top[i * 4 + 2] = top[i * 4 + 3] = 0;
             low[i * 4] = low[i * 4 + 1] = t; low[i * 4 + 2] = low[i * 4 + 3] = 0;
+            if (solid) memset(top + i * 4, d, 4), memset(low + i * 4, d, 4);
         }
         // On a 640-wide screen the 800 bytes run on into the next row, where the original's upper row lands last
         if (!x86_copy_in(to + pitch, low, 800) || !x86_copy_in(to, top, 800)) return 0;

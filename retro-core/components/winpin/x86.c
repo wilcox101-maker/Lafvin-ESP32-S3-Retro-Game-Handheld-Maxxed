@@ -114,7 +114,8 @@ static inline uint8_t *frame_at(uint32_t f)
 // page has a chain of them, and the page that went in first goes out first.
 //
 // The packed form is LZ4's block format (lz4_Block_format.md): a byte with two lengths, the bytes to copy as they are, and
-// how far back the repeated ones are. Own code, for blocks of one page.
+// how far back the repeated ones are. Own code, for blocks of one page. A page that does not shrink by a quarter goes in
+// as it is: without a place in the pool such pages would go to the card first, however often they are wanted.
 
 #define SLOT 256u
 #define NO_SLOT 0xFFFFu
@@ -166,6 +167,7 @@ static uint32_t pack(const uint8_t *from, uint8_t *to)   // returns the size, or
 // with what is read, as pack() leaves anything alone that would not shrink by a quarter
 static bool unpack(const uint8_t *in, uint32_t size, uint8_t *to)
 {
+    if (size == PG) { memmove(to, in, PG); return true; }
     const uint8_t *end = in + size;
     uint8_t *out = to, *stop = to + PG;
     while (in < end)
@@ -270,18 +272,19 @@ static bool pool_drop_first(void)                        // makes room: the page
 
 static bool pool_put(uint32_t page, const uint8_t *from)
 {
-    if (!pool.mem || x86m.state[page] & P_TIGHT) return false;
-    const uint32_t most = (PACKED_MOST + SLOT - 1) / SLOT;
+    if (!pool.mem) return false;
+    const uint32_t most = PG / SLOT;
     while (pool.free_slots < most || pool.count == pool.slots) if (!pool.count || !pool_drop_first()) return false;
-    uint32_t size = pack(from, bounce);
+    uint32_t size = x86m.state[page] & P_TIGHT ? 0 : pack(from, bounce);
     x86m.packs++;
-    if (!size) { x86m.state[page] |= P_TIGHT; return false; }
+    if (size) from = bounce;
+    else { size = PG; x86m.state[page] |= P_TIGHT; }
     uint32_t slot = pool.free_first, last = slot;
     pool.first[page] = slot;
     pool.size[page] = size;
     for (uint32_t done = 0; done < size; done += SLOT)
     {
-        memcpy(pool.mem + slot * SLOT, bounce + done, size - done < SLOT ? size - done : SLOT);
+        memcpy(pool.mem + slot * SLOT, from + done, size - done < SLOT ? size - done : SLOT);
         last = slot;
         slot = pool.next[slot];
         pool.free_slots--;

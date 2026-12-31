@@ -49,6 +49,8 @@ void winpin_audio(int16_t *stereo, int frames);
 // The 640x480 picture files of Eval and World War hold pictures for 800x600 and crash the game, so these two need the
 // larger mode ("Screen mode" 2). Returns the picture file that takes, or 0 for every other table.
 const char *winpin_big_pictures(const char *exe);
+// Fills the gaps between the dots of the score panel in 800x600, which would only make it dim at the kit's size
+void winpin_solid_panel(bool on);
 // DirectInput scan codes
 void winpin_key(int scancode, bool down);
 // String settings the table reads from the registry; set before winpin_open's first frame

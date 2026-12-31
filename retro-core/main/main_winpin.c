@@ -172,6 +172,7 @@ void winpin_main(void)
     winpin_pool(UPB_POOL);
     winpin_resident(resident - UPB_POOL, UPB_LEFT_FREE - UPB_LEFT_ALWAYS, UPB_SWAP_FILE);
     winpin_keep_picture(false);
+    winpin_solid_panel(true);
     // High scores and the table's own options: one small text file per table
     rg_storage_mkdir(RG_BASE_PATH_SAVES "/upb");
     snprintf(settingsFile, sizeof settingsFile, RG_BASE_PATH_SAVES "/upb/%s.txt", rg_basename(app->romPath));
