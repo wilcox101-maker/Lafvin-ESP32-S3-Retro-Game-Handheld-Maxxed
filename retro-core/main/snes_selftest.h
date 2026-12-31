@@ -10,16 +10,16 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
-#define ST_START (RG_KEY_START | RG_KEY_MENU) // the SNES's Start in the first set of buttons
+#define ST_START RG_KEY_START // in the set of buttons a new kit has (snes_buttons.h)
 static unsigned st_frame;
 static volatile bool st_loaded;
 static bool is_snes9x_state(const char *filename);
 
 static uint32_t selftest_buttons(void)
 {
-    // The same as tools/tests/snes/check.c: Start, B, then right for a while
+    // The same as tools/tests/snes/check.c: Start, B (the kit's A), then right for a while
     int k = st_frame / 20 % 12;
-    return st_frame <= 200 ? 0 : k == 0 ? ST_START : k == 4 ? RG_KEY_B : k > 6 ? RG_KEY_RIGHT : 0;
+    return st_frame <= 200 ? 0 : k == 0 ? ST_START : k == 4 ? RG_KEY_A : k > 6 ? RG_KEY_RIGHT : 0;
 }
 
 // A save of the old emulator: a new one must not destroy it, and loading it must end in a message

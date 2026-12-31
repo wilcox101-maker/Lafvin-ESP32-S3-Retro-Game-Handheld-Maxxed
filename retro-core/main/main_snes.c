@@ -9,62 +9,7 @@
 #include <esp_heap_caps.h>
 #endif
 
-typedef struct
-{
-	char name[16];
-	struct {
-		uint16_t snes_mask;
-		uint16_t local_mask;
-		uint16_t mod_mask;
-	} keys[16];
-} keymap_t;
-
-static const keymap_t KEYMAPS[] = {
-	{"Type A", {
-		{SNES_PAD_A, RG_KEY_A, 0},
-		{SNES_PAD_B, RG_KEY_B, 0},
-		{SNES_PAD_X, RG_KEY_START, 0},
-		{SNES_PAD_Y, RG_KEY_SELECT, 0},
-		{SNES_PAD_L, RG_KEY_B, RG_KEY_MENU},
-		{SNES_PAD_R, RG_KEY_A, RG_KEY_MENU},
-		{SNES_PAD_START, RG_KEY_START, RG_KEY_MENU},
-		{SNES_PAD_SELECT, RG_KEY_SELECT, RG_KEY_MENU},
-		{SNES_PAD_UP, RG_KEY_UP, 0},
-		{SNES_PAD_DOWN, RG_KEY_DOWN, 0},
-		{SNES_PAD_LEFT, RG_KEY_LEFT, 0},
-		{SNES_PAD_RIGHT, RG_KEY_RIGHT, 0},
-	}},
-	{"Type B", {
-		{SNES_PAD_A, RG_KEY_START, 0},
-		{SNES_PAD_B, RG_KEY_A, 0},
-		{SNES_PAD_X, RG_KEY_SELECT, 0},
-		{SNES_PAD_Y, RG_KEY_B, 0},
-		{SNES_PAD_L, RG_KEY_B, RG_KEY_MENU},
-		{SNES_PAD_R, RG_KEY_A, RG_KEY_MENU},
-		{SNES_PAD_START, RG_KEY_START, RG_KEY_MENU},
-		{SNES_PAD_SELECT, RG_KEY_SELECT, RG_KEY_MENU},
-		{SNES_PAD_UP, RG_KEY_UP, 0},
-		{SNES_PAD_DOWN, RG_KEY_DOWN, 0},
-		{SNES_PAD_LEFT, RG_KEY_LEFT, 0},
-		{SNES_PAD_RIGHT, RG_KEY_RIGHT, 0},
-	}},
-	{"Type C", {
-		{SNES_PAD_A, RG_KEY_A, 0},
-		{SNES_PAD_B, RG_KEY_B, 0},
-		{SNES_PAD_X, 0, 0},
-		{SNES_PAD_Y, 0, 0},
-		{SNES_PAD_L, 0, 0},
-		{SNES_PAD_R, 0, 0},
-		{SNES_PAD_START, RG_KEY_START, 0},
-		{SNES_PAD_SELECT, RG_KEY_SELECT, 0},
-		{SNES_PAD_UP, RG_KEY_UP, 0},
-		{SNES_PAD_DOWN, RG_KEY_DOWN, 0},
-		{SNES_PAD_LEFT, RG_KEY_LEFT, 0},
-		{SNES_PAD_RIGHT, RG_KEY_RIGHT, 0},
-	}},
-};
-
-static const size_t KEYMAPS_COUNT = (sizeof(KEYMAPS) / sizeof(keymap_t));
+#include "snes_buttons.h"
 
 // In the order of the bits SNES_PAD_B to SNES_PAD_R
 static const char *SNES_BUTTONS[] = {
@@ -80,12 +25,13 @@ static rg_task_t *helper;
 static bool apu_enabled = true;
 static bool lowpass_filter = false;
 
-static int keymap_id = 0;
+static int keymap_id = KEYMAP_DEFAULT;
 static keymap_t keymap;
 
 #define OLD_STATE "SNES9X_"
 static const char *SETTING_KEYMAP = "keymap";
 static const char *SETTING_APU_EMULATION = "apu";
+static const char *SETTING_BUTTONS_SHOWN = "buttons_shown";
 // --- MAIN
 
 static void update_keymap(int id)
@@ -258,18 +204,16 @@ static rg_gui_event_t menu_keymap_cb(rg_gui_option_t *option, rg_gui_event_t eve
     return RG_DIALOG_VOID;
 }
 
-static int read_buttons(uint32_t joystick)
+// Once, at the first SNES game: nobody finds Start behind MENU by trying (OPTION > Controls shows it at any time)
+static void show_buttons_once(void)
 {
-    int buttons = 0;
-
-    for (int i = 0; i < RG_COUNT(keymap.keys); ++i)
-    {
-        uint32_t bitmask = keymap.keys[i].local_mask | keymap.keys[i].mod_mask;
-        if (bitmask && bitmask == (joystick & bitmask))
-            buttons |= keymap.keys[i].snes_mask;
-    }
-
-    return buttons;
+    if (rg_settings_get_number(NS_APP, SETTING_BUTTONS_SHOWN, 0))
+        return;
+    char text[400];
+    describe_buttons(&keymap, text, sizeof(text));
+    rg_gui_alert(_("Buttons in SNES games"), text);
+    rg_settings_set_number(NS_APP, SETTING_BUTTONS_SHOWN, 1);
+    rg_settings_commit();
 }
 
 void *snes_core_fast_memory(size_t size)
@@ -362,7 +306,7 @@ void snes_main(void)
 
     audioBuffer = (rg_audio_sample_t *)malloc(AUDIO_BUFFER_LENGTH * sizeof(rg_audio_sample_t));
 
-    update_keymap(rg_settings_get_number(NS_APP, SETTING_KEYMAP, 0));
+    update_keymap(rg_settings_get_number(NS_APP, SETTING_KEYMAP, KEYMAP_DEFAULT));
 
     void *rom;
     size_t romSize;
@@ -404,6 +348,10 @@ void snes_main(void)
     // sound runs dry, and that time is lost although the skipped frames after it have some to spare.
     rg_audio_set_largest_submit(2 * samples);
 
+#ifndef SNESTEST // Nobody is there to press OK
+    show_buttons_once();
+#endif
+
     bool menuCancelled = false;
     bool menuPressed = false;
     int skipFrames = 0;
@@ -441,7 +389,7 @@ void snes_main(void)
         joystick = selftest_buttons();
 #endif
 
-        snes_core_frame(currentUpdate->data, read_buttons(joystick), drawFrame);
+        snes_core_frame(currentUpdate->data, read_buttons(&keymap, joystick), drawFrame);
 
         if (drawFrame)
         {
