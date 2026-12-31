@@ -421,6 +421,12 @@ static void check_programs(void)
         CHECK(M[start] == ((start + 10) & 0xFF) && M[start + 1] == start >> 8 && M[start + 10] == ((start + 16) & 0xFF) && !M[start + 17], "the lines are not linked");
         CHECK(M[0x2D] == ((start + 18) & 0xFF) && M[0x2E] == start >> 8, "end of the program");
     }
+    uint8_t early[sizeof(prg) + 1] = {0x00, 0x12, 0}; // The same with the zero before it, for more memory
+    memcpy(early + 3, prg + 2, sizeof(prg) - 2);
+    CHECK(vic_file_ram(VIC_FILE_PRG, early, sizeof(early)) == VIC_RAM_24K, "memory of a program at 1200h");
+    vic_reset(VIC_PAL, VIC_RAM_24K), M[0x2B] = 1, M[0x2C] = 0x12;
+    vic_start_program(VIC_FILE_PRG, early, sizeof(early)), pretend_ready(), frames(1);
+    CHECK(M[0xC6] == 4 && !M[0x1200] && M[0x1201] == 0x0B && M[0x1202] == 0x12 && M[0x2D] == 0x13, "a program at 1200h was not started");
     uint8_t code[] = {0x00, 0x1C, 0x60};
     vic_reset(VIC_PAL, 0), M[0x2B] = 1, M[0x2C] = 0x10;
     vic_start_program(VIC_FILE_PRG, code, 3), pretend_ready(), frames(1);
@@ -484,7 +490,10 @@ static void check_disk(void)
     uint8_t out[400];
     CHECK(disk_first(vic.disk, vic.disk_size, out, 400) == 300 && out[1] == 0x1C && disk_first(vic.disk, vic.disk_size, out, 260) == 260, "first program");
     vic_reset(VIC_PAL, 0);
-    CHECK(vic_start_disk() && M[0xBA] == 8, "start from disk");
+    CHECK(vic_start_disk(), "start from disk");
+    M[0xBA] = 0; // As the KERNAL leaves it at its start
+    pretend_ready(), frames(1);
+    CHECK(!vic_starting() && M[0xBA] == 8, "the program would load its next part from device %d", M[0xBA]);
     for (int i = 0; i < 2000; i++) // Damaged disks must not hang or read elsewhere
     {
         uint8_t *d = make_disk();

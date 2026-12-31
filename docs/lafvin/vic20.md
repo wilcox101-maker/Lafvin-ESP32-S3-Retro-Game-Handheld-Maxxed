@@ -45,7 +45,8 @@ In OPTION, kept for each game:
   jump).
 - **Fast tape** (on): while the tape turns, the VIC-20 runs as fast as the chip can, without sound and with one picture
   in ten. **Rewind tape**, **Change tape**: for games in several parts. **Change disk** likewise.
-- **Memory**: the expansion. Auto goes by where a program loads: 1001h none, 0401h 3 KB, 1201h 24 KB. Tapes and
+- **Memory**: the expansion. Auto goes by where a program loads: 1001h none, 0401h 3 KB, 1201h 24 KB (or one
+  place earlier). Tapes and
   programs in machine code do not tell, so if a game stops or shows rubbish, try 3 KB, 8 KB or All. Counts from the next
   reset.
 
@@ -56,6 +57,21 @@ it is high. Scaling in OPTION changes that. Save states, screenshots and reset w
 
 Disks are read only, and a game with its own fast loader for the disk drive cannot load. Paddles, `.crt` files and
 Mega-Cart are not supported. More in [the component's README](../../fmsx/components/vic20/README.md).
+
+## Free games it was tried with
+
+On a PC only, with the European KERNAL: each starts by itself, answers to its controls and plays. They are not part of
+this firmware; get them from their authors.
+
+| Game | Memory | Controls | Licence |
+|---|---|---|---|
+| [Cavern Explorer](https://github.com/DarwinNE/vic20-cavern-exp) (disk, two parts) | none | joystick | GPL-3.0 |
+| [FREAX](https://github.com/orac81/FREAX) | none | SPACE starts; keys I, P, SHIFT, or joystick | GPL-3.0 |
+| [Quikman 2008](https://github.com/theflyingape/quikman2k8) | none | F7 starts (set START to F7); joystick | Artistic 2.0 |
+| [Bomb Jack Revisited](https://ops.github.io/BJR/) (disk, many parts) | 8 KB | joystick, fire starts | GPL-3.0 |
+| [Dino Eggs, Snakes, 10 Miles Runner](https://github.com/tomzox/vic20_games) | 8 KB | joystick; START brings you back in Snakes; Y or N after a game in Dino Eggs | BSD-2-Clause |
+| [Enchanted Forest](https://github.com/AndyHOvine/EnchantedForest) | 8 KB | joystick | GPL-3.0 |
+| [Omega Fury](https://github.com/theflyingape/omega-fury) | 16 KB | joystick | Artistic 2.0 |
 
 ## Speed
 

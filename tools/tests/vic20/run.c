@@ -4,7 +4,7 @@
 //   run ROMFOLDER [-ntsc] [-m RAM] [-o PREFIX] [-f FRAMES] [-p EVERY] [-k "FRAME:KEYS ..."] [-j "FRAME:BITS ..."] [FILE ...]
 //
 // ROMFOLDER holds basic.rom, kernal.rom and chars.rom. RAM: 1 = 3 KB, 2 = 8 KB, 6 = 16 KB, 14 = 24 KB, 15 = all.
-// Keys are held for 5 frames: letters, digits, "^" = RETURN, "|" = F1, "%" = SHIFT together with the next one.
+// Keys are held for 5 frames: letters, digits, "^" = RETURN, "|" = F1, "&" = F7, "%" = SHIFT together with the next one.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,7 +108,7 @@ int main(int argc, char **argv)
             for (p += *p == ':'; *p && *p != ' '; p++)
             {
                 bool on = n >= at && n < at + 5;
-                int key = *p == '^' ? VIC_KEY_RETURN : *p == '|' ? VIC_KEY_F1 : *p == '%' ? VIC_KEY_SHIFT : *p == '_' ? VIC_KEY_SPACE : vic_key_of(*p);
+                int key = *p == '^' ? VIC_KEY_RETURN : *p == '|' ? VIC_KEY_F1 : *p == '&' ? VIC_KEY_F7 : *p == '%' ? VIC_KEY_SHIFT : *p == '_' ? VIC_KEY_SPACE : vic_key_of(*p);
                 if (on) vic_key(key, true);
                 if (*p != '%') at += 10;
             }

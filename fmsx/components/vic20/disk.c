@@ -266,7 +266,6 @@ bool vic_start_disk(void)
     int size = program && vic.disk ? disk_first(vic.disk, vic.disk_size, program, 0x8002) : 0;
     bool ok = size > 2 && vic_start_program(VIC_FILE_PRG, program, size);
     free(program);
-    vic.mem[0xBA] = 8; // The device last used, which many programs ask for
     return ok;
 }
 #undef D

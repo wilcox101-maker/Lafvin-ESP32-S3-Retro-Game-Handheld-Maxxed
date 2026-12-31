@@ -55,6 +55,19 @@ Games for the +3's disks and for the Russian Pentagon are not supported, though 
 demos and newer games draw more than two colours in a character square by racing the beam; these may show wrong
 colours. When a tape holds a block of a kind this firmware does not know, a message says so.
 
+## Free games it was tried with
+
+On a PC only: each starts by itself, answers to its controls and plays. They are not part of this firmware; get them from
+their authors.
+
+| Game | Machine and file | Controls | Licence |
+|---|---|---|---|
+| [Tetris](https://github.com/vadrov/tetris-zx-spectrum-z80-asm) | 48K, snapshot | asks for the keys at the start | MIT |
+| [Log Chopper](https://github.com/derekfountain/zxlogchopper) | 48K, `.tap` | SPACE | GPL-3.0 |
+| [No Future](https://github.com/EchoBeachUK/NoFuture) | 48K, `.tzx` with its own loader | J for Kempston, then S | GPL-3.0 |
+| [No Future XL](https://github.com/EchoBeachUK/NoFutureXL) | 128K, `.tap` with its own loader | the same | GPL-3.0 |
+| [Captain Drexx](https://github.com/HackerVBI/Captain-Drexx) | 128K with music, snapshot or `.tap` | joystick or keys | GPL-3.0 |
+
 ## Speed
 
 In QEMU, which counts instructions and not the waiting for memory, a frame takes 2.3 ms, or 3.4 ms with its picture, of

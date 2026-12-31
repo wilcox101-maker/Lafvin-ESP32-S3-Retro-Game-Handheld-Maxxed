@@ -269,7 +269,9 @@ int vic_file_ram(vic_file_t type, const uint8_t *data, size_t size)
     }
     else if (type == VIC_FILE_CART)
         return 0;
-    // Where BASIC starts tells: 1001h without more memory, 0401h with 3 KB, 1201h with 8 KB and up
+    // Where BASIC starts tells: 1001h without more memory, 0401h with 3 KB, 1201h with 8 KB and up. Programs saved with
+    // a monitor may begin one place earlier, with the zero that has to stand there
+    at |= 1;
     return at == 0x1001 ? 0 : at == 0x0401 ? VIC_RAM_3K : at == 0x1201 ? VIC_RAM_24K : -1;
 }
 
@@ -348,17 +350,18 @@ static void start_step(void)
     else if (vic.program)
     {
         unsigned at = word(vic.program), basic = word(vic.mem + 0x2B);
-        if (at == 0x1001 || at == 0x0401 || at == 0x1201) // BASIC programs go where BASIC is, as LOAD does it
-            at = basic;
+        bool early = !(at & 1), is_basic = (at | 1) == 0x1001 || (at | 1) == 0x0401 || (at | 1) == 0x1201;
+        if (is_basic) // BASIC programs go where BASIC is, as LOAD does it
+            at = basic - early;
         unsigned end = at + vic.program_size - 2;
         if (end > 0x8000)
             end = 0x8000;
         for (unsigned i = at; i < end; i++)
             if (vic.wr[i >> 10])
                 vic.mem[i] = vic.program[2 + i - at];
-        if (at == basic)
+        if (is_basic || at == basic)
         {
-            for (unsigned line = at; line + 4 < end && word(vic.mem + line);) // Each line starts with the next one's place
+            for (unsigned line = basic; line + 4 < end && word(vic.mem + line);) // Each line starts with the next one's place
             {
                 unsigned next = line + 4;
                 while (next < end && vic.mem[next])
@@ -378,6 +381,8 @@ static void start_step(void)
             type_text(text);
         }
         vic.mem[0xAE] = end, vic.mem[0xAF] = end >> 8;
+        if (vic.disk)
+            vic.mem[0xBA] = 8; // The device last used, from which many programs load their next part
         free(vic.program), vic.program = NULL;
     }
     C.starting = 0;
