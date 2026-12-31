@@ -300,10 +300,22 @@ static rg_gui_event_t bench_card_cb(rg_gui_option_t *option, rg_gui_event_t even
             {2, names[2], NULL, RG_DIALOG_FLAG_NORMAL, NULL},
             RG_DIALOG_END,
         };
-        intptr_t sel = rg_gui_dialog("Card mode (restarts)", options, mode);
-        if (sel >= 0 && sel <= 2 && sel != mode && rg_storage_set_card_mode(sel))
+        intptr_t sel = rg_gui_dialog("Card mode", options, mode);
+        if (sel < 0 || sel > 2 || sel == mode)
+            return RG_DIALOG_REDRAW;
+        // A card that runs on SPI doesn't go back to SD mode before its power is cut (ESP-IDF, "Sharing the SPI Bus
+        // Among SD Cards and Other SPI Devices"), so after a mere restart it can never answer in SD mode.
+        const bool power_cut = mode == 0;
+        if (power_cut && !rg_gui_confirm("Card mode", "The card must lose its power once to try this.\n\n"
+                "The console shuts down now. Then unplug both USB cables, wait 5 seconds and plug in again. "
+                "RESET is not enough.\n\nShut down now?", true))
+            return RG_DIALOG_REDRAW;
+        if (rg_storage_set_card_mode(sel))
         {
+            gui_save_config();
             rg_settings_commit();
+            if (power_cut)
+                rg_system_shutdown();
             rg_system_restart();
         }
         return RG_DIALOG_REDRAW;
@@ -400,7 +412,7 @@ static void bench_check_trials(void)
             rg_system_restart();
     }
     if (failed)
-        rg_gui_alert("Card mode", "The card did not answer in SD mode.\nIt is back on SPI.");
+        rg_gui_alert("Card mode", "The card did not answer in SD mode, so it is back on SPI.\n\nIf games are missing, unplug both USB cables and plug in again.");
 }
 #endif
 
