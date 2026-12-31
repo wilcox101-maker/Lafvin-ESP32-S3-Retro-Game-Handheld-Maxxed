@@ -63,4 +63,3 @@ wait 50
 shot moon
 press B
 press MENU
-press A

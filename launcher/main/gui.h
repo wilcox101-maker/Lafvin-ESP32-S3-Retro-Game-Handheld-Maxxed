@@ -226,6 +226,7 @@ void gui_update_theme(void);
 void gui_save_config(void);
 void gui_event(gui_event_t event, tab_t *tab);
 void gui_redraw(void);
+const char *gui_wait_for_network(void); // rg_gui_wait_for_network, and the page is drawn again
 void gui_screensaver(void);
 #define BOOT_SCREEN_STEP 500 // milliseconds
 #define BOOT_SCREEN_MAX 10000

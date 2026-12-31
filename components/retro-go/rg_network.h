@@ -28,7 +28,16 @@ typedef struct
     char ip_addr[16];
     int channel, rssi;
     int state;
+    bool ap_mode; // the kit is the access point itself, so there is no internet
+    int reason; // why the last try to join failed (ESP-IDF's wifi_err_reason_t), 0 if none did
 } rg_network_t;
+
+typedef enum
+{
+    RG_NETWORK_PROBLEM_OTHER,
+    RG_NETWORK_PROBLEM_NOT_FOUND,
+    RG_NETWORK_PROBLEM_PASSWORD,
+} rg_network_problem_t;
 
 bool rg_network_init(void);
 void rg_network_deinit(void);
@@ -36,6 +45,7 @@ bool rg_network_wifi_set_config(const rg_wifi_config_t *config);
 bool rg_network_wifi_start(void);
 void rg_network_wifi_stop(void);
 rg_network_t rg_network_get_info(void);
+rg_network_problem_t rg_network_get_problem(int reason);
 
 // Configuration slots management
 bool rg_network_wifi_read_config(int slot, rg_wifi_config_t *out);
@@ -77,5 +87,6 @@ typedef struct
 } rg_http_req_t;
 
 rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg);
+int rg_network_http_last_error(void); // why the last rg_network_http_open failed: ESP-TLS's code, or 0
 int rg_network_http_read(rg_http_req_t *req, void *buffer, size_t buffer_len);
 void rg_network_http_close(rg_http_req_t *req);

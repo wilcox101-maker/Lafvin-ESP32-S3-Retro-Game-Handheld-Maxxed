@@ -2049,11 +2049,84 @@ static rg_gui_event_t border_update_cb(rg_gui_option_t *option, rg_gui_event_t e
 }
 
 #ifdef RG_ENABLE_NETWORKING
+static const char *wifi_problem(void)
+{
+    static char text[256];
+    const rg_network_t info = rg_network_get_info();
+    const rg_network_problem_t problem = rg_network_get_problem(info.reason);
+    if (problem == RG_NETWORK_PROBLEM_NOT_FOUND)
+        snprintf(text, sizeof(text), "The network %s was not found.\nIs it on and near enough? The kit only sees 2.4 GHz networks.\n\n(Wi-Fi reason %d)", info.name, info.reason);
+    else if (problem == RG_NETWORK_PROBLEM_PASSWORD)
+        snprintf(text, sizeof(text), "The network %s did not let the kit in.\nThe password is probably wrong: check it under Options > Wi-Fi options.\n\n(Wi-Fi reason %d)", info.name, info.reason);
+    else
+        snprintf(text, sizeof(text), "The network %s did not answer in time.\nTry again, or go nearer to the router.\n\n(Wi-Fi reason %d)", info.name, info.reason);
+    return text;
+}
+
+// NULL when connected, "" when the user has stopped it
+static const char *wifi_wait(void)
+{
+    const int64_t timeout = rg_system_timer() + 20 * 1000000;
+    bool released = false; // the button that started this may still be held
+    rg_gui_draw_message("%s\n\n%s", _("Searching for connection..."), _("B: stop"));
+    while (rg_network_get_info().state != RG_NETWORK_CONNECTED)
+    {
+        if (rg_system_timer() > timeout)
+            return wifi_problem();
+        const uint32_t keys = rg_input_read_gamepad();
+        released |= !(keys & RG_KEY_B);
+        if (released && (keys & RG_KEY_B))
+        {
+            rg_input_wait_for_key(RG_KEY_B, false, 1000);
+            return "";
+        }
+        rg_input_reset_last_activity(); // no auto sleep meanwhile
+        rg_system_tick(0);
+        rg_task_delay(50);
+    }
+    return NULL;
+}
+
+const char *rg_gui_wait_for_network(void)
+{
+    const rg_network_t info = rg_network_get_info();
+    if (info.state == RG_NETWORK_CONNECTED)
+        return info.ap_mode ? "The kit is an access point now, so it has no internet.\nTurn Wi-Fi off and on again under Options > Wi-Fi options." : NULL;
+    if (info.state != RG_NETWORK_CONNECTING)
+    {
+        rg_wifi_config_t config;
+        if (!rg_settings_get_boolean(NS_WIFI, SETTING_WIFI_ENABLE, false))
+            return "Wi-Fi is switched off.\nSwitch it on under Options > Wi-Fi options.";
+        if (!rg_network_wifi_read_config(rg_settings_get_number(NS_WIFI, SETTING_WIFI_SLOT, -1), &config))
+            return "No Wi-Fi network is set up yet.\nAdd yours under Options > Wi-Fi options > Manage networks.";
+        return "Wi-Fi did not start.\nTurn it off and on again under Options > Wi-Fi options.";
+    }
+    const char *problem = wifi_wait();
+    return problem && !problem[0] ? "Stopped. Wi-Fi goes on searching in the background." : problem;
+}
+
+const char *rg_gui_server_problem(void)
+{
+    static char text[256];
+    const int code = rg_network_http_last_error();
+    if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
+        return "The Wi-Fi connection was lost.\nTry again.";
+    // ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME: without internet this is the first thing that fails
+    snprintf(text, sizeof(text), "%s\n\n(Error 0x%x)", code == 0x8001 ? "Wi-Fi is connected, but the internet can't be reached.\nCheck the router, then try again."
+        : "Wi-Fi is connected, but the server did not answer.\nTry again in a few minutes.", code);
+#ifdef RG_BTPAD_AVAILABLE
+    // The Bluetooth pad takes 37 KB of the fast memory a secure connection wants, and gives it back at the next start only
+    if (code != 0x8001 && rg_btpad_get_enabled())
+        return "The connection failed.\nTurn the Bluetooth pad off, restart and try again: there may be too little memory for both.";
+#endif
+    return text;
+}
+
 static void wifi_toggle_interactive(bool enable, int slot)
 {
-    rg_network_state_t target_state = enable ? RG_NETWORK_CONNECTED : RG_NETWORK_DISCONNECTED;
-    int64_t timeout = rg_system_timer() + 20 * 1000000;
-    rg_gui_draw_message(enable ? _("Connecting...") : _("Disconnecting..."));
+    const int64_t timeout = rg_system_timer() + 20 * 1000000;
+    if (!enable)
+        rg_gui_draw_message(_("Disconnecting..."));
     rg_network_wifi_stop();
     if (enable)
     {
@@ -2072,6 +2145,11 @@ static void wifi_toggle_interactive(bool enable, int slot)
         }
         if (!rg_network_wifi_start())
             return;
+        rg_task_delay(100); // in case we're in a transition
+        const char *problem = wifi_wait();
+        if (problem && problem[0])
+            rg_gui_alert(_("Wi-Fi"), problem);
+        return;
     }
     do // Always loop at least once, in case we're in a transition
     {
@@ -2080,7 +2158,7 @@ static void wifi_toggle_interactive(bool enable, int slot)
             break;
         if (rg_input_read_gamepad())
             break;
-    } while (rg_network_get_info().state != target_state);
+    } while (rg_network_get_info().state != RG_NETWORK_DISCONNECTED);
 }
 
 static rg_gui_event_t wifi_status_cb(rg_gui_option_t *option, rg_gui_event_t event)

@@ -1,5 +1,4 @@
 #include <rg_system.h>
-#include <rg_btpad.h>
 #include <malloc.h>
 #include <string.h>
 #include <cJSON.h>
@@ -130,12 +129,6 @@ static const char *http_error(const rg_http_req_t *req)
     return "The server answered with an error.";
 }
 
-// The Bluetooth pad takes 37 KB of the fast memory a secure connection wants, and gives it back at the next start only
-static const char *connection_error(void)
-{
-    return rg_btpad_get_enabled() ? "Connection failed!\nTurn the Bluetooth pad off, restart\nand try again." : _("Connection failed!");
-}
-
 static bool download_file(const char *url, const char *filename)
 {
     RG_ASSERT_ARG(url && filename);
@@ -148,13 +141,13 @@ static bool download_file(const char *url, const char *filename)
     int len;
 
     RG_LOGI("Downloading: '%s' to '%s'", url, filename);
-    rg_gui_draw_message("Connecting...");
+    rg_gui_draw_message("Asking the server...");
 
     rg_http_cfg_t config = RG_HTTP_DEFAULT_CONFIG();
     config.https_only = true;
     if (!(req = rg_network_http_open(url, &config)))
     {
-        rg_gui_alert("Download failed!", connection_error());
+        rg_gui_alert("Download failed!", rg_gui_server_problem());
         return false;
     }
 
@@ -233,6 +226,7 @@ static cJSON *fetch_json(const char *url, const char **error)
     if (!(req = rg_network_http_open(url, &config)))
     {
         RG_LOGW("Could not open releases URL '%s', aborting update check.", url);
+        *error = rg_gui_server_problem();
         goto cleanup;
     }
 
@@ -311,15 +305,15 @@ static rg_gui_event_t view_release_cb(rg_gui_option_t *option, rg_gui_event_t ev
 
 void updater_show_dialog(void)
 {
-    const char *error = NULL;
-    cJSON *releases_json = fetch_json(RG_UPDATER_GITHUB_RELEASES, &error);
+    const char *error = gui_wait_for_network();
+    cJSON *releases_json = error ? NULL : fetch_json(RG_UPDATER_GITHUB_RELEASES, &error);
     size_t releases_count = RG_MIN(cJSON_GetArraySize(releases_json), 10);
     const char *dialog_title = _("Available Releases");
     rg_gui_option_t dialog_options[releases_count + 1];
 
     if (!releases_json)
     {
-        rg_gui_alert(dialog_title, error ?: connection_error());
+        rg_gui_alert(dialog_title, error ?: "The server's answer can't be read.\nTry again in a few minutes.");
         return;
     }
     if (!releases_count)

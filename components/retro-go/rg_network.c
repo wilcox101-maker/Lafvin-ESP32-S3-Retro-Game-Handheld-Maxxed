@@ -21,6 +21,7 @@
 #ifdef RG_ENABLE_NETWORKING
 #include <esp_idf_version.h>
 #include <esp_http_client.h>
+#include <esp_tls_errors.h>
 #if defined(CONFIG_MBEDTLS_CERTIFICATE_BUNDLE) && !defined(CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY)
 #include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
@@ -44,6 +45,8 @@
 
 static rg_network_state_t network_state = RG_NETWORK_DISABLED;
 static rg_wifi_config_t wifi_config = {0};
+static volatile int wifi_reason;
+static int http_last_error;
 static esp_netif_t *netif_sta, *netif_ap, *netif;
 
 static void network_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
@@ -64,7 +67,8 @@ static void network_event_handler(void *arg, esp_event_base_t event_base, int32_
         else if (event_id == WIFI_EVENT_STA_DISCONNECTED)
         {
             network_state = RG_NETWORK_CONNECTING;
-            RG_LOGW("Got disconnected from AP. Reconnecting...");
+            wifi_reason = ((wifi_event_sta_disconnected_t *)event_data)->reason;
+            RG_LOGW("Got disconnected from AP (reason %d). Reconnecting...", wifi_reason);
             rg_system_event(RG_EVENT_NETWORK_DISCONNECTED, NULL);
             esp_wifi_connect();
         }
@@ -81,6 +85,7 @@ static void network_event_handler(void *arg, esp_event_base_t event_base, int32_
         if (event_id == IP_EVENT_STA_GOT_IP)
         {
             network_state = RG_NETWORK_CONNECTED;
+            wifi_reason = 0;
             rg_network_t info = rg_network_get_info();
             RG_LOGI("Connected! IP: %s, Chan: %d, RSSI: %d", info.ip_addr, info.channel, info.rssi);
             esp_sntp_stop();
@@ -187,6 +192,7 @@ bool rg_network_wifi_start(void)
     RG_ASSERT(network_state > RG_NETWORK_DISABLED, "Please call rg_network_init() first");
     wifi_config_t config = {0};
     esp_err_t err;
+    wifi_reason = 0;
 
     if (!wifi_config.ssid[0])
     {
@@ -251,8 +257,39 @@ rg_network_t rg_network_get_info(void)
         }
     }
     info.state = network_state;
+    info.reason = wifi_reason;
+    info.ap_mode = netif && wifi_config.ap_mode;
 #endif
     return info;
+}
+
+// The numbers are those of ESP-IDF's Wi-Fi guide, "Wi-Fi Reason Code" and "Wi-Fi Reason code related to wrong password"
+rg_network_problem_t rg_network_get_problem(int reason)
+{
+    switch (reason)
+    {
+        case 201: // NO_AP_FOUND
+        case 212: // NO_AP_FOUND_IN_RSSI_THRESHOLD: too far away
+        case 200: // BEACON_TIMEOUT: it was there and is gone
+            return RG_NETWORK_PROBLEM_NOT_FOUND;
+        case 15:  // 4WAY_HANDSHAKE_TIMEOUT
+        case 202: // AUTH_FAIL
+        case 204: // HANDSHAKE_TIMEOUT
+        case 210: // NO_AP_FOUND_W_COMPATIBLE_SECURITY, 211: IN_AUTHMODE_THRESHOLD. The name fits, the kind of password doesn't
+        case 211:
+            return RG_NETWORK_PROBLEM_PASSWORD;
+        default:
+            return RG_NETWORK_PROBLEM_OTHER;
+    }
+}
+
+int rg_network_http_last_error(void)
+{
+#ifdef RG_ENABLE_NETWORKING
+    return http_last_error;
+#else
+    return 0;
+#endif
 }
 
 void rg_network_deinit(void)
@@ -323,6 +360,8 @@ fail:
 static esp_err_t http_event_handler(esp_http_client_event_t *event)
 {
     rg_http_req_t *req = event->user_data;
+    if (event->event_id == HTTP_EVENT_ERROR && event->data)
+        http_last_error = ((esp_tls_error_handle_t)event->data)->last_error;
     if (event->event_id != HTTP_EVENT_ON_HEADER || !event->header_key || !event->header_value)
         return ESP_OK;
     if (strcasecmp(event->header_key, "Content-Type") == 0)
@@ -353,6 +392,7 @@ rg_http_req_t *rg_network_http_open(const char *url, const rg_http_cfg_t *cfg)
 {
     RG_ASSERT_ARG(url != NULL);
 #ifdef RG_ENABLE_NETWORKING
+    http_last_error = 0;
     rg_http_req_t *req = calloc(1, sizeof(rg_http_req_t));
     if (!req)
     {

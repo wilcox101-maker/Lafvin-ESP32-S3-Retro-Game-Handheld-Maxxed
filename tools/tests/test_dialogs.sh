@@ -16,3 +16,9 @@ gcc -O1 -w -DRG_TARGET_SDL2 -DRETRO_GO -DCJSON_HIDE_SYMBOLS -DSDL_MAIN_HANDLED=1
     components/retro-go/libs/cJSON/*.c components/retro-go/libs/lodepng/*.c components/retro-go/libs/miniz/*.c \
     $(sdl2-config --libs) -lm -Wl,--unresolved-symbols=ignore-all -o "$out/test_dialogs"
 "$out/test_dialogs"
+gcc -O1 -w -DRG_TARGET_SDL2 -DRETRO_GO -DCJSON_HIDE_SYMBOLS -DSDL_MAIN_HANDLED=1 -DRG_BUILD_INFO='"test"' $(sdl2-config --cflags) \
+    -Icomponents/retro-go -Icomponents/retro-go/libs/cJSON -Icomponents/retro-go/libs/lodepng -Icomponents/retro-go/libs/miniz \
+    tools/tests/test_wifi_wait.c $sources components/retro-go/drivers/audio/*.c components/retro-go/fonts/*.c \
+    components/retro-go/libs/cJSON/*.c components/retro-go/libs/lodepng/*.c components/retro-go/libs/miniz/*.c \
+    $(sdl2-config --libs) -lm -Wl,--unresolved-symbols=ignore-all -o "$out/test_wifi_wait"
+"$out/test_wifi_wait"

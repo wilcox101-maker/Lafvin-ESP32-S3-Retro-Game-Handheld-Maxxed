@@ -211,11 +211,6 @@ static rg_gui_event_t startup_app_cb(rg_gui_option_t *option, rg_gui_event_t eve
 #ifdef RG_ENABLE_NETWORKING
 static rg_gui_event_t updater_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
-    if (rg_network_get_info().state != RG_NETWORK_CONNECTED)
-    {
-        option->flags = RG_DIALOG_FLAG_DISABLED;
-        return RG_DIALOG_VOID;
-    }
     if (event == RG_DIALOG_ENTER)
     {
         updater_show_dialog();
@@ -324,6 +319,16 @@ static rg_gui_event_t bench_card_cb(rg_gui_option_t *option, rg_gui_event_t even
     return RG_DIALOG_VOID;
 }
 
+// Every block of the test file is different and depends on its place in the file, so that a block that came back from the
+// wrong place counts as an error too (the idea of the card testers f3 and H2testw).
+static uint32_t bench_word(uint32_t place)
+{
+    uint32_t x = place * 2654435761u + 0x9E3779B9u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    return x ^ x << 5;
+}
+
 static rg_gui_event_t bench_run_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     if (event == RG_DIALOG_ENTER)
@@ -335,45 +340,69 @@ static rg_gui_event_t bench_run_cb(rg_gui_option_t *option, rg_gui_event_t event
         rg_display_sync(true);
         int frame_us = (rg_system_timer() - start) / 20;
 
-        // Card: 2 MB written to a scratch file, then read back, then removed
+        // Card: 2 MB written to a scratch file, then read back and compared, then removed. Only the card's share is timed.
         const char *path = RG_BASE_PATH_CACHE "/speedtest.tmp";
-        const size_t block = 32768, blocks = 64;
-        int write_kbs = 0, read_kbs = 0;
-        uint8_t *buffer = malloc(block);
+        const size_t block = 32768, blocks = 64, words = block / 4;
+        int write_kbs = 0, read_kbs = 0, wrong = 0; // wrong: blocks that didn't come back as written
+        uint32_t *buffer = malloc(block);
         rg_gui_draw_message("Testing the card...");
         if (buffer && rg_storage_ready())
         {
-            memset(buffer, 0x5A, block);
             FILE *fp = fopen(path, "wb");
             if (fp)
             {
-                start = rg_system_timer();
+                int64_t spent = 0;
                 size_t done = 0;
-                while (done < blocks && fwrite(buffer, block, 1, fp) == 1)
-                    done++;
-                fclose(fp);
-                if (done == blocks)
-                    write_kbs = (int)((int64_t)block * blocks * 1000 / (rg_system_timer() - start + 1));
+                bool good = true;
+                while (good && done < blocks)
+                {
+                    for (size_t i = 0; i < words; i++)
+                        buffer[i] = bench_word(done * words + i);
+                    start = rg_system_timer();
+                    good = fwrite(buffer, block, 1, fp) == 1;
+                    spent += rg_system_timer() - start;
+                    done += good;
+                }
+                start = rg_system_timer();
+                good = fclose(fp) == 0 && good;
+                spent += rg_system_timer() - start;
+                if (good)
+                    write_kbs = (int)((int64_t)block * blocks * 1000 / (spent + 1));
             }
-            fp = fopen(path, "rb");
+            fp = write_kbs ? fopen(path, "rb") : NULL;
             if (fp)
             {
-                start = rg_system_timer();
+                int64_t spent = 0;
                 size_t done = 0;
-                while (done < blocks && fread(buffer, block, 1, fp) == 1)
+                while (done < blocks)
+                {
+                    start = rg_system_timer();
+                    const bool good = fread(buffer, block, 1, fp) == 1;
+                    spent += rg_system_timer() - start;
+                    if (!good)
+                        break;
+                    size_t i = 0;
+                    while (i < words && buffer[i] == bench_word(done * words + i))
+                        i++;
+                    wrong += i < words;
                     done++;
+                }
                 fclose(fp);
                 if (done == blocks)
-                    read_kbs = (int)((int64_t)block * blocks * 1000 / (rg_system_timer() - start + 1));
+                    read_kbs = (int)((int64_t)block * blocks * 1000 / (spent + 1));
             }
             remove(path);
         }
         free(buffer);
         gui_redraw();
-        char message[200];
-        snprintf(message, sizeof(message), "Screen at %d MHz:\n%d.%d ms a full frame (%d a second)\n\nCard, mode %d:\nwrite %d KB/s, read %d KB/s",
+        char message[240];
+        const char *verdict = !write_kbs ? "The card could not be written." : !read_kbs ? "The card could not be read back."
+                              : wrong ? "The card gave back WRONG DATA.\nDon't use this mode." : "All data came back right.";
+        RG_LOGW("Speed test: screen %d MHz %d us a frame, card mode %d write %d KB/s read %d KB/s, %d of %d blocks wrong. %s\n",
+                rg_display_get_bus_speed(NULL), frame_us, rg_storage_get_card_mode(NULL), write_kbs, read_kbs, wrong, (int)blocks, verdict);
+        snprintf(message, sizeof(message), "Screen at %d MHz:\n%d.%d ms a full frame (%d a second)\n\nCard, mode %d:\nwrite %d KB/s, read %d KB/s\n%s",
                  rg_display_get_bus_speed(NULL), frame_us / 1000, (frame_us % 1000) / 100, frame_us ? 1000000 / frame_us : 0,
-                 rg_storage_get_card_mode(NULL), write_kbs, read_kbs);
+                 rg_storage_get_card_mode(NULL), write_kbs, read_kbs, verdict);
         rg_gui_alert("Speed test", message);
         return RG_DIALOG_REDRAW;
     }

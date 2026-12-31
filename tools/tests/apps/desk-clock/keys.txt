@@ -133,14 +133,12 @@ wait 25000
 shot night
 press A
 wait 100
-# with the timer running it asks before it ends
+# with the timer running the menu says that it stops, and Exit exits
 press START
 press START
 press A
 press MENU
 press UP
-press A
 wait 100
 shot exit
-press UP
 press A

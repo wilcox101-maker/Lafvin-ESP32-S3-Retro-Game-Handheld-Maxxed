@@ -22,6 +22,12 @@ for folder in ("components/retro-go", "launcher/main", "updater/main"):
                 out.append((m.group(2), text.group(1), 2 if m.group(1) == "confirm" else 1))
         for m in re.finditer(r'snprintf\((?:message|text), sizeof\((?:message|text)\),\s*' + JOINED, source):
             out.append(('"%s"' % path.name, m.group(1), 2))
+        # Reasons that a caller shows, and the longest name a network can have
+        for m in re.finditer(r'return ' + JOINED + r'(?= :|;)', source):
+            if "\\n" in m.group(1):
+                out.append(('"%s"' % path.name, m.group(1), 1))
+for problem in re.findall(r'"(The network %s[^"]*)"', (ROOT / "components/retro-go/rg_gui.c").read_text(encoding="utf-8")):
+    out.append(('"Available Releases"', '"%s"' % problem.replace("%s", "WWWWWWWW a network of 32 letters"), 1))
 for title, text, answers in out:
     print("{%s, %s, %d}," % (title if title.startswith('"') else '"Title"', fill(text), answers))
 print("%d texts" % len(out), file=sys.stderr)

@@ -15,7 +15,7 @@ list says so for each app until it has.
 
 ## Using it
 
-1. Switch Wi-Fi on (Options > Wi-Fi), open Apps and choose **[Refresh the list]**. The list is kept on the card, so the
+1. Switch Wi-Fi on (Options > Wi-Fi options), open Apps and choose **[Refresh the list]**. The list is kept on the card, so the
    tab also works without Wi-Fi later.
 2. Choose an app to see whether it is on the kit, its version, licence and source. **Install** asks once more, downloads
    and checks it, and offers to open it.
