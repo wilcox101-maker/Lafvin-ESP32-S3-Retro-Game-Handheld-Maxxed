@@ -11,7 +11,8 @@ changed. All emulators and the launcher are Retro-Go's work. This fork adds a bu
 
 > **Status: it runs on the kit.** One LAFVIN kit has run it since 2026-12-29. The table below says what worked there
 > and what has no result yet; each check is a row in [`docs/lafvin/bench-sheet.md`](docs/lafvin/bench-sheet.md).
-> There is no ready-made download yet: you build the image yourself. Back up the stock firmware before flashing; the
+> The first download is the beta [ReMaxxed v1.0.20](https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/releases).
+> Back up the stock firmware before flashing; the
 > commands are in the [board page](components/retro-go/targets/lafvin-retro-game/docs/README.md#build-and-flash).
 
 Not affiliated with LAFVIN, with the Retro-Go project or with other products of a similar name, such as My Arcade's
@@ -20,40 +21,40 @@ Gamestation Retro Go. The names say what this fits and where it comes from.
 ## Stock firmware and this one
 
 "Stock" is LAFVIN's published source (commit `ca031cf`, plain Retro-Go 1.46). "On the kit" is what the owner has seen
-work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built, not reported on hardware.
+work on one kit, screen at 80 MHz, up to 2026-12-31. "No result yet" means built, not reported on hardware.
 
 | | Stock | This firmware | On the kit |
 |---|---|---|---|
-| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes; SNES and MSX run on new emulators | NES, SNES, Game Boy, Master System, Mega Drive and Doom tried, SNES only with the old emulator. Super Mario Bros. 3 runs at full speed; Doom looks and sounds right |
+| NES, SNES, Game Boy and Color, Game & Watch, Master System, Game Gear, Mega Drive, ColecoVision, PC Engine, Lynx, Doom, MSX | Yes | Yes; SNES and MSX run on new emulators | NES, SNES, Game Boy, Master System, Game Gear, Mega Drive, MSX and Doom tried. Super Mario Bros. 3 runs at full speed. On the new SNES emulator Super Mario World, Zelda, Contra III and Gradius III run at full speed with short dips, and heavy scenes skip pictures |
 | Game Boy Advance | No | Yes, with OPTION and MENU as L and R ([guide](docs/lafvin/gba.md)) | Works. Speed depends on the game |
 | Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Ms. Pac-Man, Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond and Minefield work. Most others have no result yet |
 | Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | A Frogger cartridge plays at full speed with every picture drawn |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
-| Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
-| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | Loads in about 42 seconds and plays at full speed |
+| Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound; flippers work, and Dragon's Keep saves with the ball in play |
+| Pinball: Ultimate Pinball's Space Ranger, from your own files | No | Experimental ([notes](docs/lafvin/ultimate-pinball.md)) | Loads in about 34 seconds and plays, but skips pictures |
 | Pinball: Pinball Action (arcade), your own set | No | Yes, Arcade tab ([guide](docs/lafvin/arcade.md)) | No result yet; checked on a PC with test files |
 | Tyrian, from the freeware data files | No | Yes, a native port in its own tab ([guide](docs/lafvin/tyrian.md)) | Works: full speed, sound, music and saving |
 | Quake, run natively, from your own `pak0.pak` | No | Yes, Quake tab; an older install needs one USB flash first ([guide](docs/lafvin/quake.md)) | Two levels played at about 40 frames a second. Save, load, Save & Quit and Resume work. Quake's own save menu is not tried yet |
-| PICO-8 carts, from your own files | No | Yes, PICO-8 tab ([guide](docs/lafvin/pico8.md)) | Not tried on the kit yet; three carts play in the chip emulator |
+| PICO-8 carts, from your own files | No | Yes, PICO-8 tab ([guide](docs/lafvin/pico8.md)) | Celeste and X-Wing vs. Tie Fighter play with sound |
 | Music tab: MP3 files from the card | No | Yes ([guide](docs/lafvin/music.md)) | Works |
-| Video tab: films made for it by a PC tool | No | Yes ([guide](docs/lafvin/video.md)) | Not tried; plays on a PC |
-| Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Not tried; works on a PC |
-| Radio tab: MP3 internet radio over Wi-Fi | No | Yes ([guide](docs/lafvin/radio.md)) | Not tried; plays a test station on a PC |
+| Video tab: films made for it by a PC tool | No | Yes ([guide](docs/lafvin/video.md)) | Works: a 20 pictures a second test film, none left out |
+| Pictures tab: JPG and PNG files, slide show | No | Yes ([guide](docs/lafvin/pictures.md)) | Works, JPG and PNG, with zoom and slide show |
+| Radio tab: MP3 internet radio over Wi-Fi | No | Yes ([guide](docs/lafvin/radio.md)) | Works |
 | Menu looks | Classic, with themes from the card | Classic, Side wheel, Terminal and Neon grid, in every menu ([looks](docs/lafvin/looks.md)) | All four work |
 | Screen saver | No | Yes, matches the look ([looks](docs/lafvin/looks.md#screen-saver)) | Works in all four looks |
-| System page: memory, card space, chip temperature, app sizes | No | Yes, MENU > System ([guide](docs/lafvin/system.md)) | Not tried; works on a PC |
-| Apps page: extra apps from outside the firmware | No | Yes ([guide](docs/lafvin/apps.md)) | Not tried; works in the chip emulator |
-| Recovery page: firmware from the card, settings backup | Reset of the settings only | Yes, hold a button at RESET ([guide](docs/lafvin/recovery.md)) | Not tried; works in the chip emulator |
+| System page: memory, card space, chip temperature, app sizes | No | Yes, MENU > System ([guide](docs/lafvin/system.md)) | Works |
+| Apps page: extra apps from outside the firmware | No | Yes ([guide](docs/lafvin/apps.md)) | Works: five apps installed, updated and run over Wi-Fi |
+| Recovery page: firmware from the card, settings backup | Reset of the settings only | Yes, hold a button at RESET ([guide](docs/lafvin/recovery.md)) | Settings backup and restore work; putting firmware back from this page is not tried |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
 | Install an update from the card | No | Yes, MENU in the launcher | Works |
-| Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases (none published yet) | No result yet |
+| Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases | It reaches GitHub; an update this way is not tried yet |
 | Status light on the dev board's RGB LED | No: it only switches a plain LED pin | Yes, Options > LED options | Works |
 | Cover pictures | Shown if on the card | The same, plus a PC tool that finds them ([guide](docs/lafvin/covers.md)) | Works |
 | Screen link | 40 MHz | 40 MHz, or 80 MHz from MENU > Bench | 80 MHz gives a clean picture on this kit |
-| TF card in SD 1-bit mode | No | Trial in MENU > Bench | The card did not answer; it went back to SPI as designed |
+| TF card in SD 1-bit mode | No | Trial in MENU > Bench | Works at 20 MHz after the card's power was cut: read 1,285 KB/s, against about 1,020 in SPI mode. 40 MHz is not tried |
 | Volume steps | 5% | 1% | No result yet |
-| USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | Up to 1.46-lafvin.19.1 a large copy can lose data without an error: compare it, or use a card reader. Repaired in 1.0.20-beta, not yet proven on the kit. After ejecting, press B to restart |
+| USB drive mode: the card shows up on a PC | No | Yes, MENU in the launcher | Works: 201 files, 111 MB, came back without a difference. Up to 1.46-lafvin.19.1 a large copy could lose data without an error. After ejecting, press B to restart |
 | USB gamepad for a PC | No | Yes, MENU in the launcher | No result yet |
 | Sleep, Save & Sleep, sleep when idle | No | Yes, MENU wakes it | Works, in the game list and in a game |
 | Bluetooth LE game controllers | No | Yes, off until switched on | Switched on, games still run. Untested with a real controller |
@@ -86,20 +87,6 @@ MENU > Bench > Screen speed doubles the speed of the screen link. It is optional
 On the owner's kit the picture is clean, and Super Mario World went from a little slow to full speed. Both speeds are
 beyond the ST7789V datasheet's rating, so another kit may show glitches. The first start at 80 MHz is a trial: if the
 picture is wrong, switching off and on goes back to 40 MHz.
-
-### Being built: 1.46-lafvin.19
-
-The kit runs 1.46-lafvin.18. This is the plan for the next build. **Nothing in this list has run on the kit yet.**
-
-| Change | State |
-|---|---|
-| Doom: a fix for a crash when the music changes | In the code |
-| Doom: more stack memory left on large levels. On 1.46-lafvin.18 the margin was thin in a short play, without a crash | In the code |
-| Quake: SELECT held with UP or DOWN looks up and down, a tap stays next weapon; time spent in the menu no longer counts in the Busy figure | In the code |
-| Waking into a long loading game such as Quake: pressing MENU while it loads no longer shows "App unresponsive" in red, and holding it no longer stops the game | In the code |
-| Game list: systems in groups, such as Nintendo, Sega and Pinball | In the code |
-| Pictures tab for JPG and PNG files on the card | Draft |
-| PICO-8 games | Just started; may come later |
 
 ## Screenshots
 
