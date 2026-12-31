@@ -66,7 +66,7 @@ static bool swap_attach(const char *path, uint32_t size)
     {
         snprintf(name, sizeof name, "%d:%s", drive, inside);
         if (f_open(&w->file, name, FA_READ | FA_WRITE | FA_OPEN_EXISTING) != FR_OK) continue;
-        if (f_size(&w->file) != size) { f_close(&w->file); continue; }
+        if (f_size(&w->file) < size) { f_close(&w->file); continue; }
         w->links[0] = LINKS;
         w->file.cltbl = w->links;
         if (f_lseek(&w->file, CREATE_LINKMAP) != FR_OK) w->file.cltbl = 0;
@@ -354,7 +354,7 @@ static __attribute__((noinline)) uint8_t *touch(uint32_t page, bool write)
 
 // The swap file gets its full size and is closed before anything uses it, and keeps that size from then on. So its
 // entry on the card is right at any moment, and a reset or power cut in the middle of a table loses nothing. The
-// next table uses the same file again (pages are only read back after they were written, so old ones don't matter).
+// next table uses the same file again if it is large enough (pages are only read back after they were written, so old ones don't matter).
 static bool open_swap(const char *path, uint32_t size)
 {
     if (!path) return swap_attach(0, size);
@@ -363,7 +363,7 @@ static bool open_swap(const char *path, uint32_t size)
         FILE *f = fopen(path, "rb");
         if (f)
         {
-            bool whole = !fseek(f, 0, SEEK_END) && ftell(f) == (long)size;
+            bool whole = !fseek(f, 0, SEEK_END) && ftell(f) >= (long)size;
             fclose(f);
             if (whole && swap_attach(path, size)) return true;
         }
