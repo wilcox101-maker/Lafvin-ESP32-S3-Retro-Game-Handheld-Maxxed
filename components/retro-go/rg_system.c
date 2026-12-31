@@ -1007,7 +1007,10 @@ bool rg_mutex_take(rg_mutex_t *mutex, int timeoutMS)
 
 void rg_system_load_time(void)
 {
-    time_t time_sec = RG_MAX(rtcValue, RG_BUILD_TIME);
+    // The chip's clock runs on through every restart and sleep, only switching on (or RESET) clears it. The saved time is
+    // from the last time the clock was set, so it must not replace a clock that is ahead of it.
+    time_t running = time(NULL);
+    time_t time_sec = RG_BUILD_TIME;
 #if 0
     if (rg_i2c_read(0x68, 0x00, data, sizeof(data)))
     {
@@ -1022,7 +1025,10 @@ void rg_system_load_time(void)
         RG_LOGI("Time loaded from storage\n");
     }
 #ifdef ESP_PLATFORM
-    settimeofday(&(struct timeval){time_sec, 0}, NULL);
+    if (running > time_sec)
+        RG_LOGI("The clock is still running, %d seconds ahead of that\n", (int)(running - time_sec));
+    else
+        settimeofday(&(struct timeval){time_sec, 0}, NULL);
 #endif
     time_sec = time(NULL); // Read it back to be sure it worked
     RG_LOGI("Time is now: %s\n", asctime(localtime(&time_sec)));
@@ -1168,8 +1174,8 @@ static void shutdown_cleanup(void)
 
 // Deep sleep. With wake_button the MENU button wakes the console (Sleep); without it only the RESET
 // button or a new power-up does (Shut down), and the screen first says the card is safe.
-static void power_down(bool wake_button) __attribute__((noreturn));
-static void power_down(bool wake_button)
+static void power_down(bool wake_button, const char *message) __attribute__((noreturn));
+static void power_down(bool wake_button, const char *message)
 {
     RG_LOGW("%s", wake_button ? "Going to sleep!" : "Shutting down!");
     if (wake_button)
@@ -1186,12 +1192,14 @@ static void power_down(bool wake_button)
         rg_system_event(RG_EVENT_SHUTDOWN, NULL);
         rg_audio_deinit();
         rg_settings_commit();
-        rg_storage_deinit(); // every file is closed and the card unmounted before the message below
+        rg_storage_deinit(); // every file is closed and the card unmounted before the TV and the message below
         RG_LOGW("Storage unmounted, safe to switch off.");
         rg_display_clear(C_BLACK);
-        rg_gui_draw_message("Shut down.\n\nEverything is saved and the\ncard is released.\n\nSafe to switch off or unplug.\nRESET or power starts it again.");
+        if (!message)
+            rg_gui_draw_tv_off();
+        rg_gui_draw_message("%s", message ?: "Safe to switch off or unplug.\n\nRESET or power starts it again.");
         rg_input_wait_for_key(RG_KEY_ALL, 0, 3000);
-        rg_task_delay(6000);
+        rg_task_delay(message ? 12000 : 4000);
         rg_input_deinit();
         rg_i2c_deinit();
         rg_display_deinit();
@@ -1225,12 +1233,17 @@ static void power_down(bool wake_button)
 
 void rg_system_sleep(void)
 {
-    power_down(true);
+    power_down(true, NULL);
 }
 
 void rg_system_shutdown(void)
 {
-    power_down(false);
+    power_down(false, NULL);
+}
+
+void rg_system_shutdown_message(const char *message)
+{
+    power_down(false, message);
 }
 
 void rg_system_restart(void)

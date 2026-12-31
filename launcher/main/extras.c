@@ -3,6 +3,7 @@
 #include "extras.h"
 
 #include <cJSON.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -465,4 +466,29 @@ done:
     free(wanted);
     free(actual);
     return error;
+}
+
+int extras_version_compare(const char *a, const char *b)
+{
+    while (*a && *b)
+    {
+        if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b))
+        {
+            while (*a == '0') a++;
+            while (*b == '0') b++;
+            const size_t a_len = strspn(a, "0123456789"), b_len = strspn(b, "0123456789");
+            const int order = a_len != b_len ? (a_len > b_len ? 1 : -1) : strncmp(a, b, a_len);
+            if (order)
+                return order;
+            a += a_len, b += b_len;
+        }
+        else if (*a != *b)
+        {
+            // 1.2-beta against 1.2.1: the dash comes first
+            return *a == '-' ? -1 : *b == '-' ? 1 : (unsigned char)*a - (unsigned char)*b;
+        }
+        else
+            a++, b++;
+    }
+    return *a == *b ? 0 : *a ? (*a == '-' ? -1 : 1) : (*b == '-' ? 1 : -1);
 }

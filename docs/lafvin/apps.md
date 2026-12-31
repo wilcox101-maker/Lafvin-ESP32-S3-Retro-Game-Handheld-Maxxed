@@ -19,11 +19,11 @@ list says so for each app until it has.
    tab also works without Wi-Fi later.
 2. Choose an app to see whether it is on the kit, its version, licence and source. **Install** asks once more, downloads
    and checks it, and offers to open it.
-3. **Open** starts an installed app that has no games of its own, and leaving it comes back to this page. An app that plays games gets a tab of its own after the
+3. **Open** starts an installed app that has no games of its own, and exiting it comes back to this page. An app that plays games gets a tab of its own after the
    launcher has started again; put your own games in the folder it names.
 4. **Remove** deletes the app. Games and saves stay.
 
-Holding MENU for a moment leaves most apps; what the button does after that counts only once it was let go. RESET always leads back to the launcher while an extra app runs.
+Holding MENU for a moment exits an app without a menu of its own; what the button does after that counts only once it was let go. RESET always leads back to the launcher while an extra app runs.
 
 ## Where an app lives
 
@@ -105,7 +105,8 @@ These rules are stricter than the kit's own, which also has to read lists that o
 To add or update an app: put the built file in `store/` as `<id>-<version>.bin`, add its entry to `store/apps.json`, and
 run `tools/lafvin/make_notices.py store/LICENCES.txt --apps` (a part with another licence goes in that script's `APPS`).
 The site copies the list from here once an hour. The files are not a GitHub release, because the kit's updater shows
-every release of this repository.
+every release of this repository. The kit offers an update only when the version in the list is newer than the installed
+one; 1.10 is newer than 1.9.
 
 ## Making an app
 

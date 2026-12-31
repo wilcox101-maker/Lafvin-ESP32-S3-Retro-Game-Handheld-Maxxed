@@ -18,6 +18,8 @@ cp "$KEYS" "$OUT/card/test/keys.txt"
 cd "$OUT"
 SHOTS="$OUT" timeout 120 ./app > log.txt 2>&1 || { tail -30 log.txt; echo "FAILED: $ID, look $LOOK"; exit 1; }
 grep -q "TEST end" log.txt
+WANTED=$(grep -c '^shot' card/test/keys.txt) GOT=$(grep -c 'TEST shot' log.txt) || true
+[ "$WANTED" = "$GOT" ] || { echo "FAILED: $ID, look $LOOK: $GOT of $WANTED pictures, the app ended early"; exit 1; }
 python3 - "$OUT" 2> /dev/null <<'PY' || true
 import glob, sys
 from PIL import Image

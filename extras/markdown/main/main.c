@@ -108,7 +108,6 @@ static void draw_page(void)
     ui_text(ui_font, KIT_WIDTH - 8 - wide, y, color.ink, right);
     ui_text_fit(ui_font, 8, y, KIT_WIDTH - 30 - wide, color.ink,
                 box >= 0 ? "A tick   SELECT next   B done" : has_boxes ? "A edit   SELECT boxes   MENU" : "A edit   B back   MENU");
-    ui_present();
 }
 
 static bool make_page(void)
@@ -206,15 +205,15 @@ static void choose_heading(void)
 
 enum {STAY, SHELF, LEAVE};
 
-static int page_menu(void)
+static int use_menu(void)
 {
     static const char *const sizes[] = {"Letters: small", "Letters: medium", "Letters: large"};
     static const char *const color_names[] = {"Colours: as the launcher", "Colours: paper", "Colours: night"};
-    int row = 0;
+    int row = 0, step;
     while (true)
     {
-        const char *const items[] = {"Contents", sizes[set.size], color_names[set.color], "Close the note", "Back to the launcher"};
-        row = ui_menu(note_name(), items, 5, row);
+        const char *const items[] = {"Contents", sizes[set.size], color_names[set.color], "Close the note", "Exit"};
+        row = ui_menu_set(note_name(), items, 5, row, 1 << 1 | 1 << 2, &step);
         if (row == 0)
         {
             choose_heading();
@@ -224,17 +223,24 @@ static int page_menu(void)
         {
             const int block = doc_block_at(&doc, scroll);
             const bool begin = scroll == 0;
-            set.size = (set.size + 1) % 3;
+            set.size = ui_turn(set.size, 3, step);
             doc_layout(&doc, set.size);
             scroll = begin || block >= doc.count ? 0 : doc.blocks[block].y;
         }
         else if (row == 2)
-            set.color = (set.color + 1) % COLORS;
+            set.color = ui_turn(set.color, COLORS, step);
         else
             return row == 3 ? SHELF : row == 4 ? LEAVE : STAY;
         draw_page();
-        save_settings();
     }
+}
+
+static int page_menu(void)
+{
+    const int size = set.size, color = set.color, choice = use_menu();
+    if (size != set.size || color != set.color) // once, not at every step
+        save_settings();
+    return choice;
 }
 
 // The open note, first typed if `edit`. True: leave the app
@@ -276,6 +282,7 @@ static bool use_note(const char *folder, bool edit)
             unread = false;
         }
         draw_page();
+        ui_present();
         if (doc.cut && !told)
         {
             told = true;
@@ -451,13 +458,13 @@ void kit_main(void)
         const bool main_folder = strcmp(shelf.path, NOTES) == 0;
         snprintf(right, sizeof(right), shelf.cut ? "first %d" : "%d", shelf.count);
         const uint32_t keys = ui_list(main_folder ? "Notes" : strrchr(shelf.path, '/') + 1, right,
-                                      main_folder ? "A open   SELECT delete   MENU leave" : "A open   B back   SELECT delete   MENU", shelf.count + 1, &row, shelf_row, NULL);
+                                      main_folder ? "A open   SELECT delete   MENU exit" : "A open   B back   SELECT delete   MENU", shelf.count + 1, &row, shelf_row, NULL);
         entry_t *entry = row > 0 ? &shelf.entries[row - 1] : NULL;
         if (entry)
             snprintf(path, sizeof(path), "%s/%s", shelf.path, entry->name);
         if (keys & KIT_MENU)
         {
-            static const char *const items[] = {"Back to the launcher"};
+            static const char *const items[] = {"Exit"};
             leave = ui_menu("Markdown", items, 1, 0) == 0;
         }
         else if ((keys & KIT_B) && !main_folder)

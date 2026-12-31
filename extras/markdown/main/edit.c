@@ -492,7 +492,6 @@ static void draw(bool capital, const char *rest)
         row = next;
     }
     typing_draw(capital);
-    ui_present();
 }
 
 // ---- Typing ----
@@ -510,13 +509,13 @@ static void type(int c)
 
 static bool menu(const char *folder, bool *thrown) // true: leave
 {
-    int row = 0;
+    int row = 0, step;
     to_menu();
     while (true)
     {
         const char *const items[] = {"Save and read", "Undo", typing_grid ? "Typing: letter keys" : "Typing: six tiles", "Go to the start", "Go to the end",
                                      "Throw the changes away"};
-        row = ui_menu("Editing", items, 6, row);
+        row = ui_menu_set("Editing", items, 6, row, 1 << 2, &step);
         switch (row)
         {
         case 0:
@@ -587,7 +586,10 @@ bool edit_note(note_t *edited, size_t *cursor, const char *folder)
     {
         const bool capital = capital_here(), suggested = words_suggest(note->text, note->length, at, rest, sizeof(rest));
         if (look)
+        {
             draw(capital, suggested ? rest : NULL);
+            ui_present();
+        }
         look = true;
         const int typed = typing_next(undrafted ? DRAFT_MS : 60000, capital);
         bool vertical = false, took = false;
@@ -638,6 +640,7 @@ bool edit_note(note_t *edited, size_t *cursor, const char *folder)
         case TYPED_LIST: begin_line("- "); break;
         case TYPED_MORE:
             draw(capital, NULL);
+            ui_present();
             more_shortcuts();
             typing_begin();
             break;

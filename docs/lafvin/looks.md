@@ -100,4 +100,6 @@ else. Options > Launcher options > Screen saver sets it to off, 1, 2, 5 or 10 mi
 ## Shut down
 
 MENU > Shut down in the launcher, or Save & Shut down in a game. It saves settings, closes every file, releases the
-card, and then says it is safe to switch off. Only RESET or power starts the console again.
+card, and then shows an old television being switched off: static, a line, a dot. After that it says that it is safe to
+switch off. The card is closed before the show begins, so pulling the plug early does no harm. Only RESET or power starts
+the console again.

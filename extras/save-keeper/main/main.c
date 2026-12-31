@@ -233,18 +233,18 @@ void kit_main(void)
         if (game_count)
         {
             snprintf(right, sizeof(right), games_cut ? "first %d games" : "%d game%s", game_count, game_count == 1 ? "" : "s");
-            keys = ui_list("Save keeper", right, "A choose   MENU leave", game_count + 1, &row, game_row, NULL);
+            keys = ui_list("Save keeper", right, "A choose   MENU exit", game_count + 1, &row, game_row, NULL);
         }
         else
         {
-            ui_page("Save keeper", NULL, "MENU leave");
+            ui_page("Save keeper", NULL, "MENU exit");
             ui_text_wrap(ui_font, 16, 60, 288, ui_color.text, "No saves here yet.\n\nPlay a game and save in it, or in the game's menu. Then come back to keep a copy.");
             ui_present();
             keys = ui_keys(-1);
         }
         if (keys & KIT_MENU)
         {
-            const char *const items[] = {"Back to the launcher"};
+            const char *const items[] = {"Exit"};
             if (ui_menu("Save keeper", items, 1, 0) == 0)
                 break;
         }
