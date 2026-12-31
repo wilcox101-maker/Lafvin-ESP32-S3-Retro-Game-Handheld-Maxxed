@@ -1,7 +1,7 @@
 # VIC-20 on the LAFVIN kit
 
 A VIC-20 tab: programs, cartridges, disks and tapes. Run on a PC and in Espressif's QEMU emulator, **not on a kit yet**
-(bench row 187).
+(bench row 192).
 
 ## What to put on the card
 
@@ -60,6 +60,6 @@ Mega-Cart are not supported. More in [the component's README](../../fmsx/compone
 ## Speed
 
 In QEMU, which counts instructions and not the waiting for memory, a frame of the test cartridge takes 3.4 ms, or about
-5 ms with its picture, of the 20 ms there are. On a kit it will be more; how much is what row 187 is for.
+5 ms with its picture, of the 20 ms there are. On a kit it will be more; how much is what row 192 is for.
 
 ![The test cartridge in QEMU](images/vic20-qemu.png)

@@ -1,7 +1,7 @@
 # ZX Spectrum on the LAFVIN kit
 
 A Spectrum tab for the 48K and the 128K: snapshots and tapes. Run on a PC and in Espressif's QEMU emulator, **not on a
-kit yet** (bench row 186).
+kit yet** (bench row 191).
 
 ## What to put on the card
 
@@ -58,7 +58,7 @@ colours. When a tape holds a block of a kind this firmware does not know, a mess
 ## Speed
 
 In QEMU, which counts instructions and not the waiting for memory, a frame takes 2.3 ms, or 3.4 ms with its picture, of
-the 20 ms there are. On a kit it will be more; how much is what row 186 is for.
+the 20 ms there are. On a kit it will be more; how much is what row 191 is for.
 
 ![The test program in QEMU](images/zx-qemu.png)
 
