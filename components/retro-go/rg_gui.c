@@ -718,6 +718,77 @@ void rg_gui_draw_hourglass(void)
         (uint16_t*)image_hourglass.pixel_data, 0);
 }
 
+// An old television being switched off: static, the picture falls to a line, the line to a dot, the dot fades.
+// It goes straight to the screen in strips of 16 lines, so it needs no memory beyond the drawing buffer, and it
+// follows the clock, so a slow screen shows fewer pictures and not a longer film.
+void rg_gui_draw_tv_off(void)
+{
+    enum {STATIC = 700, FALL = 900, SHRINK = 1200, FADE = 1800}; // when each part ends, ms
+    const int W = rg_display_get_width(), H = rg_display_get_height(), strip = 16;
+    const int64_t start = rg_system_timer();
+    uint32_t noise = (uint32_t)start | 1;
+    int shown = H; // height of the picture that is on the screen now
+
+    for (int ms = 0; ms < FALL; ms = (rg_system_timer() - start) / 1000)
+    {
+        // The fall is quick at first; the picture gets brighter as it gets smaller
+        const int left = ms < STATIC ? FALL - STATIC : FALL - ms;
+        const int height = RG_MAX(4, H * left / (FALL - STATIC) * left / (FALL - STATIC)) & ~1;
+        const int top = (H - height) / 2, glow = 12 * (H - height) / H;
+        const int band = (ms * H / STATIC * 2) % (H + 40) - 20; // the bright bar that rolls down
+        const int gone = (shown - height) / 2;
+        rg_display_clear_rect(0, top - gone, W, gone, C_BLACK);
+        rg_display_clear_rect(0, top + height, W, gone, C_BLACK);
+        shown = height;
+        for (int y = 0; y < height; y += strip)
+        {
+            const int lines = RG_MIN(strip, height - y);
+            uint16_t *buffer = get_draw_buffer(W, strip, C_NONE);
+            for (int line = 0; line < lines; line += 2) // grains of 2 x 2 pixels
+            {
+                uint16_t *row = buffer + line * W;
+                const int base = glow + (abs(top + y + line - band) < 10 ? 10 : 4);
+                for (int x = 0; x < W; x++)
+                {
+                    if (!(x & 1))
+                        noise ^= noise << 13, noise ^= noise >> 17, noise ^= noise << 5;
+                    const int grey = RG_MIN(31, base + (int)(noise >> 28));
+                    row[x] = (grey << 11) | (grey << 6) | grey;
+                }
+                memcpy(row + W, row, W * 2);
+            }
+            rg_display_write_rect(0, top + y, W, lines, 0, buffer, 0);
+        }
+        rg_task_yield();
+    }
+
+    rg_display_clear_rect(0, (H - shown) / 2, W, shown, C_BLACK);
+    for (int ms = FALL; ms < SHRINK; ms = (rg_system_timer() - start) / 1000)
+    {
+        const int width = RG_MAX(8, W * (SHRINK - ms) / (SHRINK - FALL)), x = (W - width) / 2;
+        uint16_t *buffer = get_draw_buffer(W, 3, C_BLACK);
+        for (int i = 0; i < width; i++)
+            buffer[x + i] = buffer[W + x + i] = buffer[W * 2 + x + i] = C_WHITE;
+        rg_display_write_rect(0, H / 2 - 1, W, 3, 0, buffer, 0);
+        rg_task_delay(10);
+    }
+
+    for (int ms = SHRINK; ms < FADE; ms = (rg_system_timer() - start) / 1000)
+    {
+        const int size = 15, light = 40 * (FADE - ms) / (FADE - SHRINK); // a bright middle and a glow around it
+        uint16_t *buffer = get_draw_buffer(size, size, C_BLACK);
+        for (int i = 0; i < size * size; i++)
+        {
+            const int dx = i % size - size / 2, dy = i / size - size / 2;
+            const int grey = RG_MAX(0, RG_MIN(31, light - (dx * dx + dy * dy) * 40 / (size * size / 4)));
+            buffer[i] = (grey << 11) | (grey << 6) | grey;
+        }
+        rg_display_write_rect((W - size) / 2, H / 2 - size / 2, size, size, 0, buffer, 0);
+        rg_task_delay(20);
+    }
+    rg_display_clear(C_BLACK);
+}
+
 void rg_gui_draw_status_bars(void)
 {
     size_t max_len = gui.screen_width / 8;

@@ -315,7 +315,7 @@ static rg_gui_event_t bench_card_cb(rg_gui_option_t *option, rg_gui_event_t even
             gui_save_config();
             rg_settings_commit();
             if (power_cut)
-                rg_system_shutdown();
+                rg_system_shutdown_message("Now unplug both USB cables,\nwait 5 seconds and plug in again.\n\nThe card is then tried in SD mode.");
             rg_system_restart();
         }
         return RG_DIALOG_REDRAW;
