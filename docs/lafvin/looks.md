@@ -40,7 +40,7 @@ sets it to always (Carousel) or never (Browser) open first.
 | Others | ColecoVision, PC Engine, Lynx, PICO-8 |
 | Arcade | Arcade |
 | Pinball | Pinball (Space Cadet, Full Tilt), Ultimate Pinball |
-| Computers | Commodore 64, MSX |
+| Computers | Commodore 64, MSX, ZX Spectrum, VIC-20 |
 | Ports | DOOM, Quake, Tyrian |
 | Media | Music |
 | Apps | Apps ([extra apps from outside the firmware](apps.md)) |

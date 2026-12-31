@@ -50,6 +50,8 @@ SYSTEMS = {
     "lnx": ("lnx zip", "lynx", ["Atari - Lynx"], 64),
     "doom": ("wad zip", "doom", ["DOOM"], 0),
     "msx": ("rom mx1 mx2 dsk", "msx msx1 msx2", ["Microsoft - MSX", "Microsoft - MSX2"], 0),
+    "vic20": ("prg d64 tap t64 a0 b0 20 40 60 70", "vic20", ["Commodore - VIC-20"], 0),
+    "zx": ("z80 sna tap tzx", "zxspectrum zx", ["Sinclair - ZX Spectrum"], 0),
     "arc": ("zip", "mame fbneo arcade", ["MAME", "FBNeo - Arcade Games"], 0),
     "c64": ("d64 prg t64 tap crt g64 x64", "c64", ["Commodore - 64"], 0),
     "quake": ("pak", "quake", ["Quake"], 0),

@@ -32,6 +32,9 @@
 #ifndef Z80_BEGIN
 #define Z80_BEGIN(c, code) // Called with the first byte of every instruction
 #endif
+#ifndef Z80_ED_UNDEFINED
+#define Z80_ED_UNDEFINED(c, code) // Called for ED followed by a byte that means nothing: a machine can hang a trap there
+#endif
 
 #define CF 0x01
 #define NF 0x02
@@ -430,6 +433,7 @@ static void exec_ed(z80_t *c)
     case 0xBB: outx(c, -1); if (B) goto repeat; return;
     }
     c->r.cycles += 8; // Undefined: 8-cycle NOP
+    Z80_ED_UNDEFINED(c, op);
     return;
 repeat_wz:
     WZ = PC - 1;

@@ -1593,6 +1593,8 @@ const char *rg_emu_get_system_name(const char *short_name)
         {"quake", "Quake"},
         {"c64", "Commodore 64"},
         {"msx", "MSX"},
+        {"zx", "ZX Spectrum"},
+        {"vic20", "VIC-20"},
         {"tyrian", "Tyrian"},
         {"pico8", "PICO-8"},
         {"apps", "Bootstrap"},
