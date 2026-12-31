@@ -13,7 +13,7 @@ bool g_fail;
 int CpuOpcodeHook(uint32_t addr) { return 0; }
 bool HookedFunctionRts(int level) { return false; }
 static Snes *g_the_snes;
-void RtlApuWrite(uint32_t adr, uint8_t val) { snes_catchupApu(g_the_snes); g_the_snes->apu->inPorts[adr & 3] = val; }
+void RtlApuWrite(uint32_t adr, uint8_t val) { snes_catchupApu(g_the_snes); g_the_snes->apu->inPorts[adr & 3] = val; apu_epoch++; }
 void wdog_refresh(void) {}
 uint16_t gsu_sfr_peek(void) { return 0; } /* no Super FX chip here, see README.md */
 /* ---- event loop (verbatim from main_snes.c of snes-retro-go-sd) ------------ */

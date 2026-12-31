@@ -71,12 +71,30 @@ static void spc_doOpcode(Spc* spc, uint8_t opcode);
 
 // addressing modes and opcode functions not declared, only used after defintions
 
-static uint8_t spc_read(Spc* spc, uint16_t adr) {
-  return apu_cpuRead(spc->apu, adr);
+static inline uint8_t spc_read(Spc* spc, uint16_t adr) {
+  Apu* apu = spc->apu;
+  /* Plain sound RAM: not a register, not the boot program, nothing the echo still owes (dsp_flush) */
+  if ((adr >= 0x100 || adr < 0xf0) && adr < 0xffc0 && !(apu->dsp->watch[adr >> 8] & DSP_WATCH_ECHO_AREA))
+    return apu->ram[adr];
+  return apu_cpuRead(apu, adr);
 }
 
-static void spc_write(Spc* spc, uint16_t adr, uint8_t val) {
-  apu_cpuWrite(spc->apu, adr, val);
+static inline void spc_write(Spc* spc, uint16_t adr, uint8_t val) {
+  Apu* apu = spc->apu;
+  if ((adr >= 0x100 || adr < 0xf0) && !apu->dsp->watch[adr >> 8]) {
+    if (apu->ram[adr] != val) {
+      apu->ram[adr] = val;
+      apu_epoch++;
+    }
+  } else {
+    apu_cpuWrite(apu, adr, val);
+  }
+}
+
+/* The chip reads an address before it writes it. Only the timers' counters notice: the read clears them. */
+static inline void spc_touch(Spc* spc, uint16_t adr) {
+  if (adr >= 0xfd && adr <= 0xff)
+    apu_cpuRead(spc->apu, adr);
 }
 
 Spc* spc_init(Apu* apu) {
@@ -400,17 +418,17 @@ static void spc_movy(Spc* spc, uint16_t adr) {
 }
 
 static void spc_movs(Spc* spc, uint16_t adr) {
-  spc_read(spc, adr);
+  spc_touch(spc, adr);
   spc_write(spc, adr, spc->a);
 }
 
 static void spc_movsx(Spc* spc, uint16_t adr) {
-  spc_read(spc, adr);
+  spc_touch(spc, adr);
   spc_write(spc, adr, spc->x);
 }
 
 static void spc_movsy(Spc* spc, uint16_t adr) {
-  spc_read(spc, adr);
+  spc_touch(spc, adr);
   spc_write(spc, adr, spc->y);
 }
 
@@ -1101,7 +1119,7 @@ static void spc_doOpcode(Spc* spc, uint8_t opcode) {
       uint16_t src = 0;
       uint16_t dst = spc_adrDpImm(spc, &src);
       uint8_t val = spc_read(spc, src);
-      spc_read(spc, dst);
+      spc_touch(spc, dst);
       spc_write(spc, dst, val);
       break;
     }
@@ -1410,7 +1428,7 @@ static void spc_doOpcode(Spc* spc, uint8_t opcode) {
     case 0xda: { // movws dp
       uint16_t low = 0;
       uint16_t high = spc_adrDpWord(spc, &low);
-      spc_read(spc, low);
+      spc_touch(spc, low);
       spc_write(spc, low, spc->a);
       spc_write(spc, high, spc->y);
       break;

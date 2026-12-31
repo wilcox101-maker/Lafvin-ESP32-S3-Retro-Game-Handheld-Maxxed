@@ -9,6 +9,7 @@
 #define RtlApuWrite lake_RtlApuWrite
 #define apu_cpuRead lake_apu_cpuRead
 #define apu_cpuWrite lake_apu_cpuWrite
+#define apu_epoch lake_apu_epoch
 #define apu_free lake_apu_free
 #define apu_init lake_apu_init
 #define apu_reset lake_apu_reset
@@ -60,7 +61,9 @@
 #define dsp1_reset lake_dsp1_reset
 #define dsp1_size lake_dsp1_size
 #define dsp1_writeDR lake_dsp1_writeDR
-#define dsp_cycle lake_dsp_cycle
+#define dsp_flush lake_dsp_flush
+#define dsp_plan lake_dsp_plan
+#define dsp_touch lake_dsp_touch
 #define dsp_free lake_dsp_free
 #define dsp_getSamples lake_dsp_getSamples
 #define dsp_init lake_dsp_init

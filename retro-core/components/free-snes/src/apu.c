@@ -109,118 +109,126 @@ void apu_reset(Apu* apu) {
   apu->opcodeCycles = 0;
   apu->hist.count = 0;
   apu_timer_sync = apu->cycles;
+  apu_epoch++;
 }
 
 void apu_saveload(Apu *apu, SaveLoadFunc *func, void *ctx) {
   apu_timers_sync(apu);                 /* a save writes the timers as of now */
+  dsp_flush(apu->dsp);                  /* before the RAM: the echo is in it */
   func(ctx, apu->ram, offsetof(Apu, pad) + sizeof(apu->pad) - offsetof(Apu, ram));
+  apu_epoch++;
   apu_timer_sync = apu->cycles;         /* a load: the loaded timers are as of its cycles */
   dsp_saveload(apu->dsp, func, ctx);
   spc_saveload(apu->spc, func, ctx);
 }
 
 
-/* SNES_SPC_IDLE_SKIP=0 compiles the idle-wait skip out, for A/B measurement.
- * It is on by default because it changes no state at all -- see below. */
+/* LAFVIN kit: WAITING LOOPS. A sound program spends most of its time asking a timer's
+ * counter or a port whether it has changed. Each program does it in its own way, so the
+ * loops are found while they run: after a jump back (a lap), if the registers are what
+ * they were one lap ago and nothing has happened in between (apu_epoch), every further
+ * lap is the same as this one, until a counter that was read steps or the main processor
+ * writes a port. The second can only be between two calls of apu_run. So the laps that
+ * fit before that are charged at once.
+ *
+ * apu_epoch counts what makes laps differ: a byte of the sound RAM or a port that got
+ * another value, any other register written, a sound chip register read, a counter that
+ * was not 0 (the read clears it), and a read where the echo writes. */
+#ifndef APU_IDLE_SKIP
+#define APU_IDLE_SKIP 1       /* 0: every lap runs, for tools/tests/snes/spc.c */
+#endif
+uint32_t apu_epoch;
+static uint32_t apu_polled_epoch;
+static uint8_t apu_polled;     /* the counters read since apu_polled_epoch began, all 0 */
+typedef struct {
+  uint32_t regs[4];            /* a x y sp pc and the flags, see spc.h */
+  uint32_t epoch, cycles;
+  uint8_t left;
+} ApuLap;
+static ApuLap apu_laps[8];
+_Static_assert(offsetof(Spc, a) % 4 == 0 && offsetof(Spc, cyclesUsed) == offsetof(Spc, a) + 15, "ApuLap.regs");
 
-/* The N-SPC sound driver's main wait, verbatim in both ALTTP ($0873) and SMW
- * ($0549) and 40% of every SPC opcode they execute:
- *
- *     EC FD 00   MOV A,$00FD     ; timer 0's counter -- the read CLEARS it
- *     F0 FB      BEQ -5          ; loop while it is still zero
- *
- * Every iteration before the timer ticks reads zero and clears an already-zero
- * counter: no observable state changes, only cycles pass. So charge those cycles
- * in one step instead of dispatching two opcodes per eight of them. apu_run's
- * existing closed-form bulk update advances the timers and the 32-cycle DSP tick
- * across the skipped span exactly as it would have anyway, which is why the
- * audio comes out bit-identical rather than merely close.
- *
- * Returns whole 8-cycle iterations only, and stops one short of the tick, so the
- * iteration that actually reads a non-zero counter is still interpreted, at the
- * cycle it would have run at. Everything unusual -- timer disabled, a target of
- * 0, a divider already past its target, a counter that is already non-zero --
- * returns 0 and runs the interpreter.
- */
-static int apu_idleSkipCycles(Apu* apu, int budget) {
-  uint16_t pc = apu->spc->pc;
-  const uint8_t* r = apu->ram;
-
-  if (r[pc] != 0xec || r[(uint16_t)(pc + 1)] != 0xfd || r[(uint16_t)(pc + 2)] != 0x00 ||
-      r[(uint16_t)(pc + 3)] != 0xf0 || r[(uint16_t)(pc + 4)] != 0xfb)
+/* After a jump back: how many cycles, at most n, can pass in whole laps */
+static int apu_idleCycles(Apu* apu, int n) {
+  Spc* spc = apu->spc;
+  uint32_t regs[4];
+  memcpy(regs, &spc->a, sizeof(regs));
+  ApuLap* lap = &apu_laps[spc->pc & 7];
+  if (apu_polled_epoch != apu_epoch) {
+    apu_polled_epoch = apu_epoch;
+    apu_polled = 0;
+  }
+  uint32_t length = apu->cycles - lap->cycles;
+  bool same = lap->epoch == apu_epoch && lap->left == apu->cpuCyclesLeft && regs[1] == lap->regs[1] &&
+              regs[0] == lap->regs[0] && regs[2] == lap->regs[2] && regs[3] == lap->regs[3];
+  lap->cycles = apu->cycles;
+  if (!same) {
+    memcpy(lap->regs, regs, sizeof(regs));
+    lap->epoch = apu_epoch;
+    lap->left = apu->cpuCyclesLeft;
     return 0;
-  if (apu->romReadable && pc >= 0xffbc)
-    return 0;                     /* those bytes would come from the boot ROM */
-
-  apu_timers_sync(apu);
-  Timer* t = &apu->timer[0];
-  if (!t->enabled || t->counter != 0 || t->target == 0 || t->divider >= t->target)
+  }
+  if (length == 0 || length > (uint32_t)n)
     return 0;
-
-  int ticks  = t->target - t->divider;              /* ticks until counter++ */
-  int toInc  = (int)t->cycles + (ticks - 1) * 128;  /* cycles until that tick */
-  int cycles = ((toInc - 1) / 8) * 8;               /* iterations strictly before it */
-  if (cycles > budget) cycles = (budget / 8) * 8;   /* never past the caller's budget */
-  return cycles >= 8 ? cycles : 0;
+  if (apu_polled) {
+    apu_timers_sync(apu);
+    for (int i = 0; i < 3; i++) {
+      const Timer* t = &apu->timer[i];
+      if (!(apu_polled & 1 << i))
+        continue;
+      if (t->counter)
+        return 0;
+      if (t->enabled) {
+        /* the counter steps one cycle after this many: see apu_timer_advance */
+        int until = t->cycles + (((uint32_t)t->target - t->divider - 1) & 0xffu) * (i == 2 ? 16 : 128);
+        if (n > until)
+          n = until;
+      }
+    }
+    if (length > (uint32_t)n)
+      return 0;
+  }
+  n = n / length * length;
+  lap->cycles += n;
+  return n;
 }
 
+/* Time passes: the sound chip makes a sample at every multiple of 32 in [cycles, cycles + n).
+ * The timers follow at their registers, apu_timers_sync. */
+static inline void apu_pass(Apu* apu, int n) {
+  uint32_t start = apu->cycles, end = start + (uint32_t)n;
+  int samples = ((end + 31u) >> 5) - ((start + 31u) >> 5);
+  if (samples)
+    dsp_cycles(apu->dsp, samples);
+  apu->cycles = end;
+}
 
-
-/* Advance the APU by `cyclesToRun` SPC cycles. Identical machine to calling
- * apu_cycle() that many times, but the per-cycle DSP tick and the three timers are
- * folded into closed-form bulk updates between opcode boundaries — the SPC700's idle
- * cycles charged in one step, exactly as the main CPU's dot loop was collapsed
- * (snes_run_line). apu_cycle() called this ~17,000x/frame doing a 3-timer loop and a
- * DSP branch every single cycle; an opcode already told us its whole cost. Cycle-exact:
- * the framebuffer/WRAM/SRAM state hash is bit-identical to the per-cycle loop. */
+/* Advance the APU by `cyclesToRun` SPC cycles, opcode by opcode.
+ * An opcode takes effect when its time is over, not when it begins: a port
+ * access comes in its last cycles, and handshakes without a pause between
+ * two values depend on that (Rendering Ranger R2). A taken branch then
+ * leaves its extra cycles. */
 void apu_run(Apu* apu, int cyclesToRun) {
   while (cyclesToRun > 0) {
-    int step;
-    bool idle = false;
-
-
-    if (apu->cpuCyclesLeft == 0) {
-      int skip = apu_idleSkipCycles(apu, cyclesToRun);
-      if (skip > 0) {
-        step = skip;             /* the SPC does nothing observable for this long */
-        idle = true;
-      } else
-      {
-        apu->cpuCyclesLeft = apu->opcodeCycles = spc_nextCycles(apu->spc);
-      }
-    }
-
-    if (!idle) {
-      step = apu->cpuCyclesLeft < cyclesToRun ? apu->cpuCyclesLeft : cyclesToRun;
-      if (step <= 0) step = 1; /* an opcode charging 0: step one and wrap like the ref */
-    }
-
-    /* DSP fires when (cycles & 0x1f)==0, tested before the increment — so once for
-     * every multiple of 32 in [cycles, cycles+step). */
-    uint32_t start = apu->cycles, end = start + (uint32_t)step;
-    {
-      uint32_t m = (start + 31u) & ~31u;
-      for (; m < end; m += 32u) {
-        dsp_cycle(apu->dsp);
-      }
-    }
-
-    /* timers: lazy, apu_timers_sync() at their register accesses */
-
-    apu->cycles = end;
-    /* An opcode takes effect when its time is over, not when it begins: a port
-     * access comes in its last cycles, and handshakes without a pause between
-     * two values depend on that (Rendering Ranger R2). A taken branch then
-     * leaves its extra cycles. */
-    if (!idle) {
-      apu->cpuCyclesLeft -= (uint8_t)step;
-      if (apu->cpuCyclesLeft == 0 && apu->opcodeCycles) {
-        int base = apu->opcodeCycles;
-        apu->opcodeCycles = 0;
-        apu->cpuCyclesLeft = spc_runOpcode(apu->spc) - base;
-      }
-    }
+    if (apu->cpuCyclesLeft == 0)
+      apu->cpuCyclesLeft = apu->opcodeCycles = spc_nextCycles(apu->spc);
+    int step = apu->cpuCyclesLeft < cyclesToRun ? apu->cpuCyclesLeft : cyclesToRun;
+    apu_pass(apu, step);
     cyclesToRun -= step;
+    apu->cpuCyclesLeft -= (uint8_t)step;
+    if (apu->cpuCyclesLeft == 0 && apu->opcodeCycles) {
+      int base = apu->opcodeCycles;
+      uint16_t pc = apu->spc->pc;
+      apu->opcodeCycles = 0;
+      apu->cpuCyclesLeft = spc_runOpcode(apu->spc) - base;
+      if (APU_IDLE_SKIP && apu->spc->pc < pc && cyclesToRun > 0) {
+        int idle = apu_idleCycles(apu, cyclesToRun);
+        if (idle) {
+          apu_pass(apu, idle);
+          cyclesToRun -= idle;
+        }
+      }
+    }
   }
 }
 
@@ -237,6 +245,7 @@ uint8_t apu_cpuRead(Apu* apu, uint16_t adr) {
       return apu->dspAdr;
     }
     case 0xf3: {
+      apu_epoch++;
       return dsp_read(apu->dsp, apu->dspAdr & 0x7f);
     }
     case 0xf4:
@@ -253,16 +262,24 @@ uint8_t apu_cpuRead(Apu* apu, uint16_t adr) {
       apu_timers_sync(apu);
       uint8_t ret = apu->timer[adr - 0xfd].counter;
       apu->timer[adr - 0xfd].counter = 0;
+      if (ret) apu_epoch++;
+      else apu_polled |= 1 << (adr - 0xfd);
       return ret;
     }
   }
   if(apu->romReadable && adr >= 0xffc0) {
     return bootRom[adr - 0xffc0];
   }
+  if (apu->dsp->watch[adr >> 8] & DSP_WATCH_ECHO_AREA) {
+    dsp_touch(apu->dsp, adr, DSP_WATCH_ECHO_WRITE);
+    apu_epoch++;
+  }
   return apu->ram[adr];
 }
 
 void apu_cpuWrite(Apu* apu, uint16_t adr, uint8_t val) {
+  if (adr >= 0xf0 && adr < 0x100 && !(adr >= 0xf4 && adr < 0xf8 && apu->outPorts[adr - 0xf4] == val))
+    apu_epoch++;
   switch(adr) {
     case 0xf0: {
       break; // test register
@@ -321,5 +338,12 @@ void apu_cpuWrite(Apu* apu, uint16_t adr, uint8_t val) {
       break;
     }
   }
+  if (apu->dsp->watch[adr >> 8] & DSP_WATCH_ECHO_AREA)
+    dsp_touch(apu->dsp, adr, DSP_WATCH_ECHO_WRITE);
+  if (apu->ram[adr] == val)
+    return;
+  if (apu->dsp->watch[adr >> 8])
+    dsp_touch(apu->dsp, adr, 0xff);
   apu->ram[adr] = val;
+  apu_epoch++;
 }

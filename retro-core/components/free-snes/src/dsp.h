@@ -51,8 +51,24 @@ typedef struct DspChannel {
   bool echoEnable;
 } DspChannel;
 
+/* Samples are made in batches of up to this many: see dsp_flush */
+#ifndef DSP_BATCH
+#define DSP_BATCH 32
+#endif
+#define DSP_WATCH_READ 1       /* a voice may read this page of the sound RAM */
+#define DSP_WATCH_ECHO_WRITE 2 /* the echo may write it */
+#define DSP_WATCH_ECHO_READ 4
+#define DSP_WATCH_ECHO_AREA 8  /* some of the echo's buffer, while it writes: stays marked between batches */
+
 struct Dsp {
   uint8_t *apu_ram;
+  // the batch: all of this is empty after dsp_flush and not part of a savestate
+  uint16_t owed;       // samples not made yet
+  uint16_t batch;      // how many may be owed, 0: not known yet, see dsp_plan
+  uint8_t nwatched;
+  struct { uint16_t start, len, what; } watched[28]; // the bytes, below 64 KB in each: 2 of the echo, 3 of a voice
+  uint8_t watch[256];  // DSP_WATCH_* for every page of the sound RAM that has some of them
+  uint8_t known[0x80]; // registers written since the reset, whose value is therefore in force
   // mirror ram
   uint8_t ram[0x80];
   // 8 channels
@@ -95,7 +111,21 @@ typedef struct DspRegWriteHistory {
 Dsp *dsp_init(uint8_t *ram);
 void dsp_free(Dsp* dsp);
 void dsp_reset(Dsp* dsp);
-void dsp_cycle(Dsp* dsp);
+void dsp_flush(Dsp* dsp);
+void dsp_plan(Dsp* dsp);
+void dsp_touch(Dsp* dsp, uint16_t adr, int what);
+
+/* The sound chip has reached the time of n more samples */
+static inline void dsp_cycles(Dsp* dsp, int n) {
+  while (n > 0) {
+    if (!dsp->batch) dsp_plan(dsp);
+    int m = dsp->batch - dsp->owed;
+    if (m > n) m = n;
+    dsp->owed += m;
+    n -= m;
+    if (dsp->owed >= dsp->batch) dsp_flush(dsp);
+  }
+}
 uint8_t dsp_read(Dsp* dsp, uint8_t adr);
 void dsp_write(Dsp* dsp, uint8_t adr, uint8_t val);
 void dsp_getSamples(Dsp* dsp, int16_t* sampleData, int samplesPerFrame, int numChannels);

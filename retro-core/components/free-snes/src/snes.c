@@ -499,24 +499,41 @@ static int snes_apuOwed(Snes* snes) {
   return owed;
 }
 
+/* The main core keeps the lock while the game talks to the sound program: a game that loads music asks a port up to
+ * 1,400 times a frame (Gradius III, all through its first waves), the two processors go in step then, and taking the
+ * lock each time costs more than the work. snes_publishApu gives it back once there was at most one access. */
+static bool apu_mine;       /* the main core holds apu_lock */
+static unsigned apu_uses;   /* catch-ups since the last publish */
+
 void snes_catchupApu(Snes* snes) {
   if (snes->apu == NULL)
     return;
   int owed = snes_apuOwed(snes);
   SPEED_CLOCK(start);
-  while (atomic_exchange_explicit(&apu_lock, 1, memory_order_acquire)) {}
+  if (!apu_mine) {
+    while (atomic_exchange_explicit(&apu_lock, 1, memory_order_acquire)) {}
+    apu_mine = true;
+    owed += atomic_exchange_explicit(&apu_pending, 0, memory_order_relaxed);
+  }
+  apu_uses++;
   SPEED_CLOCK(locked);
-  owed += atomic_exchange_explicit(&apu_pending, 0, memory_order_relaxed);
   apu_run(snes->apu, owed);
   SPEED_CLOCK(done);
   SPEED_ADD(0, locked - start);
   SPEED_ADD(1, done - locked);
-  atomic_store_explicit(&apu_lock, 0, memory_order_release);
 }
 
 void snes_publishApu(Snes* snes) {
   if (snes->apu == NULL || !snes_apu_wake)
     return;
+  const bool busy = apu_uses > 1;
+  apu_uses = 0;
+  if (apu_mine) {
+    if (busy)
+      return;
+    apu_mine = false;
+    atomic_store_explicit(&apu_lock, 0, memory_order_release);
+  }
   atomic_fetch_add_explicit(&apu_pending, snes_apuOwed(snes), memory_order_release);
   snes_apu_wake();
 }
@@ -529,7 +546,7 @@ bool snes_helpApu(Snes* snes) {
   if (atomic_exchange_explicit(&apu_lock, 1, memory_order_acquire))
     return false;
   int n = atomic_load_explicit(&apu_pending, memory_order_acquire);
-  if (n > 64) n = 64;
+  if (n > 128) n = 128;
   if (n > 0) {
     atomic_fetch_sub_explicit(&apu_pending, n, memory_order_relaxed);
     apu_run(snes->apu, n);
