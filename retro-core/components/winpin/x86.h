@@ -30,13 +30,15 @@ typedef struct
 {
     uint8_t *mem, *block;          // the page frames held in memory, and the allocation they lie in
     uint32_t size;                 // size of the program's address space, from X86_BASE
+    uint8_t *spare, *spare_block;  // more frames, in memory that x86_mem_lend can give back
     uint32_t frames, frames_used, hand;
+    uint32_t frames_kept, frames_spare;
     bool flat;                     // every page has its frame: nothing swaps
     uintptr_t *map;                // page -> where it is in memory, or 0, with two marks in the low bits (x86.c)
     uint8_t *state;                // page -> swapped / changed since
     uint32_t code_page;            // the page the program runs in, which stays in memory
     uint32_t *frame_page;
-    FILE *swap;
+    void *swap;                    // the working file, as the system at hand knows it
     bool no_swap;                  // the swap file could not be made
     uint32_t page_reads, page_writes;
     bool stop;                     // set by the host to leave x86_run
@@ -57,8 +59,11 @@ void x86_push(x86_t *c, uint32_t v);
 uint32_t x86_flags(x86_t *c);
 #define X86_PAGE 4096u
 // `resident` bytes of the `size`-byte address space are held in memory, the rest in the swap file
-// (a temporary file when swap_path is 0). resident >= size: everything in memory, no file.
-bool x86_mem_init(uint32_t size, uint32_t resident, const char *swap_path);
+// (a temporary file when swap_path is 0). resident >= size: everything in memory, no file. `spare` bytes more are
+// used as long as there is memory for them and nobody needs it.
+bool x86_mem_init(uint32_t size, uint32_t resident, uint32_t spare, const char *swap_path);
+// true: sends the pages in the spare memory to the swap file and frees it. false: takes it back if it is there.
+void x86_mem_lend(bool away);
 void x86_mem_free(void);
 bool x86_valid(uint32_t addr, uint32_t len);
 void *x86_ptr(uint32_t addr, uint32_t len);

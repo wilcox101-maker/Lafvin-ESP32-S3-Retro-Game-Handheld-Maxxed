@@ -31,6 +31,8 @@ int main(int argc, char **argv)
     int frames = atoi(argv[3]), every = 0, keys = 0, mb = 16, from = 0, fps = WINPIN_FPS;
     const char *out = ".", *wav = 0, *saved = 0;
     bool half = false, direct = false;
+    uint32_t kept = 0, extra = 0;
+    int lend = 0;                   // -l: give the spare memory away and take it back every so many frames
     static uint16_t small[2][320 * 240];
     uint64_t small_hash = 14695981039346656037ull;
     uint64_t budget = 0;            // -b: run each frame in pieces of this many instructions, as the kit does
@@ -47,7 +49,9 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-m")) mb = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-S")) { saved = argv[++i]; winpin_settings_load(saved); }
         else if (!strcmp(argv[i], "-b")) budget = strtoull(argv[++i], 0, 0);
-        else if (!strcmp(argv[i], "-r")) winpin_resident((uint32_t)(atof(argv[++i]) * 1048576), 0);
+        else if (!strcmp(argv[i], "-r")) { kept = atof(argv[++i]) * 1048576; winpin_resident(kept, extra, 0); }
+        else if (!strcmp(argv[i], "-x")) { extra = atof(argv[++i]) * 1048576; winpin_resident(kept, extra, 0); }
+        else if (!strcmp(argv[i], "-l")) lend = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-o")) out = argv[++i];
         else if (!strcmp(argv[i], "-e")) sscanf(argv[++i], "%d:%d", &every, &from);
         else if (!strcmp(argv[i], "-w")) wav = argv[++i];
@@ -70,6 +74,8 @@ int main(int argc, char **argv)
             if (f == key[k].at * fps / WINPIN_FPS) winpin_key(key[k].code, true);
             if (f == (key[k].at + key[k].len) * fps / WINPIN_FPS) winpin_key(key[k].code, false);
         }
+        if (lend && f % lend == lend - 1) { winpin_lend(true); if (f / lend & 1) winpin_lend(false); }
+        else if (lend && f % lend == lend / 2) winpin_lend(false);
         if (direct) winpin_target(small[f & 1]);
         bool ok;
         if (budget)
@@ -160,6 +166,7 @@ int main(int argc, char **argv)
     if (budget) printf("in pieces of %llu instructions: %ld unfinished pieces, %ld rows that differ from the picture\n", (unsigned long long)budget, pieces, row_errors);
     printf("swap: %u pages read and %u written while loading; in play (after frame %d) %u read, %u written, %d frames with a read, %d with more than 4, worst frame %u\n",
            play_reads, play_writes, play_from, st.page_reads - play_reads, st.page_writes - play_writes, frames_reading, frames_stalled, worst_reads);
+    printf("own files: %u bytes asked for, %u blocks of 4 KB read\n", st.file_bytes, st.block_reads);
     printf("memory: program heap %u, sounds %u, surfaces %u, other %u\n", st.program_heap, st.sounds, st.surfaces, st.other);
     if (winpin_error()) printf("ERROR %s\n", winpin_error());
     winpin_close();

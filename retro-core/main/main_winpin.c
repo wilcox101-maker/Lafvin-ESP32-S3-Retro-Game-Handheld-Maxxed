@@ -15,7 +15,8 @@
 #define UPB_ADDRESS_SPACE (20 << 20)   // the table's own memory: most of it lives in the swap file on the card
 #define UPB_RESIDENT_MOST (7 << 20)    // how much of it is kept in the kit's memory at most: every page kept saves trips to the card
 #define UPB_RESIDENT_LEAST (2 << 20)
-#define UPB_LEFT_FREE (2 << 20)        // memory left for the menus: saving a screenshot takes up to 1.7 MB for a moment
+#define UPB_LEFT_FREE (2 << 20)        // memory for a screenshot, which takes up to 1.7 MB for a moment. In between the table has it,
+#define UPB_LEFT_ALWAYS (700 << 10)    // but for this much, for the menus
 #define UPB_PIECE 25000                // instructions between looks at the buttons: about 50 ms on the kit
 #define UPB_LOADING_AFTER 500000       // microseconds without a new picture before it counts as loading
 #define UPB_SLOW_FPS 30                // pictures a second when the kit can't keep up with WINPIN_FPS; the game keeps its speed
@@ -26,7 +27,6 @@ static rg_surface_t *updates[2];
 static rg_surface_t *currentUpdate; // being drawn
 static rg_surface_t *shownUpdate;   // the last one that went to the screen
 static rg_audio_sample_t mixbuffer[WINPIN_RATE / UPB_SLOW_FPS + 8];
-static uint32_t resident;
 static char settingsFile[RG_PATH_MAX];
 static uint32_t settingsSaved, settingsWait;
 
@@ -104,14 +104,17 @@ static void event_handler(int event, void *arg)
 
 static bool screenshot_handler(const char *filename, int width, int height)
 {
-    return rg_surface_save_image_file(shownUpdate, filename, width, height);
+    winpin_lend(true);
+    bool saved = rg_surface_save_image_file(shownUpdate, filename, width, height);
+    winpin_lend(false);
+    return saved;
 }
 
 // Figures for the bench sheet: how much of the table is in memory and how often the card was needed
 static rg_gui_event_t memory_cb(rg_gui_option_t *opt, rg_gui_event_t event)
 {
     winpin_stats_t s = winpin_stats();
-    snprintf(opt->value, 32, "%d of %d KB", (int)(resident >> 10), (int)(s.heap_peak >> 10));
+    snprintf(opt->value, 32, "%d of %d KB", (int)(s.kept >> 10), (int)(s.heap_peak >> 10));
     return RG_DIALOG_VOID;
 }
 
@@ -151,9 +154,9 @@ void winpin_main(void)
     // Keep as much of the table in memory as the kit can spare; the rest waits in a file on the card
     if (spare < UPB_RESIDENT_LEAST)
         fatal(_("Not enough memory for a table."));
-    resident = RG_MIN(spare, UPB_RESIDENT_MOST) & ~4095;
+    uint32_t resident = RG_MIN(spare, UPB_RESIDENT_MOST) & ~4095;
     rg_storage_mkdir(RG_BASE_PATH_CACHE);
-    winpin_resident(resident, UPB_SWAP_FILE);
+    winpin_resident(resident, UPB_LEFT_FREE - UPB_LEFT_ALWAYS, UPB_SWAP_FILE);
     winpin_keep_picture(false);
     // High scores and the table's own options: one small text file per table
     rg_storage_mkdir(RG_BASE_PATH_SAVES "/upb");
@@ -171,9 +174,9 @@ void winpin_main(void)
     if (!slash)
         fatal(_("No table picked."));
     *slash = 0;
-    RG_LOGI("Table %s in %s, %d KB kept in memory", slash + 1, folder, (int)(resident >> 10));
     if (!winpin_open(folder, slash + 1, UPB_ADDRESS_SPACE))
         fatal(winpin_error());
+    RG_LOGI("Table %s in %s, %d KB kept in memory", slash + 1, folder, (int)(winpin_stats().kept >> 10));
 
     rg_system_set_tick_rate(WINPIN_FPS);
     app->frameskip = 0;

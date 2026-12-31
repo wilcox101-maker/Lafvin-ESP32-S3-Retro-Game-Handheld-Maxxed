@@ -17,7 +17,10 @@ typedef struct
 
 // Before winpin_open: hold only `bytes` of the program's memory, the rest in a swap file (0: a temporary file).
 // Not called, or 0 bytes: everything stays in memory.
-void winpin_resident(uint32_t bytes, const char *swap_file);
+// `spare` bytes more are used too while there is memory for them; winpin_lend(true) gives those back for something else
+// (their pages go to the swap file, up to some seconds on the kit), winpin_lend(false) takes them again.
+void winpin_resident(uint32_t bytes, uint32_t spare, const char *swap_file);
+void winpin_lend(bool away);
 // `mem_size` bytes hold the program, its heap and its stacks. Returns false and sets winpin_error().
 bool winpin_open(const char *folder, const char *exe, uint32_t mem_size);
 void winpin_close(void);
@@ -57,6 +60,8 @@ typedef struct
     uint32_t file_bytes;
     uint32_t program_heap, sounds, surfaces, other;   // what heap_used is made of
     uint32_t page_reads, page_writes;                 // 4 KB pages fetched from and sent to the swap file
+    uint32_t block_reads;                             // 4 KB blocks read from the table's own files
+    uint32_t kept;                                    // how much of the program's memory can be held in memory now
 } winpin_stats_t;
 winpin_stats_t winpin_stats(void);
 extern bool winpin_trace;

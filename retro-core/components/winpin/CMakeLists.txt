@@ -2,6 +2,7 @@
 if(IDF_TARGET STREQUAL "esp32s3")
     set(COMPONENT_SRCDIRS ".")
     set(COMPONENT_ADD_INCLUDEDIRS ".")
+    set(COMPONENT_REQUIRES fatfs)        # x86.c reads and writes its working file through FATFS itself
     register_component()
     rg_setup_compile_options(-O2 -Wno-error -Wno-unused -Wno-sign-compare -ffp-contract=off)
 else()

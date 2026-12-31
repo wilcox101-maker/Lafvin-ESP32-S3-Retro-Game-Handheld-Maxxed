@@ -50,7 +50,8 @@ static struct
     uint32_t last_error;
     double ms;
     struct { int8_t real; uint32_t pos; } file[FILES];   // the program's handles: real is 1.. or 0 when free
-    struct { FILE *f; int users; uint32_t at, size; char name[24]; } real[REALS];
+    struct { FILE *f; int users; uint32_t size; char name[24]; } real[REALS];
+    uint32_t block_reads;
     char *names; uint32_t names_len;                     // the folder's file names, one after another
     uint32_t file_bytes;
     voice_t voice[VOICES];
@@ -163,11 +164,37 @@ static const char *find_name(const char *name)
     return 0;
 }
 
+// Without a buffer of its own: everything is read in whole 4 KB blocks into the one below, which the kit's card driver
+// fetches in one go (it splits what goes to PSRAM, and the C library would read 128 bytes at a time)
 static FILE *open_real(const char *found)
 {
     char path[800];
     snprintf(path, sizeof path, "%s/%s", W.folder, found);
-    return fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
+    if (f) setvbuf(f, 0, _IONBF, 0);
+    return f;
+}
+static uint8_t block[4096] __attribute__((aligned(16)));
+static struct { FILE *f; uint32_t at, have; } block_of;
+
+// What the file holds from `at` on, *have bytes of it (0: none), good until the next call
+static const uint8_t *file_block(FILE *f, uint32_t at, uint32_t *have)
+{
+    uint32_t start = at & ~(uint32_t)(sizeof block - 1);
+    if (block_of.f != f || block_of.at != start)
+    {
+        block_of.f = f;
+        block_of.at = start;
+        block_of.have = fseek(f, start, SEEK_SET) ? 0 : fread(block, 1, sizeof block, f);
+        W.block_reads++;
+    }
+    *have = block_of.have > at - start ? block_of.have - (at - start) : 0;
+    return block + (at - start);
+}
+static void close_real(FILE *f)
+{
+    if (block_of.f == f) block_of.f = 0;
+    fclose(f);
 }
 
 static FILE *open_file(const char *name)
@@ -186,12 +213,11 @@ static int open_shared(const char *name)
         if (W.real[i].f && !strcmp(W.real[i].name, found)) { W.real[i].users++; return i + 1; }
         else if (!W.real[i].users && (spare < 0 || !W.real[i].f)) spare = i;
     if (spare < 0) return 0;
-    if (W.real[spare].f) { fclose(W.real[spare].f); W.real[spare].f = 0; }
+    if (W.real[spare].f) { close_real(W.real[spare].f); W.real[spare].f = 0; }
     FILE *f = open_real(found);
     if (!f) return 0;
     fseek(f, 0, SEEK_END);
     W.real[spare].size = ftell(f);
-    W.real[spare].at = W.real[spare].size;
     W.real[spare].f = f;
     W.real[spare].users = 1;
     strcpy(W.real[spare].name, found);
@@ -316,21 +342,20 @@ static uint32_t f_close(void)
 static uint32_t f_read(void)
 {
     uint32_t n = 0, want = A(2);
-    static uint8_t piece[4096];
     if (H(A(0)) && x86_valid(A(1), want))
     {
         uint32_t *pos = &W.file[A(0) - 0x100].pos, r = W.file[A(0) - 0x100].real - 1;
         FILE *f = W.real[r].f;
-        if (W.real[r].at != *pos) fseek(f, *pos, SEEK_SET);
         while (n < want)
         {
-            uint32_t k = fread(piece, 1, want - n < sizeof piece ? want - n : sizeof piece, f);
+            uint32_t k;
+            const uint8_t *p = file_block(f, *pos + n, &k);
             if (!k) break;
-            x86_copy_in(A(1) + n, piece, k);
+            if (k > want - n) k = want - n;
+            x86_copy_in(A(1) + n, p, k);
             n += k;
         }
         *pos += n;
-        W.real[r].at = n < want ? 0xffffffffu : *pos;     // after a short read, seek again next time
     }
     W.file_bytes += n;
     if (A(3)) x86_w32(A(3), n);
@@ -763,8 +788,8 @@ static uint32_t blit(uint32_t to, int dx, int dy, uint32_t from, int sx, int sy,
     int dw = x86_r32(to + 4), dh = x86_r32(to + 8), dp = x86_r32(to + 12), sw = x86_r32(from + 4), sh = x86_r32(from + 8), sp = x86_r32(from + 12);
     if (dx < 0 || dy < 0 || sx < 0 || sy < 0 || w <= 0 || h <= 0 || dx + w > dw || dy + h > dh || sx + w > sw || sy + h > sh) return 0x88760096u;
     uint32_t d = x86_r32(to + 16), s = x86_r32(from + 16);
-    static uint8_t row[2048];
-    if (w > (int)sizeof row || !x86_valid(d, dp * dh) || !x86_valid(s, sp * sh)) return 0x80004005u;
+    uint8_t *row = scratch;
+    if (w > (int)sizeof scratch || !x86_valid(d, dp * dh) || !x86_valid(s, sp * sh)) return 0x80004005u;
     if (to == W.primary && from != to && w == 640 && !dx && show_window(s + sy * sp + sx, sp, dy, h)) return 0;
     if (to == W.primary || from == W.primary) settle();
     for (int y = 0; y < h; y++)
@@ -784,8 +809,8 @@ static uint32_t s_blt(void)
     {
         int p = x86_r32(to + 12), v = x86_r32(fx + 80);
         if (dx < 0 || dy < 0 || w <= 0 || h <= 0 || dx + w > (int)x86_r32(to + 4) || dy + h > (int)x86_r32(to + 8)) return 0x88760096u;
-        static uint8_t row[2048];
-        if (w > (int)sizeof row) return 0x80004005u;
+        uint8_t *row = scratch;
+        if (w > (int)sizeof scratch) return 0x80004005u;
         memset(row, v, w);
         for (int y = 0; y < h; y++) x86_copy_in(x86_r32(to + 16) + (dy + y) * p + dx, row, w);
         return 0;
@@ -1719,16 +1744,16 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
         uint32_t len = rd(s + 16, 4);
         uint32_t to = X86_BASE + rd(s + 12, 4), done = 0;
         if (!W.code) { W.code = to; W.code_len = len; }
-        static uint8_t piece[4096];
-        bool ok = x86_valid(to, len) && !fseek(f, rd(s + 20, 4), SEEK_SET);
-        for (; ok && done < len; done += sizeof piece)
+        bool ok = x86_valid(to, len);
+        for (uint32_t k; ok && done < len; done += k)
         {
-            uint32_t k = len - done < sizeof piece ? len - done : sizeof piece;
-            ok = fread(piece, 1, k, f) == k && x86_copy_in(to + done, piece, k);
+            const uint8_t *p = file_block(f, rd(s + 20, 4) + done, &k);
+            if (k > len - done) k = len - done;
+            ok = k && x86_copy_in(to + done, p, k);
         }
-        if (!ok) { fclose(f); werror("%s is damaged", exe); return false; }
+        if (!ok) { close_real(f); werror("%s is damaged", exe); return false; }
     }
-    fclose(f);
+    close_real(f);
     for (uint32_t d = X86_BASE + imp; imp && x86_r32(d + 12); d += 20)
     {
         uint32_t look = x86_r32(d) ? x86_r32(d) : x86_r32(d + 16), at = x86_r32(d + 16);
@@ -1745,13 +1770,16 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
     return !x86m.error;
 }
 
-static uint32_t resident;
+static uint32_t resident, spare;
 static char swap_path[300];
-void winpin_resident(uint32_t bytes, const char *swap_file)
+void winpin_resident(uint32_t bytes, uint32_t spare_bytes, const char *swap_file)
 {
     resident = bytes;
+    spare = spare_bytes;
     snprintf(swap_path, sizeof swap_path, "%s", swap_file ? swap_file : "");
 }
+
+void winpin_lend(bool away) { x86_mem_lend(away); }
 
 bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 {
@@ -1770,7 +1798,7 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     plain = 0;
     object(0, 0);
     snprintf(W.folder, sizeof W.folder, "%s", folder);
-    bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
+    bool got = x86_mem_init(mem_size, resident ? resident : mem_size, spare, swap_path[0] ? swap_path : 0);
     W.page_map = calloc(1, mem_size / PAGE);
     if (!got && x86m.no_swap) { werror("no room for the working file (%u MB) on the card", (unsigned)(mem_size >> 20)); return false; }
     if (!got || !W.page_map) { werror("not enough memory"); return false; }
@@ -1806,7 +1834,7 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 
 void winpin_close(void)
 {
-    for (int i = 0; i < REALS; i++) if (W.real[i].f) { fclose(W.real[i].f); W.real[i].f = 0; W.real[i].users = 0; }
+    for (int i = 0; i < REALS; i++) if (W.real[i].f) { close_real(W.real[i].f); W.real[i].f = 0; W.real[i].users = 0; }
     free(W.names);
     W.names = 0;
     uint32_t r = x86m.page_reads, w = x86m.page_writes;
@@ -1894,7 +1922,7 @@ const winpin_screen_t *winpin_screen(void) { return &W.screen; }
 
 winpin_stats_t winpin_stats(void)
 {
-    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes, mem_kind[M_HEAP], mem_kind[M_SOUND], mem_kind[M_SURFACE], mem_kind[M_OTHER], x86m.page_reads, x86m.page_writes};
+    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes, mem_kind[M_HEAP], mem_kind[M_SOUND], mem_kind[M_SURFACE], mem_kind[M_OTHER], x86m.page_reads, x86m.page_writes, W.block_reads, x86m.frames * PAGE};
     for (int i = 0; i < THREADS; i++) s.instructions += W.thread[i].cpu.count;
     return s;
 }
