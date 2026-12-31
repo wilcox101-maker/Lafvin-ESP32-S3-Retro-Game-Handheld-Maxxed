@@ -35,7 +35,9 @@ void x86_watch(uint32_t addr, uint32_t len);
 // them. Every other access costs one look at the map.
 
 #define PG X86_PAGE
-enum { P_SWAPPED = 1, P_DIRTY = 2, P_NEW = 4 };      // P_NEW: written since x86_changed last asked
+// P_NEW: written since x86_changed last asked. P_TIGHT: does not get smaller, as long as it is not written.
+// P_DIRTY: the working file has no copy, or an old one
+enum { P_SWAPPED = 1, P_DIRTY = 2, P_NEW = 4, P_TIGHT = 8 };
 enum { NOREAD = 1, NOWRITE = 2, ABSENT = NOREAD | NOWRITE };
 #define FRAME(e) ((uint8_t *)((e) & ~(uintptr_t)3))
 #define NO_PAGE 0xFFFFFFFFu
@@ -47,12 +49,13 @@ enum { NOREAD = 1, NOWRITE = 2, ABSENT = NOREAD | NOWRITE };
 // clusters, so every step back walks the card's allocation table from the start (vfs_fat.c, "fast-seek is only allowed in
 // read mode": because such a file could grow, which this one never does); and the card driver splits a transfer to or
 // from PSRAM into single 512-byte blocks (sdmmc_cmd.c, sdmmc_read_sectors), hence the page of internal memory between.
+#define MARGIN 64                                        // see unpack
+static uint8_t bounce[PG + MARGIN] __attribute__((aligned(16)));
 #ifdef ESP_PLATFORM
 #include <ff.h>
 #include <esp_heap_caps.h>
 #define LINKS 130                                        // room for a file in 64 pieces; in more, seeks are slow again
 typedef struct { FIL file; DWORD links[LINKS]; } swap_t;
-static uint8_t bounce[PG] __attribute__((aligned(16)));
 
 static bool swap_attach(const char *path, uint32_t size)
 {
@@ -106,14 +109,198 @@ static inline uint8_t *frame_at(uint32_t f)
     return f < x86m.frames_kept ? x86m.mem + (size_t)f * PG : x86m.spare + (size_t)(f - x86m.frames_kept) * PG;
 }
 
+// ---- the pool: pages that leave their frame are packed and stay in memory a while longer, before they go to the card.
+// Packing a page takes the kit a fraction of a millisecond, the card some. The pool is cut into slots of 256 bytes, a
+// page has a chain of them, and the page that went in first goes out first.
+//
+// The packed form is LZ4's block format (lz4_Block_format.md): a byte with two lengths, the bytes to copy as they are, and
+// how far back the repeated ones are. Own code, for blocks of one page.
+
+#define SLOT 256u
+#define NO_SLOT 0xFFFFu
+#define PACKED_MOST (PG * 3 / 4)
+
+static uint8_t *put_length(uint8_t *to, uint32_t n) { for (; n >= 255; n -= 255) *to++ = 255; *to++ = n; return to; }
+
+static uint32_t pack(const uint8_t *from, uint8_t *to)   // returns the size, or 0 when it is over PACKED_MOST
+{
+    static uint16_t seen[512];
+    const uint8_t *in = from, *done = from, *end = from + PG, *limit = end - 12;
+    uint8_t *out = to, *most = to + PACKED_MOST;
+    memset(seen, 0, sizeof seen);
+    for (uint32_t missed = 0;;)
+    {
+        uint32_t v = 0;
+        const uint8_t *back = 0;
+        for (; in < limit; in += 1 + (missed++ >> 5))
+        {
+            memcpy(&v, in, 4);
+            uint32_t h = v * 2654435761u >> 23, w;
+            back = from + seen[h];
+            seen[h] = in - from;
+            if (back >= in) continue;
+            memcpy(&w, back, 4);
+            if (v == w) break;
+        }
+        bool last = in >= limit;
+        uint32_t plain = (last ? end : in) - done;
+        if (out + plain + plain / 255 + 8 > most) return 0;
+        uint8_t *token = out++;
+        *token = (plain < 15 ? plain : 15) << 4;
+        if (plain >= 15) out = put_length(out, plain - 15);
+        memcpy(out, done, plain);
+        out += plain;
+        if (last) return out - to;
+        uint32_t n = 4, far = in - back;
+        while (in + n < end - 5 && in[n] == back[n]) n++;
+        *out++ = far; *out++ = far >> 8;
+        *token |= n - 4 < 15 ? n - 4 : 15;
+        if (n - 4 >= 15) out = put_length(out, n - 19);
+        in += n;
+        done = in;
+        missed = 0;
+    }
+}
+
+// The packed bytes may lie at the end of the room for the page and MARGIN bytes more: what is written never catches up
+// with what is read, as pack() leaves anything alone that would not shrink by a quarter
+static bool unpack(const uint8_t *in, uint32_t size, uint8_t *to)
+{
+    const uint8_t *end = in + size;
+    uint8_t *out = to, *stop = to + PG;
+    while (in < end)
+    {
+        uint32_t token = *in++, n = token >> 4, k;
+        if (n == 15) do { k = *in++; n += k; } while (k == 255);
+        if (n > (uint32_t)(stop - out)) return false;
+        memmove(out, in, n);
+        out += n; in += n;
+        if (in >= end) break;
+        uint32_t far = in[0] | in[1] << 8;
+        in += 2;
+        n = (token & 15) + 4;
+        if (n == 19) do { k = *in++; n += k; } while (k == 255);
+        if (!far || far > (uint32_t)(out - to) || n > (uint32_t)(stop - out)) return false;
+        for (const uint8_t *back = out - far; n; n--) *out++ = *back++;
+    }
+    return out == stop;
+}
+
+static struct
+{
+    uint8_t *mem;
+    uint16_t *next, *first, *size;                       // slot -> next slot; page -> its first slot, its packed size
+    uint16_t *line;                                      // the pages in the order they came, 0xFFFF: gone since
+    uint32_t slots, free_slots, free_first, head, count; // line holds `count` places from `head` on
+} pool;
+
+static void pool_free(void)
+{
+    free(pool.mem); free(pool.next); free(pool.first); free(pool.size); free(pool.line);
+    memset(&pool, 0, sizeof pool);
+}
+
+bool x86_mem_pool(uint32_t bytes)
+{
+    uint32_t pages = x86m.size / PG, n = bytes / SLOT;
+    pool_free();
+    if (x86m.flat || n < 64 || n >= NO_SLOT || pages >= 0xFFFF) return false;
+    pool.mem = malloc(n * SLOT);
+    pool.next = malloc(n * 2); pool.line = malloc(n * 2);
+    pool.first = malloc(pages * 2); pool.size = malloc(pages * 2);
+    if (!pool.mem || !pool.next || !pool.line || !pool.first || !pool.size) { pool_free(); return false; }
+    for (uint32_t i = 0; i < n; i++) pool.next[i] = i + 1 < n ? i + 1 : NO_SLOT;
+    memset(pool.first, 0xFF, pages * 2);
+    pool.slots = pool.free_slots = n;
+    return true;
+}
+
+static bool pooled(uint32_t page) { return pool.mem && pool.first[page] != NO_SLOT; }
+
+// Takes a page out of the pool: its packed bytes go to the end of `bounce`, unless nobody wants them any more
+static const uint8_t *pool_take(uint32_t page, bool wanted)
+{
+    uint32_t left = pool.size[page], slot = pool.first[page], last = slot;
+    uint8_t *to = bounce + sizeof bounce - left;
+    for (uint32_t at = slot; at != NO_SLOT; at = pool.next[at])
+    {
+        uint32_t k = left < SLOT ? left : SLOT;
+        if (wanted) memcpy(to, pool.mem + at * SLOT, k);
+        to += k; left -= k;
+        last = at;
+        pool.free_slots++;
+    }
+    pool.next[last] = pool.free_first;
+    pool.free_first = slot;
+    pool.first[page] = NO_SLOT;
+    return bounce + sizeof bounce - pool.size[page];
+}
+
+static void pool_unline(uint32_t page)
+{
+    for (uint32_t i = 0; i < pool.count; i++)
+    {
+        uint16_t *p = &pool.line[(pool.head + i) % pool.slots];
+        if (*p == page) { *p = 0xFFFF; break; }
+    }
+}
+
+static void pool_forget(uint32_t page)                   // its bytes don't matter any more
+{
+    if (!pooled(page)) return;
+    pool_take(page, false);
+    pool_unline(page);
+}
+
+static bool pool_drop_first(void)                        // makes room: the page that waited longest goes to the card
+{
+    uint32_t page = pool.line[pool.head];
+    pool.head = (pool.head + 1) % pool.slots;
+    pool.count--;
+    if (page == 0xFFFF) return true;
+    bool dirty = x86m.state[page] & P_DIRTY;
+    const uint8_t *packed = pool_take(page, dirty);
+    if (!dirty) return true;
+    if (!unpack(packed, pool.size[page], bounce)) { fail("a packed page is damaged", page * PG); return false; }
+    if (!swap_write(page, bounce)) { fail("swap file write failed", page * PG); return false; }
+    x86m.state[page] = P_SWAPPED | (x86m.state[page] & (P_NEW | P_TIGHT));
+    x86m.page_writes++;
+    return true;
+}
+
+static bool pool_put(uint32_t page, const uint8_t *from)
+{
+    if (!pool.mem || x86m.state[page] & P_TIGHT) return false;
+    const uint32_t most = (PACKED_MOST + SLOT - 1) / SLOT;
+    while (pool.free_slots < most || pool.count == pool.slots) if (!pool.count || !pool_drop_first()) return false;
+    uint32_t size = pack(from, bounce);
+    x86m.packs++;
+    if (!size) { x86m.state[page] |= P_TIGHT; return false; }
+    uint32_t slot = pool.free_first, last = slot;
+    pool.first[page] = slot;
+    pool.size[page] = size;
+    for (uint32_t done = 0; done < size; done += SLOT)
+    {
+        memcpy(pool.mem + slot * SLOT, bounce + done, size - done < SLOT ? size - done : SLOT);
+        last = slot;
+        slot = pool.next[slot];
+        pool.free_slots--;
+    }
+    pool.next[last] = NO_SLOT;
+    pool.free_first = slot;
+    pool.line[(pool.head + pool.count++) % pool.slots] = page;
+    x86m.packed_bytes += size;
+    return true;
+}
+
 static void put_out(uint32_t f)                          // sends the page in a frame away
 {
     x86_mem_t *m = &x86m;
     uint32_t v = m->frame_page[f];
-    if (m->state[v] & P_DIRTY)
+    if (!pool_put(v, frame_at(f)) && m->state[v] & P_DIRTY)
     {
         if (!swap_write(v, frame_at(f))) fail("swap file write failed", v * PG);
-        m->state[v] = P_SWAPPED | (m->state[v] & P_NEW);
+        m->state[v] = P_SWAPPED | (m->state[v] & (P_NEW | P_TIGHT));
         m->page_writes++;
     }
     m->map[v] = ABSENT;
@@ -138,7 +325,15 @@ static void fault(uint32_t page)
         put_out(f);
     }
     uint8_t *p = frame_at(f);
-    if (m->state[page] & P_SWAPPED)
+    if (pooled(page))
+    {
+        const uint8_t *packed = pool_take(page, true);
+        if (!unpack(packed, pool.size[page], bounce)) fail("a packed page is damaged", page * PG);
+        memcpy(p, bounce, PG);
+        pool_unline(page);
+        m->unpacks++;
+    }
+    else if (m->state[page] & P_SWAPPED)
     {
         if (!swap_read(page, p)) fail("swap file read failed", page * PG);
         m->page_reads++;
@@ -151,9 +346,9 @@ static void fault(uint32_t page)
 static __attribute__((noinline)) uint8_t *touch(uint32_t page, bool write)
 {
     if (!FRAME(x86m.map[page])) fault(page);
-    if (write) x86m.state[page] |= P_DIRTY | P_NEW;
+    if (write) x86m.state[page] = (x86m.state[page] & ~P_TIGHT) | P_DIRTY | P_NEW;
     uint8_t *p = FRAME(x86m.map[page]);
-    x86m.map[page] = (uintptr_t)p | ((x86m.state[page] & (P_DIRTY | P_NEW)) == (P_DIRTY | P_NEW) ? 0 : NOWRITE);
+    x86m.map[page] = (uintptr_t)p | ((x86m.state[page] & (P_DIRTY | P_NEW)) == (P_DIRTY | P_NEW) && !(x86m.state[page] & P_TIGHT) ? 0 : NOWRITE);
     return p;
 }
 
@@ -242,6 +437,7 @@ void x86_mem_free(void)
 {
     x86_mem_t *m = &x86m;
     swap_detach();
+    pool_free();
     free(m->block); free(m->spare_block); free(m->map); free(m->state); free(m->frame_page);
     memset(m, 0, sizeof *m);
 }
@@ -315,7 +511,7 @@ bool x86_copy_in(uint32_t a, const void *from, uint32_t n)
     for (const uint8_t *s = from; n;)
     {
         uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
-        if (k == PG && !FRAME(x86m.map[page])) x86m.state[page] = 0;     // the whole page is replaced: nothing to fetch
+        if (k == PG && !FRAME(x86m.map[page])) { pool_forget(page); x86m.state[page] = 0; }     // the whole page is replaced: nothing to fetch
         uint8_t *p = x86m.map[page] & NOWRITE ? touch(page, true) : FRAME(x86m.map[page]);
         if (s) { memcpy(p + in, s, k); s += k; } else memset(p + in, 0, k);
         a += k; n -= k;
@@ -330,7 +526,7 @@ bool x86_zero(uint32_t a, uint32_t n)
     while (n)
     {
         uint32_t o = a - X86_BASE, page = o / PG, in = o % PG, k = PG - in < n ? PG - in : n;
-        if (k == PG && !FRAME(x86m.map[page])) x86m.state[page] = 0;
+        if (k == PG && !FRAME(x86m.map[page])) { pool_forget(page); x86m.state[page] = 0; }
         else x86_copy_in(a, 0, k);
         a += k; n -= k;
     }

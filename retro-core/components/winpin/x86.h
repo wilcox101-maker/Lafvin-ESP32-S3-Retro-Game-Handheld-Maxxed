@@ -41,6 +41,7 @@ typedef struct
     void *swap;                    // the working file, as the system at hand knows it
     bool no_swap;                  // the swap file could not be made
     uint32_t page_reads, page_writes;
+    uint32_t packs, unpacks, packed_bytes;   // the pool: pages that were tried, that came back, size of those that went in
     bool stop;                     // set by the host to leave x86_run
     const char *error;
     uint32_t error_at;
@@ -62,6 +63,8 @@ uint32_t x86_flags(x86_t *c);
 // (a temporary file when swap_path is 0). resident >= size: everything in memory, no file. `spare` bytes more are
 // used as long as there is memory for them and nobody needs it.
 bool x86_mem_init(uint32_t size, uint32_t resident, uint32_t spare, const char *swap_path);
+// After x86_mem_init: memory for packed pages, between the frames and the swap file. False: goes on without.
+bool x86_mem_pool(uint32_t bytes);
 // true: sends the pages in the spare memory to the swap file and frees it. false: takes it back if it is there.
 void x86_mem_lend(bool away);
 void x86_mem_free(void);

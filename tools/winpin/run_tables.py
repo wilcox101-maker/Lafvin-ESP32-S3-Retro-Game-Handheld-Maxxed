@@ -29,12 +29,15 @@ FIELDS = [
     ("play_reads", r"\) (\d+) read,"), ("play_writes", r"read, (\d+) written,"),
     ("stalls", r"(\d+) with more than 4"), ("worst_reads", r"worst frame (\d+)"),
     ("play_instr", r"in play .*?: (\d+) instructions"), ("play_most", r"on average, (\d+) at most"),
+    ("packed", r"pool: (\d+) pages"), ("packed_size", r"tried, (\d+) bytes"), ("unpacked", r"average, (\d+) came"),
     ("frames", r"^frames (\d+)"), ("heap_peak", r"peak (\d+)"), ("small_hash", r"half-size pictures hash (\w+)"),
 ]
 
 def run(a, name, exe):
     # With -f 30 the harness's frame numbers count thirtieths, the keys still sixtieths
-    cmd = [a.harness, a.folder, exe, str(a.frames), "-s", "Screen mode=1", "-s", "Old screen mode=1", "-s", "Large dotpanel=3",
+    big = name in ("EVAL", "WORLDWAR")               # as winpin_big_pictures in winpin.c: these two need 800x600
+    cmd = [a.harness, a.folder, exe, str(a.frames), "-s", "Screen mode=" + ("2" if big else "1"),
+           "-s", "Old screen mode=" + ("2" if big else "1"), "-s", "Large dotpanel=" + ("4" if big else "3"),
            "-w", os.path.join(a.out, name + ".wav")]
     span = a.frames * 2 if "30" in a.options else a.frames
     for k in keys(a.script, name, span):
@@ -81,6 +84,8 @@ def main():
         w.writerows(rows)
     for r in [dict(zip(columns, columns))] + rows:
         print(" ".join("%-10s" % str(r.get(c, ""))[:40] for c in columns))
+    total = {f: sum(int(r[f] or 0) for r in rows) for f in ("load_reads", "load_writes", "play_reads", "play_writes", "stalls", "packed", "unpacked")}
+    print("all tables:", ", ".join("%s %d" % t for t in total.items()))
     bad = 0
     if a.against:
         with open(a.against, newline="") as f:

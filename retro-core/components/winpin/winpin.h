@@ -21,6 +21,9 @@ typedef struct
 // (their pages go to the swap file, up to some seconds on the kit), winpin_lend(false) takes them again.
 void winpin_resident(uint32_t bytes, uint32_t spare, const char *swap_file);
 void winpin_lend(bool away);
+// Before winpin_open, with winpin_resident: this much memory more for packed pages, which come back faster than from the
+// swap file.
+void winpin_pool(uint32_t bytes);
 // `mem_size` bytes hold the program, its heap and its stacks. Returns false and sets winpin_error().
 bool winpin_open(const char *folder, const char *exe, uint32_t mem_size);
 void winpin_close(void);
@@ -40,9 +43,12 @@ void winpin_keep_picture(bool keep);
 bool winpin_screen_row(int y, uint8_t *to);
 // Has the next picture drawn at half size (320x240, RGB565 with the high byte first) while the table runs; it is
 // ready when winpin_step returns 1. Only what changed since the same buffer's last picture is drawn, so give the same
-// two buffers in turn, and 0 for a picture nobody will see. Needs winpin_keep_picture(false) and a 640x480 table.
+// two buffers in turn, and 0 for a picture nobody will see. Needs winpin_keep_picture(false) and a 640x480 or 800x600 table.
 void winpin_target(uint16_t *picture);
 void winpin_audio(int16_t *stereo, int frames);
+// The 640x480 picture files of Eval and World War hold pictures for 800x600 and crash the game, so these two need the
+// larger mode ("Screen mode" 2). Returns the picture file that takes, or 0 for every other table.
+const char *winpin_big_pictures(const char *exe);
 // DirectInput scan codes
 void winpin_key(int scancode, bool down);
 // String settings the table reads from the registry; set before winpin_open's first frame
@@ -62,6 +68,7 @@ typedef struct
     uint32_t page_reads, page_writes;                 // 4 KB pages fetched from and sent to the swap file
     uint32_t block_reads;                             // 4 KB blocks read from the table's own files
     uint32_t kept;                                    // how much of the program's memory can be held in memory now
+    uint32_t packs, unpacks, packed_bytes;            // pages tried for the pool, pages back from it, size of those in it over time
 } winpin_stats_t;
 winpin_stats_t winpin_stats(void);
 extern bool winpin_trace;

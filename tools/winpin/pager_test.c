@@ -13,6 +13,7 @@ int main(void)
     enum { SIZE = 2 << 20 };
     static uint8_t plain[SIZE], a[9000], b[9000];
     if (!x86_mem_init(SIZE, 256 << 10, 128 << 10, 0)) return puts("no memory"), 1;
+    if (!x86_mem_pool(200 << 10)) return puts("no pool"), 1;
     uint32_t base = 0;
     for (long i = 0; i < 3000000; i++)
     {
@@ -21,7 +22,7 @@ int main(void)
         switch (rnd(8))
         {
         case 0: case 1: case 2:
-            for (uint32_t k = 0; k < n; k++) a[k] = rnd(256);
+            for (uint32_t k = 0; k < n; k++) a[k] = at >> 18 & 1 ? rnd(256) : i >> 3 & 7;        // half of it can be packed
             x86_copy_in(X86_BASE + at, a, n); memcpy(plain + at, a, n); break;
         case 3: if (!rnd(20)) { x86_zero(X86_BASE + at, n); memset(plain + at, 0, n); } break;
         case 4: { uint32_t v = rnd(1u << 30); at = at > SIZE - 4 ? 0 : at; x86_w32(X86_BASE + at, v); memcpy(plain + at, &v, 4); break; }
@@ -31,7 +32,8 @@ int main(void)
         if (!rnd(5000)) x86_mem_lend(rnd(2));
         if (x86m.error) return puts(x86m.error), 1;
     }
-    printf("same; %u pages read, %u written, %u frames\n", x86m.page_reads, x86m.page_writes, x86m.frames);
+    printf("same; %u pages read, %u written, %u frames; pool: %u tried, %u back, %u bytes a page\n", x86m.page_reads, x86m.page_writes,
+           x86m.frames, x86m.packs, x86m.unpacks, (uint32_t)(x86m.packed_bytes / x86m.packs));
     x86_mem_free();
     return 0;
 }

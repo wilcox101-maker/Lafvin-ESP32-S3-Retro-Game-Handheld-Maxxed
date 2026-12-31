@@ -5,20 +5,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-// The kit's picture, worked out the plain way from the whole screen
+// The kit's picture, worked out the plain way from the whole screen: 2x2 dots become one, or in 800x600 5x5 become 2x2
 static void half_picture(const winpin_screen_t *s, uint16_t *to)
 {
+    static const int part[2][3] = {{3, 3, 2}, {2, 3, 3}};
     for (int y = 0; y < 240; y++)
         for (int x = 0; x < 320; x++)
         {
-            int r = 0, g = 0, b = 0;
-            for (int i = 0; i < 4; i++)
+            int c[3] = {0};
+            for (int j = 0; j < (s->width == 800 ? 3 : 2); j++)
             {
-                uint32_t c = s->palette[s->pixels[(y * 2 + i / 2) * s->pitch + x * 2 + i % 2]];
-                r += c >> 16; g += c >> 8 & 255; b += c & 255;
+                int line[3] = {0};
+                for (int i = 0; i < (s->width == 800 ? 3 : 2); i++)
+                {
+                    int sx = s->width == 800 ? x / 2 * 5 + x % 2 * 2 + i : x * 2 + i, sy = s->width == 800 ? y / 2 * 5 + y % 2 * 2 + j : y * 2 + j;
+                    uint32_t v = s->palette[s->pixels[sy * s->pitch + sx]];
+                    for (int k = 0; k < 3; k++) line[k] += s->width == 800 ? (v >> (16 - 8 * k) & 255) / 2 * part[x % 2][i] : v >> (16 - 8 * k) & 255;
+                }
+                for (int k = 0; k < 3; k++) c[k] += s->width == 800 ? line[k] / 8 * part[y % 2][j] : line[k];
             }
-            uint16_t c = r / 4 >> 3 << 11 | g / 4 >> 2 << 5 | b / 4 >> 3;
-            *to++ = c >> 8 | c << 8;
+            uint16_t v = c[0] >> 5 << 11 | c[1] >> 4 << 5 | c[2] >> 5;
+            *to++ = v >> 8 | v << 8;
         }
 }
 
@@ -51,6 +58,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-b")) budget = strtoull(argv[++i], 0, 0);
         else if (!strcmp(argv[i], "-r")) { kept = atof(argv[++i]) * 1048576; winpin_resident(kept, extra, 0); }
         else if (!strcmp(argv[i], "-x")) { extra = atof(argv[++i]) * 1048576; winpin_resident(kept, extra, 0); }
+        else if (!strcmp(argv[i], "-p")) winpin_pool(atof(argv[++i]) * 1048576);
         else if (!strcmp(argv[i], "-l")) lend = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-o")) out = argv[++i];
         else if (!strcmp(argv[i], "-e")) sscanf(argv[++i], "%d:%d", &every, &from);
@@ -89,13 +97,21 @@ int main(int argc, char **argv)
         winpin_audio(pcm, WINPIN_RATE / fps);
         if (w) bytes += fwrite(pcm, 1, sizeof pcm, w);
         const winpin_screen_t *s = winpin_screen();
-        if (s->pixels && every && f >= from && f % every == 0)
+        bool small_picture = direct;              // the kit's own picture
+        if ((s->pixels || direct) && every && f >= from && f % every == 0)
         {
             char p[600];
             snprintf(p, sizeof p, "%s/f%05d.ppm", out, f);
             FILE *o = fopen(p, "wb");
             // -2: each output pixel is the average of a 2x2 block, as the kit would show 640x480 on its 320x240 screen
             int z = half ? 2 : 1;
+            if (small_picture)
+            {
+                fprintf(o, "P6 320 240 255\n");
+                for (int i = 0; i < 320 * 240; i++) { uint16_t v = small[f & 1][i]; v = v >> 8 | v << 8; fputc(v >> 11 << 3, o); fputc((v >> 5 & 63) << 2, o); fputc((v & 31) << 3, o); }
+                fclose(o);
+            }
+            else {
             fprintf(o, "P6 %d %d 255\n", s->width / z, s->height / z);
             for (int y = 0; y + z <= s->height; y += z)
                 for (int x = 0; x + z <= s->width; x += z)
@@ -110,8 +126,9 @@ int main(int argc, char **argv)
                     fputc(r / (z * z), o); fputc(g / (z * z), o); fputc(b / (z * z), o);
                 }
             fclose(o);
+            }
         }
-        if (winpin_screen()->pitch && winpin_screen()->width == 640)
+        if (winpin_screen()->pitch && (winpin_screen()->width == 640 || winpin_screen()->width == 800))
         {
             if (!direct) half_picture(winpin_screen(), small[f & 1]);
             uint64_t one = 14695981039346656037ull;
@@ -167,6 +184,7 @@ int main(int argc, char **argv)
     printf("swap: %u pages read and %u written while loading; in play (after frame %d) %u read, %u written, %d frames with a read, %d with more than 4, worst frame %u\n",
            play_reads, play_writes, play_from, st.page_reads - play_reads, st.page_writes - play_writes, frames_reading, frames_stalled, worst_reads);
     printf("own files: %u bytes asked for, %u blocks of 4 KB read\n", st.file_bytes, st.block_reads);
+    if (st.packs) printf("pool: %u pages tried, %u bytes on average, %u came back\n", st.packs, st.packed_bytes / st.packs, st.unpacks);
     printf("memory: program heap %u, sounds %u, surfaces %u, other %u\n", st.program_heap, st.sounds, st.surfaces, st.other);
     if (winpin_error()) printf("ERROR %s\n", winpin_error());
     winpin_close();
