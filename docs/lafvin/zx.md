@@ -66,7 +66,7 @@ their authors.
 | [Log Chopper](https://github.com/derekfountain/zxlogchopper) | 48K, `.tap` | SPACE | GPL-3.0 |
 | [No Future](https://github.com/EchoBeachUK/NoFuture) | 48K, `.tzx` with its own loader | J for Kempston, then S | GPL-3.0 |
 | [No Future XL](https://github.com/EchoBeachUK/NoFutureXL) | 128K, `.tap` with its own loader | the same | GPL-3.0 |
-| [Captain Drexx](https://github.com/HackerVBI/Captain-Drexx) | 128K with music, snapshot or `.tap` | joystick or keys | GPL-3.0 |
+| [Captain Drexx](https://github.com/HackerVBI/Captain-Drexx) | 128K with music, snapshot or `.tap` | set Joystick to QAOP with M; 1 to 4 pick a tower | GPL-3.0 |
 
 ## Speed
 
