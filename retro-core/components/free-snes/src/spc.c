@@ -127,6 +127,7 @@ void spc_reset(Spc* spc) {
 }
 
 void spc_saveload(Spc *spc, SaveLoadFunc *func, void *ctx) {
+  SAVED_BYTES(offsetof(Spc, cyclesUsed) - offsetof(Spc, a), 15);
   func(ctx, &spc->a, offsetof(Spc, cyclesUsed) - offsetof(Spc, a));
 }
 

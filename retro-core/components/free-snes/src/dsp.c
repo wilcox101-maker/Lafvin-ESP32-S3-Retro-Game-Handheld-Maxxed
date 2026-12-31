@@ -94,9 +94,14 @@ void dsp_reset(Dsp* dsp) {
   dsp_echoArea(dsp);
 }
 
+uint8_t saved_padding[2];
+#define DSP_SAVED (offsetof(Dsp, frameSamples) + sizeof(uint16_t) - offsetof(Dsp, ram))
+
 void dsp_saveload(Dsp *dsp, SaveLoadFunc *func, void *ctx) {
   dsp_flush(dsp);
-  func(ctx, &dsp->ram, sizeof(Dsp) - offsetof(Dsp, ram));
+  SAVED_BYTES(DSP_SAVED, 3448);
+  func(ctx, &dsp->ram, DSP_SAVED);
+  func(ctx, saved_padding, sizeof(saved_padding)); /* 1.0.20 wrote two bytes of the struct's padding here */
   memset(dsp->known, 0, sizeof(dsp->known));
   dsp_echoArea(dsp);
 }

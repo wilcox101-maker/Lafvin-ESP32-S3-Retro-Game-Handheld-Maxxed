@@ -5,7 +5,7 @@
 #include "snes_core.h"
 
 #define STATE_MAGIC 0x3153464C // "LFS1"
-#define STATE_VERSION 1        // raise it when a saved struct changes without changing size
+#define STATE_VERSION 1        // another number makes every older save useless, see src/saveload.h
 
 void run_frame(Snes *);
 bool snes_helpApu(Snes *);
@@ -75,6 +75,7 @@ typedef struct
 {
     FILE *file;
     size_t size;
+    bool unpadded; // the file is without saved_padding
     bool failed;
 } stream_t;
 
@@ -92,6 +93,8 @@ static void write_part(void *ctx, void *data, size_t size)
 static void read_part(void *ctx, void *data, size_t size)
 {
     stream_t *s = ctx;
+    if (data == saved_padding && s->unpadded)
+        return;
     s->failed |= size && fread(data, size, 1, s->file) != 1;
 }
 
@@ -128,10 +131,12 @@ bool snes_core_load(const char *filename)
     // Everything is checked before the running game is touched
     stream_state(&count_part, &s);
     bool ok = fread(head, sizeof(head), 1, s.file) == 1 && head[0] == STATE_MAGIC && head[1] == STATE_VERSION &&
-              head[2] == s.size && fseek(s.file, 0, SEEK_END) == 0 && ftell(s.file) == sizeof(head) + s.size &&
+              (head[2] == s.size || head[2] == s.size - sizeof(saved_padding)) && // the second: test versions before 1.0.20
+              fseek(s.file, 0, SEEK_END) == 0 && ftell(s.file) == sizeof(head) + head[2] &&
               fseek(s.file, sizeof(head), SEEK_SET) == 0;
     if (ok)
     {
+        s.unpadded = head[2] != s.size;
         stream_state(&read_part, &s);
         ok = !s.failed;
         spin_reset();

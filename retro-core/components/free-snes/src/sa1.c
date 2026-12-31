@@ -914,6 +914,7 @@ void sa1_reset(Sa1* s) {
 
 void sa1_saveload(Sa1* s, SaveLoadFunc* func, void* ctx) {
   sa1_event(s);               /* the state as if the SA-1 had kept looping */
+  SAVED_BYTES(SA1_SAVE_END - offsetof(Sa1, SA1_SAVE_FIRST), 2148);
   func(ctx, (uint8_t*)s + offsetof(Sa1, SA1_SAVE_FIRST), SA1_SAVE_END - offsetof(Sa1, SA1_SAVE_FIRST));
   sa1cpu_saveload(s->cpu, func, ctx);
   sa1_maps(s);                /* a load brings its own MMC and BW-RAM windows */

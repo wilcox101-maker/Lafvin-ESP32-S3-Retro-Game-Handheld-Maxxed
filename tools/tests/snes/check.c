@@ -1,6 +1,9 @@
 // Plays a SNES game without a screen and checks the save states: check <rom> [frames]
 // With SHOTS=<name> the picture halfway and the last one are kept as <name>-1.ppm and <name>-2.ppm.
 // Prints one number made of every picture and sound, to compare two versions of the core with.
+// KEEP=<file> keeps the save, and what the 200 frames after it gave in <file>.txt. OLD=<file> loads such a save, made by
+// another version of the core with the same game and frames, and expects the same 200 frames. Every version must still
+// load the saves of the released ones: 1.0.20 is 04fef12. (The files hold the game's data: keep them to yourself.)
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdio.h>
@@ -105,6 +108,27 @@ int main(int argc, char **argv)
     at = start;
     EXPECT(snes_core_load(name));
     EXPECT(play(200, START) == first);
+    if (getenv("KEEP"))
+    {
+        char text[600];
+        snprintf(text, sizeof(text), "%s.txt", getenv("KEEP"));
+        EXPECT(snes_core_load(name) && snes_core_save(getenv("KEEP")));
+        f = fopen(text, "w");
+        EXPECT(f && fprintf(f, "%08x\n", (unsigned)first) > 0 && fclose(f) == 0);
+    }
+    if (getenv("OLD"))
+    {
+        char text[600];
+        unsigned before;
+        snprintf(text, sizeof(text), "%s.txt", getenv("OLD"));
+        f = fopen(text, "r");
+        EXPECT(f && fscanf(f, "%x", &before) == 1 && fclose(f) == 0);
+        EXPECT(first == before);
+        EXPECT(snes_core_load(getenv("OLD")));
+        at = start;
+        EXPECT(play(200, START) == before);
+        printf("old save all right ");
+    }
     // Files that must be refused, and leave the running game alone
     EXPECT(snes_core_load(name));
     copy(name, bad, -1, -1);

@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "spc7110.h"
+#include "saveload.h"
 #include "snes_gnw_alloc.h"
 #include "gw_malloc.h"
 extern void wdog_refresh(void);
@@ -480,6 +481,7 @@ Spc7110 *spc7110_alloc(void) {
   return (Spc7110 *)ram_calloc(1, sizeof(Spc7110));
 }
 
+SAVED_BYTES(sizeof(Spc7110), 340);
 uint32_t spc7110_size(void) {
   return (uint32_t)sizeof(Spc7110);
 }
