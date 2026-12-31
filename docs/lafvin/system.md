@@ -5,8 +5,8 @@ follows the chosen look (Options > Theme), and nothing on it runs while it is cl
 
 ![System page, app sizes and controls in Classic, Side wheel, Terminal and Neon grid](images/system-page.png)
 
-The pictures come from the launcher on a PC, so the figures in them are examples and the controls
-are fewer than on the kit.
+The pictures come from the launcher on a PC, so the figures on page 1 are examples. The
+sizes on page 2 are those of 1.0.21.
 
 ## Page 1: System
 

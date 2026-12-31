@@ -65,9 +65,9 @@ the "Scanning" message. A long name breaks at its spaces or takes a smaller font
 Recently played show the full name of the chosen game's system in the header, and only game titles in the list. All
 names come from one list, `rg_emu_get_system_name()` in `rg_system.c`.
 
-![Before and after in Classic, Side wheel, Terminal and Neon grid](images/full-names.png)
+![Two systems in Classic, Side wheel, Terminal and Neon grid](images/full-names.png)
 
-![In-game menu, Hide tabs and Favorites](images/full-names-menus.png)
+![Favorites names the system of the chosen game: Classic, Side wheel, Terminal and Neon grid](images/full-names-menus.png)
 
 ## System icons
 

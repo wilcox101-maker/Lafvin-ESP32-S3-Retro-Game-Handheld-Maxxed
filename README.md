@@ -328,7 +328,8 @@ pin file changed.
 
 ## Screenshots
 
-These are PC and emulator pictures made with this firmware's own code, not photos of the kit.
+These are PC and emulator pictures made with this firmware's own code, not photos of the kit. The launcher and the apps are
+shown as in 1.0.21 beta. The games in the lists are made up.
 
 | Side wheel | Terminal |
 |---|---|

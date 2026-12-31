@@ -11,6 +11,8 @@ its own and can be installed with a normal update from the card.
 
 ![Tyrian's demo and the menu that the MENU button opens, from the PC and chip emulator tests](images/tyrian.png)
 
+On the kit the menu also has Sleep and Shut down.
+
 ## What you need
 
 The game's data files, version 2.1. They are freeware; OpenTyrian's own page points to
