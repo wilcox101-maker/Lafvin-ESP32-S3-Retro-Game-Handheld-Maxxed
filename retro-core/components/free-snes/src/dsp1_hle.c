@@ -15,6 +15,7 @@
 #include <string.h>
 #include <math.h>
 #include "dsp1_hle.h"
+#include "saveload.h"
 #include "snes_gnw_alloc.h"
 
 #define DSP1_SAVE_VERSION 1
@@ -594,4 +595,5 @@ uint8_t dsp1_readDR(Dsp1* d) {
 Dsp1* dsp1_alloc(void) {
   return (Dsp1*)snes_zalloc(sizeof(Dsp1));
 }
+SAVED_BYTES(sizeof(Dsp1), 124);
 uint32_t dsp1_size(void) { return (uint32_t)sizeof(Dsp1); }

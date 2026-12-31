@@ -197,6 +197,7 @@ void snes_saveload(Snes *snes, SaveLoadFunc *func, void *ctx) {
   ppu_saveload(snes->ppu, func, ctx);
   cart_saveload(snes->cart, func, ctx);
 
+  SAVED_BYTES(offsetof(Snes, openBus) + 1 - offsetof(Snes, hPos), 58);
   func(ctx, &snes->hPos, offsetof(Snes, openBus) + 1 - offsetof(Snes, hPos));
   func(ctx, snes->ram, 0x20000);
   func(ctx, &snes->ramAdr, 4);

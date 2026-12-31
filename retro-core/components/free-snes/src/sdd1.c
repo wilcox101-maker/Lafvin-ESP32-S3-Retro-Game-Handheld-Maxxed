@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "sdd1.h"
+#include "saveload.h"
 #include "snes_gnw_alloc.h"
 #include "gw_malloc.h"
 
@@ -377,6 +378,7 @@ Sdd1 *sdd1_alloc(void) {
   return (Sdd1 *)ram_calloc(1, sizeof(Sdd1));
 }
 
+SAVED_BYTES(sizeof(Sdd1), 65636);
 uint32_t sdd1_size(void) {
   return (uint32_t)sizeof(Sdd1);
 }

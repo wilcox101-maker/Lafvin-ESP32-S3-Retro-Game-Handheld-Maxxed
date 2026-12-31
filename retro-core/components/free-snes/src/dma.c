@@ -71,6 +71,7 @@ void dma_reset(Dma* dma) {
 }
 
 void dma_saveload(Dma *dma, SaveLoadFunc *func, void *ctx) {
+  SAVED_BYTES(offsetof(Dma, pad) + sizeof(dma->pad) - offsetof(Dma, channel), 223);
   func(ctx, &dma->channel, offsetof(Dma, pad) + sizeof(dma->pad) - offsetof(Dma, channel));
 }
 
