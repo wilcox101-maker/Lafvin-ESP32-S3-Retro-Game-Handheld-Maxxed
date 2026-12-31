@@ -1,7 +1,7 @@
 # LAFVIN Retro Game Kit
 
 - Status: **runs on the kit** (one kit, since 2026-12-29). What worked there and what has no result yet:
-  [the table in the main README](../../../../../README.md#stock-firmware-and-this-one).
+  [the table in the main README](../../../../../README.md#what-it-plays).
 - Board: LAFVIN Retro Game Hub with an ESP32-S3-WROOM-1 N16R8 dev board (16 MB flash, 8 MB octal PSRAM),
   2.4" ST7789 320x240 SPI screen, SPI TF card module, MAX98357 amplifier module, ten buttons.
 - Refs: [LAFVIN's guide](https://lafvin-retro-game-kit.readthedocs.io/en/latest/) and
