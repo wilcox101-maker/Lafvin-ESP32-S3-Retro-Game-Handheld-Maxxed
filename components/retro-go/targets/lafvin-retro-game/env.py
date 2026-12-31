@@ -35,4 +35,9 @@ PROJECT_APPS['extra']         = [0, 16, 1920 * 1024]
 DEFAULT_APPS = "launcher retro-core prboom-go gwenesis fmsx updater gbsp quake extra"
 BLANK_APPS = ["extra"]
 
-# RG_PUBLIC_BUILD=1 makes the image for a public download: no SNES (docs/lafvin/licences.md).
+# An image for a public download holds none of the old, non-commercial cores (docs/lafvin/licences.md).
+# RG_PUBLIC_BUILD=1 stops the build if a switch asks for one.
+if os.getenv("RG_PUBLIC_BUILD") == "1":
+    for switch in ("SNES_OLD_CORE", "MSX_OLD_CORE", "SMS_OLD_Z80", "MD_OLD_Z80", "MD_OLD_68K"):
+        if os.getenv(switch) == "1":
+            raise SystemExit(f"{switch}=1 brings in code that may not be published with this firmware")

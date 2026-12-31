@@ -74,6 +74,7 @@ static bool driver_init(int device, int sample_rate)
             .intr_alloc_flags = 0, // ESP_INTR_FLAG_LEVEL1
             .dma_buf_count = buffers,
             .dma_buf_len = DMA_BUFFER_LEN,
+            .tx_desc_auto_clear = true, // An app that is late gives a gap, not its last sounds over and over
         #if CONFIG_IDF_TARGET_ESP32
             .use_apll = true, // External DAC may care about accuracy
         #endif

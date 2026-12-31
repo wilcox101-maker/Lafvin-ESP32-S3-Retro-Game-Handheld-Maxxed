@@ -23,6 +23,9 @@ REPO = [
     ("Gwenesis, the text it is published with (AGPL version 3)", "gwenesis/components/gwenesis/LICENSE", "all"),
     ("Nofrendo, by Matthew Conte (GNU Library GPL version 2): notice", RC + "nofrendo/nes/nes.c", "head"),
     ("Snes9x 2005: NOT FOR COMMERCIAL USE", RC + "snes9x/src/LICENSE", "all"),
+    ("SNES: LakeSnes, by angelo_wf and contributors (MIT)", RC + "free-snes/LICENSE", "all"),
+    ("SNES: picture code, by snesrev (MIT)", RC + "free-snes/LICENSE.snesrev", "all"),
+    ("SNES: snes-retro-go-sd, by its contributors (MIT)", RC + "free-snes/LICENSE.snes-retro-go-sd", "all"),
     ("SMS Plus, by Charles MacDonald, with Eke-Eke (GPL version 2 or later): notice", RC + "smsplus/sms.c", "head"),
     ("SMS Plus: Z80 by Juergen Buchmueller: NOT FOR COMMERCIAL USE", RC + "smsplus/cpu/z80.c", "head"),
     ("SMS Plus: credits", RC + "smsplus/CREDITS", "all"),
@@ -96,9 +99,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."""
 NOT_FOR_SALE = """The image holds several programs with different licences. Some of what is in it may not be used
 commercially ({}), so do not sell this firmware or a device with it installed."""
 
-# Switches in the environment that build an old, non-commercial processor core, read by the CMakeLists.txt files:
+# Switches in the environment that build an old, non-commercial core, read by the CMakeLists.txt files:
 # (switch, app, (the old core's file, what it is), (the new core's file, what it is) or None if it needs no notice)
 CORES = [
+    ("SNES_OLD_CORE", "retro-core", ("snes9x/src/LICENSE", "Snes9x"), ("free-snes/LICENSE", "LakeSnes")),
     ("SMS_OLD_Z80", "SMS Plus", ("smsplus/cpu/z80.c", "old Z80"), None),
     ("MD_OLD_Z80", "Gwenesis", ("cpus/Z80/Z80.c", "old Z80"), None),
     ("MD_OLD_68K", "Gwenesis", ("cpus/M68K/m68k.h", "old 68000"), ("cpus/m68000/m68kcpu.h", "68000")),
@@ -173,9 +177,8 @@ def main():
         parts += [(t, os.path.join(idf, "components", f), h) for t, f, h in IDF if t.startswith(APPS_IDF)]
         return write(args.out, APPS_INTRO, parts)
 
-    public = os.environ.get("RG_PUBLIC_BUILD") == "1"  # no SNES in it
-    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO if not (public and t.startswith("Snes9x"))]
-    limits = [] if public else ["Snes9x"]
+    parts = [(t, os.path.join(ROOT, f), h) for t, f, h in REPO]
+    limits = []
     for switch, app, old, new in CORES:
         if os.environ.get(switch) == "1":
             limits.append(f"the {old[1]} inside {app}")

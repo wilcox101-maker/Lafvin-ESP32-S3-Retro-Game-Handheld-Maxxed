@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.5)
-set(COMPONENTS "main retro-go nofrendo gnuboy pce-go gw-emulator handy smsplus snes9x arcade pinball winpin")
+# SNES_OLD_CORE=1 in the environment (after a clean) brings back Snes9x, which is not for commercial use
+if("$ENV{SNES_OLD_CORE}" STREQUAL "1")
+    set(SNES "snes9x")
+else()
+    set(SNES "free-snes")
+endif()
+set(COMPONENTS "main retro-go nofrendo gnuboy pce-go gw-emulator handy smsplus ${SNES} arcade pinball winpin")
 set(RG_ENABLE_NETWORKING 0)
 include(../base.cmake)
 project(retro-core)

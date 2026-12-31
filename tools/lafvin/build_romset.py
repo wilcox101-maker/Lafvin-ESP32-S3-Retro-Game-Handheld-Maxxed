@@ -39,8 +39,9 @@ RULES = """\
 nes   iNES header; mapper must be one of retro-core/components/nofrendo/mappers/map*.c
 gb    cartridge type byte 0x147 must be one handled in retro-core/components/gnuboy/hw.c
       (none, MBC1, MBC2, MBC3, MBC5, HuC1, HuC3) and the size byte 0x148 valid (gnuboy.c)
-snes  no Super FX, SA-1, S-DD1, SPC7110 or ST01x chip: retro-core/components/snes9x has only
-      DSP-1, C4, OBC1 and S-RTC. Speed on this board is not measured.
+snes  no Super FX, OBC1 or ST01x chip: retro-core/components/free-snes has DSP-1, Cx4, SA-1, S-DD1
+      and SPC7110 (the last never tried). DSP-2, 3 and 4 are missing too, but their header looks like
+      DSP-1's, so those few games are copied. Speed on this board is not measured.
 md    at most 4 MB. gwenesis allows 8 MB (gwenesis_bus.h MAX_ROM_SIZE) but the board has 8 MB of
       PSRAM in all, so larger games are left out until one is proven on the bench.
 gba   byte 0xB2 of the header must be 0x96 (GBATEK, "GBA Cartridge Header") and the size at most
@@ -100,16 +101,12 @@ def check_snes(data):
             best = (score, h)
     if best is None:
         return "too short"
-    chip, mapmode = best[1][0x16], best[1][0x15]
+    chip = best[1][0x16]
     high, low = chip >> 4, chip & 0x0F
     if low >= 3 and high == 1:
         return "Super FX chip"
-    if low >= 3 and high == 3:
-        return "SA-1 chip"
-    if low >= 3 and high == 4:
-        return "S-DD1 chip"
-    if high == 0xF and mapmode == 0x3A:
-        return "SPC7110 chip"
+    if low >= 3 and high == 2:
+        return "OBC1 chip"
     if chip == 0xF6:
         return "ST01x chip"
     if high == 0xE:
