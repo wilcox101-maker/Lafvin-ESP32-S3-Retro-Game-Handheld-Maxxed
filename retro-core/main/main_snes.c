@@ -10,9 +10,6 @@
 #endif
 
 #include "snes_buttons.h"
-#ifdef SNESSPEED
-#include "snes_speedtest.h"
-#endif
 
 // In the order of the bits SNES_PAD_B to SNES_PAD_R
 static const char *SNES_BUTTONS[] = {
@@ -20,12 +17,10 @@ static const char *SNES_BUTTONS[] = {
 };
 
 static rg_app_t *app;
-static rg_surface_t *updates[2];
-static rg_surface_t *currentUpdate; // the picture shown last
-static rg_surface_t *readyUpdate;   // drawn, and not handed to the screen yet
+static rg_surface_t *currentUpdate;
 static rg_audio_sample_t *audioBuffer;
 
-static rg_task_t *helper, *drawer;
+static rg_task_t *helper;
 
 static bool apu_enabled = true;
 static bool lowpass_filter = false;
@@ -231,28 +226,8 @@ void *snes_core_fast_memory(size_t size)
     return memory ? memory : calloc(1, size);
 }
 
-// Only the main core gives pictures to the screen, because it also draws the menus there: a picture that comes while a
-// menu or the hourglass is drawn would mix with it. The screen's task keeps a picture's memory until the next one is
-// taken, so with two of them the other one is free again after this.
-static void show_picture(bool wait)
-{
-    if (snes_core_unfinished() || !readyUpdate || (!wait && !rg_display_sync(false)))
-        return;
-#ifdef SNESSPEED
-    int64_t submitTime = rg_system_timer();
-#endif
-    currentUpdate = readyUpdate;
-    readyUpdate = NULL;
-    rg_display_submit(currentUpdate, 0);
-#ifdef SNESSPEED
-    snes_speed_clocks[3] += (rg_system_timer() - submitTime) * 240;
-#endif
-}
-
-// The main core comes here every eight lines
 static void wake_helper(void)
 {
-    show_picture(false);
     if (rg_task_messages_waiting(helper) == 0)
         rg_task_send(helper, &(rg_task_msg_t){0});
 }
@@ -267,31 +242,6 @@ static void helper_task(void *arg)
     while (rg_task_receive(&msg))
     {
         while (snes_core_help())
-            continue;
-    }
-}
-
-static void wake_drawer(void)
-{
-    if (rg_task_messages_waiting(drawer) == 0)
-        rg_task_send(drawer, &(rg_task_msg_t){0});
-}
-
-// By the task below, or by the main core when it finished the picture itself
-static void picture_finished(uint16_t *picture)
-{
-    readyUpdate = updates[picture == updates[1]->data];
-}
-
-// The drawing, on the chip's other core too, while the main core plays on (free-snes/src/picture.c)
-static void drawer_task(void *arg)
-{
-    rg_task_msg_t msg;
-    drawer = rg_task_current();
-    snes_core_set_drawer(&wake_drawer, &picture_finished);
-    while (rg_task_receive(&msg))
-    {
-        while (snes_core_draw())
             continue;
     }
 }
@@ -333,6 +283,9 @@ static void move_code(void)
 #ifdef SNESTEST
 #include "snes_selftest.h"
 #endif
+#ifdef SNESSPEED
+#include "snes_speedtest.h"
+#endif
 
 void snes_main(void)
 {
@@ -348,12 +301,8 @@ void snes_main(void)
 
     apu_enabled = rg_settings_get_number(NS_APP, SETTING_APU_EMULATION, 1);
 
-    for (int i = 0; i < 2; i++)
-    {
-        updates[i] = rg_surface_create(SNES_CORE_WIDTH, SNES_CORE_ROWS, RG_PIXEL_565_LE, 0);
-        updates[i]->height = SNES_CORE_HEIGHT;
-    }
-    currentUpdate = updates[0];
+    currentUpdate = rg_surface_create(SNES_CORE_WIDTH, SNES_CORE_ROWS, RG_PIXEL_565_LE, 0);
+    currentUpdate->height = SNES_CORE_HEIGHT;
 
     audioBuffer = (rg_audio_sample_t *)malloc(AUDIO_BUFFER_LENGTH * sizeof(rg_audio_sample_t));
 
@@ -380,9 +329,6 @@ void snes_main(void)
     // (priority 6): that one works for milliseconds, and if it stopped the helper in the middle of a piece, this core
     // would wait for both.
     rg_task_create("snes_sound", &helper_task, NULL, 3 * 1024, RG_TASK_PRIORITY_7, 1);
-    // The drawing comes after both: a picture that is late is only left out, while late sound is heard
-    snes_core_set_drawer(NULL, &picture_finished);
-    rg_task_create("snes_picture", &drawer_task, NULL, 4 * 1024, RG_TASK_PRIORITY_5, 1);
 
     if (app->bootFlags & RG_BOOT_RESUME)
     {
@@ -409,8 +355,6 @@ void snes_main(void)
     bool menuCancelled = false;
     bool menuPressed = false;
     int skipFrames = 0;
-    int postponed = 0;
-    int nextUpdate = 0;
 
     while (1)
     {
@@ -439,30 +383,25 @@ void snes_main(void)
 
         int64_t startTime = rg_system_timer();
         bool drawFrame = (skipFrames == 0);
-        show_picture(false);
-        // While the last picture isn't on its way to the screen, the next one begins a frame later: the game goes on
-        if (drawFrame && (snes_core_unfinished() || readyUpdate) && ++postponed < 4)
-            drawFrame = false;
-        if (drawFrame)
-        {
-            postponed = 0;
-            snes_core_finish();
-            show_picture(true);
-        }
+        bool slowFrame = false;
 
 #ifdef SNESTEST
         joystick = selftest_buttons();
 #endif
 
-#ifdef SNESSPEED
-        speedtest_core(true, drawFrame);
-#endif
-        snes_core_frame(updates[nextUpdate]->data, read_buttons(&keymap, joystick), drawFrame);
-#ifdef SNESSPEED
-        speedtest_core(false, drawFrame);
-#endif
+        snes_core_frame(currentUpdate->data, read_buttons(&keymap, joystick), drawFrame);
 
-        nextUpdate ^= drawFrame;
+        if (drawFrame)
+        {
+            slowFrame = !rg_display_sync(false);
+#ifdef SNESSPEED
+            int64_t submitTime = rg_system_timer();
+#endif
+            rg_display_submit(currentUpdate, 0);
+#ifdef SNESSPEED
+            snes_speed_clocks[3] += (rg_system_timer() - submitTime) * 240;
+#endif
+        }
 
         snes_core_sound((int16_t *)audioBuffer, samples);
         if (!apu_enabled)
@@ -482,13 +421,15 @@ void snes_main(void)
 
         rg_audio_submit(audioBuffer, samples);
 
-        if (drawFrame)
+        if (skipFrames == 0)
         {
             int elapsed = rg_system_timer() - startTime;
             if (app->frameskip > 0)
                 skipFrames = app->frameskip;
             else if (elapsed > app->frameTime + 1500) // Allow some jitter
                 skipFrames = 1; // (elapsed / frameTime)
+            else if (drawFrame && slowFrame)
+                skipFrames = 1;
         }
         else if (skipFrames > 0)
         {

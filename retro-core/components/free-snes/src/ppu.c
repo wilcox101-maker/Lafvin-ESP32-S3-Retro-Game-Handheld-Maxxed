@@ -2966,11 +2966,7 @@ static uint16_t ppu_getVramRemap(Ppu* ppu) {
   return adr;
 }
 
-/* LAFVIN kit: the reads that need nothing from the part of the Ppu that draws.
- * The counters, their latches and the open bus belong to the reads alone, so
- * the main core may do these while the other one draws; it brings the two
- * things a write or a line can change. See picture.c. */
-uint8_t ppu_read_seen(Ppu* ppu, uint8_t adr, int m7a, int m7b, bool even) {
+uint8_t ppu_read(Ppu* ppu, uint8_t adr) {
   switch(adr) {
     case 0x04: case 0x14: case 0x24:
     case 0x05: case 0x15: case 0x25:
@@ -2983,7 +2979,7 @@ uint8_t ppu_read_seen(Ppu* ppu, uint8_t adr, int m7a, int m7b, bool even) {
     case 0x34:
     case 0x35:
     case 0x36: {
-      int result = m7a * (m7b >> 8);
+      int result = ppu->m7matrix[0] * (ppu->m7matrix[1] >> 8);
       ppu->ppu1openBus = (result >> (8 * (adr - 0x34))) & 0xff;
       return ppu->ppu1openBus;
     }
@@ -2994,49 +2990,6 @@ uint8_t ppu_read_seen(Ppu* ppu, uint8_t adr, int m7a, int m7b, bool even) {
       ppu->countersLatched = true;
       return ppu->snes->openBus;
     }
-    case 0x3c: {
-      uint8_t val = 0;
-      if(ppu->hCountSecond) {
-        val = ((ppu->hCount >> 8) & 1) | (ppu->ppu2openBus & 0xfe);
-      } else {
-        val = ppu->hCount & 0xff;
-      }
-      ppu->hCountSecond = !ppu->hCountSecond;
-      ppu->ppu2openBus = val;
-      return val;
-    }
-    case 0x3d: {
-      uint8_t val = 0;
-      if(ppu->vCountSecond) {
-        val = ((ppu->vCount >> 8) & 1) | (ppu->ppu2openBus & 0xfe);
-      } else {
-        val = ppu->vCount & 0xff;
-      }
-      ppu->vCountSecond = !ppu->vCountSecond;
-      ppu->ppu2openBus = val;
-      return val;
-    }
-    case 0x3f: {
-      uint8_t val = 0x3; // ppu2 version (low 4 bits)
-      if (ppu->snes && ppu->snes->pal)
-        val |= 0x10; /* bit 4: PAL */
-      val |= ppu->ppu2openBus & 0x20;
-      val |= ppu->countersLatched << 6;
-      val |= even << 7;
-      ppu->countersLatched = false; // TODO: only when ppulatch is set
-      ppu->hCountSecond = false;
-      ppu->vCountSecond = false;
-      ppu->ppu2openBus = val;
-      return val;
-    }
-    default: {
-      return ppu->snes->openBus;
-    }
-  }
-}
-
-uint8_t ppu_read(Ppu* ppu, uint8_t adr) {
-  switch(adr) {
     case 0x38: {
       uint8_t ret = 0;
       if(ppu->oamInHigh) {
@@ -3086,6 +3039,28 @@ uint8_t ppu_read(Ppu* ppu, uint8_t adr) {
       ppu->ppu2openBus = ret;
       return ret;
     }
+    case 0x3c: {
+      uint8_t val = 0;
+      if(ppu->hCountSecond) {
+        val = ((ppu->hCount >> 8) & 1) | (ppu->ppu2openBus & 0xfe);
+      } else {
+        val = ppu->hCount & 0xff;
+      }
+      ppu->hCountSecond = !ppu->hCountSecond;
+      ppu->ppu2openBus = val;
+      return val;
+    }
+    case 0x3d: {
+      uint8_t val = 0;
+      if(ppu->vCountSecond) {
+        val = ((ppu->vCount >> 8) & 1) | (ppu->ppu2openBus & 0xfe);
+      } else {
+        val = ppu->vCount & 0xff;
+      }
+      ppu->vCountSecond = !ppu->vCountSecond;
+      ppu->ppu2openBus = val;
+      return val;
+    }
     case 0x3e: {
       uint8_t val = 0x1; // ppu1 version (4 bit)
       val |= ppu->ppu1openBus & 0x10;
@@ -3099,8 +3074,21 @@ uint8_t ppu_read(Ppu* ppu, uint8_t adr) {
       ppu->ppu1openBus = val;
       return val;
     }
+    case 0x3f: {
+      uint8_t val = 0x3; // ppu2 version (low 4 bits)
+      if (ppu->snes && ppu->snes->pal)
+        val |= 0x10; /* bit 4: PAL */
+      val |= ppu->ppu2openBus & 0x20;
+      val |= ppu->countersLatched << 6;
+      val |= ppu->evenFrame << 7;
+      ppu->countersLatched = false; // TODO: only when ppulatch is set
+      ppu->hCountSecond = false;
+      ppu->vCountSecond = false;
+      ppu->ppu2openBus = val;
+      return val;
+    }
     default: {
-      return ppu_read_seen(ppu, adr, ppu->m7matrix[0], ppu->m7matrix[1], ppu->evenFrame);
+      return ppu->snes->openBus;
     }
   }
 }

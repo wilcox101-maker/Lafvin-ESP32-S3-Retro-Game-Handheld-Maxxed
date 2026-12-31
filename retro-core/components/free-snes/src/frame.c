@@ -7,7 +7,6 @@
 #include "sa1.h"
 #include "gsu.h"
 #include "spin_skip.h"
-#include "picture.h"
 #include "idle_skip.h"
 #include "snes_perf.h"
 bool g_fail;
@@ -194,7 +193,7 @@ static inline void idle_sa1_sync(Snes *s) {
  * line before vblank, where a read late in its instruction sees the flag
  * (snes_readReg models that). */
 static inline bool idle_rdnmi_live(const Snes *s) {
-  return s->inNmi || s->vPos + 1 == (pic_overscan ? 240 : 225);
+  return s->inNmi || s->vPos + 1 == ((s->ppu && s->ppu->overscan) ? 240 : 225);
 }
 
 /* A boundary where the idle state can hold: nothing pending that the CPU would

@@ -33,8 +33,7 @@ const char *snes_core_start(uint8_t *rom, size_t size);
 bool snes_core_is_pal(void);
 void snes_core_reset(bool hard);
 
-// One frame. Without draw the picture stays as it is and only the time passes. The picture is ready when "finished" says
-// so (below), at the latest after snes_core_finish.
+// One frame. Without draw the picture stays as it is and only the time passes.
 void snes_core_frame(uint16_t *picture, int buttons, bool draw);
 // The frame's sound: call it once after every frame, also when it is not played. The sound chip makes this many samples
 // a frame; for another number some are left out or doubled, which is heard.
@@ -46,15 +45,6 @@ void snes_core_sound(int16_t *stereo, int samples);
 // snes_core_help until that returns false. The result is the same as without a helper.
 void snes_core_set_helper(void (*wake)(void));
 bool snes_core_help(void);
-
-// So can the drawing: wake is called every few lines of a drawn frame, and the task it wakes calls snes_core_draw until
-// that returns false. "finished" is called once for each picture and in their order, by whoever finished it, that task
-// or the one that calls snes_core_frame. Up to three pictures may be on their way, each in its own memory. The pictures
-// are the same as without a task (wake NULL).
-void snes_core_set_drawer(void (*wake)(void), void (*finished)(uint16_t *picture));
-bool snes_core_draw(void);
-int snes_core_unfinished(void); // pictures begun and not finished yet
-void snes_core_finish(void);    // finishes them now
 
 bool snes_core_save(const char *filename);
 bool snes_core_load(const char *filename);

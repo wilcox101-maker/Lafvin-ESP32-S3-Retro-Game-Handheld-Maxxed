@@ -67,9 +67,6 @@ static void selftest_frame(const rg_surface_t *s, bool drawn, int work)
         printf("SNESTEST load %d\n", rg_emu_load_state(0));
     if (drawn && (st_frame == 590 || st_frame == 1100 || st_frame == 1200 || st_frame == 1250 || st_frame == 1800))
     {
-        snes_core_finish();
-        show_picture(true);
-        s = currentUpdate;
         static char line[320 * 4 + 1];
         for (int y = 0; y < 240; y++)
         {
