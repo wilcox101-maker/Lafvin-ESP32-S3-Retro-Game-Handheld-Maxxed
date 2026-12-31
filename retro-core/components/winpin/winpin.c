@@ -50,7 +50,8 @@ static struct
     uint32_t last_error;
     double ms;
     struct { int8_t real; uint32_t pos; } file[FILES];   // the program's handles: real is 1.. or 0 when free
-    struct { FILE *f; int users; uint32_t at, size; char name[24]; } real[REALS];
+    struct { FILE *f; int users; uint32_t size; char name[24]; } real[REALS];
+    uint32_t block_reads;
     char *names; uint32_t names_len;                     // the folder's file names, one after another
     uint32_t file_bytes;
     voice_t voice[VOICES];
@@ -163,11 +164,37 @@ static const char *find_name(const char *name)
     return 0;
 }
 
+// Without a buffer of its own: everything is read in whole 4 KB blocks into the one below, which the kit's card driver
+// fetches in one go (it splits what goes to PSRAM, and the C library would read 128 bytes at a time)
 static FILE *open_real(const char *found)
 {
     char path[800];
     snprintf(path, sizeof path, "%s/%s", W.folder, found);
-    return fopen(path, "rb");
+    FILE *f = fopen(path, "rb");
+    if (f) setvbuf(f, 0, _IONBF, 0);
+    return f;
+}
+static uint8_t block[4096] __attribute__((aligned(16)));
+static struct { FILE *f; uint32_t at, have; } block_of;
+
+// What the file holds from `at` on, *have bytes of it (0: none), good until the next call
+static const uint8_t *file_block(FILE *f, uint32_t at, uint32_t *have)
+{
+    uint32_t start = at & ~(uint32_t)(sizeof block - 1);
+    if (block_of.f != f || block_of.at != start)
+    {
+        block_of.f = f;
+        block_of.at = start;
+        block_of.have = fseek(f, start, SEEK_SET) ? 0 : fread(block, 1, sizeof block, f);
+        W.block_reads++;
+    }
+    *have = block_of.have > at - start ? block_of.have - (at - start) : 0;
+    return block + (at - start);
+}
+static void close_real(FILE *f)
+{
+    if (block_of.f == f) block_of.f = 0;
+    fclose(f);
 }
 
 static FILE *open_file(const char *name)
@@ -186,12 +213,11 @@ static int open_shared(const char *name)
         if (W.real[i].f && !strcmp(W.real[i].name, found)) { W.real[i].users++; return i + 1; }
         else if (!W.real[i].users && (spare < 0 || !W.real[i].f)) spare = i;
     if (spare < 0) return 0;
-    if (W.real[spare].f) { fclose(W.real[spare].f); W.real[spare].f = 0; }
+    if (W.real[spare].f) { close_real(W.real[spare].f); W.real[spare].f = 0; }
     FILE *f = open_real(found);
     if (!f) return 0;
     fseek(f, 0, SEEK_END);
     W.real[spare].size = ftell(f);
-    W.real[spare].at = W.real[spare].size;
     W.real[spare].f = f;
     W.real[spare].users = 1;
     strcpy(W.real[spare].name, found);
@@ -316,21 +342,20 @@ static uint32_t f_close(void)
 static uint32_t f_read(void)
 {
     uint32_t n = 0, want = A(2);
-    static uint8_t piece[4096];
     if (H(A(0)) && x86_valid(A(1), want))
     {
         uint32_t *pos = &W.file[A(0) - 0x100].pos, r = W.file[A(0) - 0x100].real - 1;
         FILE *f = W.real[r].f;
-        if (W.real[r].at != *pos) fseek(f, *pos, SEEK_SET);
         while (n < want)
         {
-            uint32_t k = fread(piece, 1, want - n < sizeof piece ? want - n : sizeof piece, f);
+            uint32_t k;
+            const uint8_t *p = file_block(f, *pos + n, &k);
             if (!k) break;
-            x86_copy_in(A(1) + n, piece, k);
+            if (k > want - n) k = want - n;
+            x86_copy_in(A(1) + n, p, k);
             n += k;
         }
         *pos += n;
-        W.real[r].at = n < want ? 0xffffffffu : *pos;     // after a short read, seek again next time
     }
     W.file_bytes += n;
     if (A(3)) x86_w32(A(3), n);
@@ -544,6 +569,14 @@ static uint32_t c_bad(void) { return 0x80004001u; }
 static uint32_t dd_query(void) { x86_w32(A(2), A(0)); return 0; }
 static uint32_t dd_create(void) { x86_w32(A(1), object(W.vt_dd, 1)); return 0; }
 static uint32_t dd_clipper(void) { x86_w32(A(2), object(W.vt_clip, 1)); return 0; }
+static void mix_colours(void)                            // room for four times 8 bits, or in 800x600 eight times 7
+{
+    for (int i = 0; i < 256; i++)
+    {
+        uint32_t c = W.palette[i], wide = (c >> 16) << 20 | (c >> 8 & 255) << 10 | (c & 255);
+        W.wide[i] = W.screen.width == 800 ? wide >> 1 & 0x07F1FC7F : wide;
+    }
+}
 static void load_palette(uint32_t first, uint32_t n, uint32_t src)
 {
     uint8_t all[1024], *p = all;
@@ -554,9 +587,10 @@ static void load_palette(uint32_t first, uint32_t n, uint32_t src)
         uint32_t colour = p[0] << 16 | p[1] << 8 | p[2];
         changed |= colour != W.palette[first + i];
         W.palette[first + i] = colour;
-        W.wide[first + i] = p[0] << 20 | p[1] << 10 | p[2];
     }
-    W.screen.palette_changes += changed;                 // tables also set the same colours again
+    if (!changed) return;                                // tables also set the same colours again
+    W.screen.palette_changes++;
+    mix_colours();
 }
 static uint32_t dd_palette(void) { load_palette(0, 256, A(2)); x86_w32(A(3), object(W.vt_pal, 1)); return 0; }
 static uint32_t dd_surface(void)
@@ -577,6 +611,7 @@ static uint32_t dd_mode(void)
     if (winpin_trace) printf("[mode %ux%ux%u]\n", (unsigned)A(1), (unsigned)A(2), (unsigned)A(3));
     W.screen.width = A(1);
     W.screen.height = A(2);
+    mix_colours();
     return A(3) == 8 ? 0 : 0x80004001u;
 }
 static void describe(uint32_t d, uint32_t s)
@@ -620,7 +655,7 @@ static uint32_t s_flip(void)
 // soon as something needs the screen itself: a refresh without a new copy, or a drawing on top of it.
 
 #define HALF 320
-#define SPAN (640 * 480 / PAGE + 2)      // pages under a whole screen, wherever it starts
+#define SPAN (800 * 600 / PAGE + 2)      // pages under a whole screen, wherever it starts
 typedef struct
 {
     uint16_t *to;
@@ -650,15 +685,60 @@ void winpin_target(uint16_t *picture)
 
 static const uint8_t *row_at(uint32_t a, uint8_t *copy)
 {
-    const uint8_t *p = x86_see(a, 640);
+    const uint8_t *p = x86_see(a, W.screen.width);
     if (p) return p;
-    return x86_copy_out(copy, a, 640) ? copy : 0;
+    return x86_copy_out(copy, a, W.screen.width) ? copy : 0;
+}
+
+// How many of the table's rows make a step of the target: 2 make one, and in 800x600 5 make two. 0: no such screen
+static int step_rows(void)
+{
+    return W.screen.width == 640 && W.screen.height == 480 ? 2 : W.screen.width == 800 && W.screen.height == 600 ? 5 : 0;
+}
+static int small(int rows) { return W.screen.width == 800 ? rows * 2 / 5 : rows / 2; }
+
+// The same as half_rows for 800x600: five dots become two, each made of 3 + 3 + 2 eighths of its three, both ways
+static void fifth_rows(uint16_t *to, int y, int end, uint32_t from, int pitch, const uint8_t *old)
+{
+    static const uint8_t part[2][5] = {{3, 3, 2, 0, 0}, {0, 0, 2, 3, 3}};
+    const uint32_t *wide = W.wide, first = from / PAGE;
+    uint32_t *sum = (uint32_t *)scratch;
+    for (; y < end; y += 2, from += pitch * 5)
+    {
+        if (old)
+        {
+            uint32_t p = from / PAGE - first, last = (from + pitch * 4 + 799) / PAGE - first;
+            while (p < last && !old[p]) p++;
+            if (!old[p]) continue;
+        }
+        memset(sum, 0, HALF * 8);
+        for (int r = 0; r < 5; r++)
+        {
+            const uint8_t *a = row_at(from + r * pitch, scratch + HALF * 8);
+            if (!a) return;
+            const uint32_t up = part[0][r], low = part[1][r];
+            for (int x = 0; x < HALF; x += 2, a += 5)
+            {
+                uint32_t mid = wide[a[2]] * 2;
+                uint32_t left = ((wide[a[0]] + wide[a[1]]) * 3 + mid) >> 3 & 0x07F1FC7F, right = ((wide[a[3]] + wide[a[4]]) * 3 + mid) >> 3 & 0x07F1FC7F;
+                if (up) { sum[x] += left * up; sum[x + 1] += right * up; }
+                if (low) { sum[HALF + x] += left * low; sum[HALF + x + 1] += right * low; }
+            }
+        }
+        uint16_t *out = to + y * HALF;
+        for (int x = 0; x < HALF * 2; x++)
+        {
+            uint32_t s = sum[x];
+            out[x] = (s >> 25) * 8 + (s >> 17 & 7) + (((s >> 14 & 7) * 32 + (s >> 5 & 31)) << 8);
+        }
+    }
 }
 
 // Rows y to end of the target from rows at `from`; `old` says which pages from `from` on have changed, 0: all
 static void half_rows(uint16_t *to, int y, int end, uint32_t from, int pitch, const uint8_t *old)
 {
     const uint32_t *wide = W.wide, first = from / PAGE;
+    if (W.screen.width == 800) { fifth_rows(to, y, end, from, pitch, old); return; }
     for (; y < end; y++, from += pitch * 2)
     {
         if (old)
@@ -685,12 +765,12 @@ static void note_changes(uint32_t from, uint32_t bytes, bool screen)
             for (int t = 0; t < 2; t++) (screen ? target[t].old_screen : target[t].old_window)[i] = 1;
 }
 
-static bool half_size(void) { return !keep_picture && (target[0].to || target[1].to) && W.screen.width == 640 && W.screen.height == 480; }
+static bool half_size(void) { return !keep_picture && (target[0].to || target[1].to) && step_rows(); }
 
 // The table copies rows of its hidden page to the screen: true when that is taken care of here
 static bool show_window(uint32_t from, int pitch, int dy, int h)
 {
-    if (!half_size() || plain || (dy | h) & 1 || (window.on && (window.dy != dy || window.h != h))) return false;
+    if (!half_size() || plain || dy % step_rows() || h % step_rows() || h * pitch > (SPAN - 2) * PAGE || (window.on && (window.dy != dy || window.h != h))) return false;
     uint32_t bits = x86_r32(W.primary + 16);
     int row = x86_r32(W.primary + 12);
     if (!window.on)                                      // from here on a written page means a drawing on top
@@ -703,7 +783,7 @@ static bool show_window(uint32_t from, int pitch, int dy, int h)
     for (int t = 0; t < 2; t++) if (target[t].from != from) target[t].from = 0;
     note_changes(from, h * pitch, false);
     bool all = drawing->from != from || drawing->dy != dy || drawing->h != h || drawing->shown != W.screen.palette_changes;
-    half_rows(drawing->to, dy / 2, (dy + h) / 2, from, pitch, all ? 0 : drawing->old_window);
+    half_rows(drawing->to, small(dy), small(dy + h), from, pitch, all ? 0 : drawing->old_window);
     memset(drawing->old_window, 0, SPAN);
     drawing->from = from; drawing->dy = dy; drawing->h = h; drawing->shown = W.screen.palette_changes;
     return true;
@@ -716,8 +796,8 @@ static void settle(void)
     uint32_t to = x86_r32(W.primary + 16), row = x86_r32(W.primary + 12);
     for (int y = 0; y < window.h; y++)
     {
-        x86_copy_out(scratch, window.from + y * window.pitch, 640);
-        x86_copy_in(to + (window.dy + y) * row, scratch, 640);
+        x86_copy_out(scratch, window.from + y * window.pitch, W.screen.width);
+        x86_copy_in(to + (window.dy + y) * row, scratch, W.screen.width);
     }
 }
 
@@ -734,19 +814,19 @@ static void finish_picture(void)
     window.fresh = false;
     if (!drawing) return;
     target_t *t = drawing;
-    note_changes(W.bits, row * 480, true);
+    note_changes(W.bits, row * W.screen.height, true);
     const uint8_t *old = t->palette != W.screen.palette_changes || t->bits != W.bits ? 0 : t->old_screen;
     if (window.on)
     {
         if (t->shown != W.screen.palette_changes)        // new colours after the copy
         {
-            half_rows(t->to, window.dy / 2, (window.dy + window.h) / 2, window.from, window.pitch, 0);
+            half_rows(t->to, small(window.dy), small(window.dy + window.h), window.from, window.pitch, 0);
             t->shown = W.screen.palette_changes;
         }
-        half_rows(t->to, 0, window.dy / 2, W.bits, row, old);
+        half_rows(t->to, 0, small(window.dy), W.bits, row, old);
         // `old` counts from the first page of the screen
         uint32_t below = W.bits + (window.dy + window.h) * row;
-        half_rows(t->to, (window.dy + window.h) / 2, 240, below, row, old ? old + (below / PAGE - W.bits / PAGE) : 0);
+        half_rows(t->to, small(window.dy + window.h), 240, below, row, old ? old + (below / PAGE - W.bits / PAGE) : 0);
     }
     else
     {
@@ -763,9 +843,9 @@ static uint32_t blit(uint32_t to, int dx, int dy, uint32_t from, int sx, int sy,
     int dw = x86_r32(to + 4), dh = x86_r32(to + 8), dp = x86_r32(to + 12), sw = x86_r32(from + 4), sh = x86_r32(from + 8), sp = x86_r32(from + 12);
     if (dx < 0 || dy < 0 || sx < 0 || sy < 0 || w <= 0 || h <= 0 || dx + w > dw || dy + h > dh || sx + w > sw || sy + h > sh) return 0x88760096u;
     uint32_t d = x86_r32(to + 16), s = x86_r32(from + 16);
-    static uint8_t row[2048];
-    if (w > (int)sizeof row || !x86_valid(d, dp * dh) || !x86_valid(s, sp * sh)) return 0x80004005u;
-    if (to == W.primary && from != to && w == 640 && !dx && show_window(s + sy * sp + sx, sp, dy, h)) return 0;
+    uint8_t *row = scratch;
+    if (w > (int)sizeof scratch || !x86_valid(d, dp * dh) || !x86_valid(s, sp * sh)) return 0x80004005u;
+    if (to == W.primary && from != to && w == W.screen.width && !dx && show_window(s + sy * sp + sx, sp, dy, h)) return 0;
     if (to == W.primary || from == W.primary) settle();
     for (int y = 0; y < h; y++)
     {
@@ -784,8 +864,8 @@ static uint32_t s_blt(void)
     {
         int p = x86_r32(to + 12), v = x86_r32(fx + 80);
         if (dx < 0 || dy < 0 || w <= 0 || h <= 0 || dx + w > (int)x86_r32(to + 4) || dy + h > (int)x86_r32(to + 8)) return 0x88760096u;
-        static uint8_t row[2048];
-        if (w > (int)sizeof row) return 0x80004005u;
+        uint8_t *row = scratch;
+        if (w > (int)sizeof scratch) return 0x80004005u;
         memset(row, v, w);
         for (int y = 0; y < h; y++) x86_copy_in(x86_r32(to + 16) + (dy + y) * p + dx, row, w);
         return 0;
@@ -910,10 +990,10 @@ static const import_t vt_dev[] = {U, NO("GetCapabilities", 2), OK("EnumObjects",
     {"GetDeviceState", 3, dev_state, 0}, {"GetDeviceData", 5, dev_data, 0}, OK("SetDataFormat", 2), OK("SetEventNotification", 2), OK("SetCooperativeLevel", 3),
     NO("GetObjectInfo", 4), NO("GetDeviceInfo", 2), NO("RunControlPanel", 3), OK("Initialize", 4), {0, 0, 0, 0}};
 
-static const import_t *hle[256];
+static const import_t *hle[288];
 static uint32_t hle_add(const import_t *i)
 {
-    if (W.hle_count == 256) { werror("too many Windows functions"); return 0; }
+    if (W.hle_count == sizeof hle / sizeof hle[0]) { werror("too many Windows functions"); return 0; }
     hle[W.hle_count] = i;
     return X86_HLE_BASE + W.hle_count++;
 }
@@ -979,8 +1059,12 @@ static uint32_t n_drawsprite(void)
     }
 }
 
-enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7 };
-static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
+enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7, N_THREADS = N_PANEL600 + 4, N_THREADS_BACK, N_SHADOWPICK, N_VOICEPICK };
+static uint32_t native_word[36][12];                     // the words left out of each routine's hash: what they point at
+
+// At 320x240 the dark gaps between the dots of the 800-wide panel only make it dim, so the kit has them filled
+static bool solid_panel;
+void winpin_solid_panel(bool on) { solid_panel = on; }
 
 // _dotpanl.TSM _DrawPanel800(dots, screen, pitch): the score panel, 200 dots a row, each dot four bytes wide on two
 // screen rows (the second through a shading table), every third row left alone
@@ -990,6 +1074,7 @@ static uint32_t n_drawpanel(void)
     uint8_t *shade = scratch, *dots = shade + 256, *top = dots + 200, *low = top + 800;
     uint8_t rows = (uint8_t)x86_r32(W.panel_height);
     if (!x86_copy_out(shade, W.panel_table, 256)) return 0;
+    const bool solid = solid_panel && W.screen.width == 800;
     do
     {
         if (!x86_copy_out(dots, from, 200)) return 0;
@@ -998,6 +1083,7 @@ static uint32_t n_drawpanel(void)
             uint8_t d = dots[i], t = shade[d];
             top[i * 4] = top[i * 4 + 1] = d; top[i * 4 + 2] = top[i * 4 + 3] = 0;
             low[i * 4] = low[i * 4 + 1] = t; low[i * 4 + 2] = low[i * 4 + 3] = 0;
+            if (solid) memset(top + i * 4, d, 4), memset(low + i * 4, d, 4);
         }
         // On a 640-wide screen the 800 bytes run on into the next row, where the original's upper row lands last
         if (!x86_copy_in(to + pitch, low, 800) || !x86_copy_in(to, top, 800)) return 0;
@@ -1136,6 +1222,43 @@ static uint32_t n_shadowsprite(void)
     }
 }
 
+// _tintsprite(sprite, base, y, picture, tints, pitch): recolours the sprite's dots by the picture under them, through
+// a table of 256 rows (the picture's dot) of 256 (the sprite's)
+static uint32_t n_tintsprite(void)
+{
+    uint32_t sprite = A(0), tints = A(4), pitch = A(5), pic = A(2) * pitch + A(1) + A(3);
+    uint8_t *dots = scratch, *under = dots + 512;
+    for (;;)
+    {
+        int16_t v;
+        do
+        {
+            if (!n_count(&sprite, &v)) return 0;
+            if (n_skip(&pic, v)) pic += 1 + pitch;
+            if (!n_count(&sprite, &v)) return 0;
+        } while (v == 0);
+        if (v < 0) return 0;
+        for (uint32_t left = (uint16_t)v; left;)
+        {
+            uint32_t k = left < 512 ? left : 512, page = 0;
+            const uint8_t *tint = 0;                     // the page of the table last looked at
+            if (!x86_copy_out(dots, sprite, k) || !x86_copy_out(under, pic, k)) return 0;
+            for (uint32_t i = 0; i < k; i++)
+            {
+                uint32_t at = tints + (under[i] << 8 | dots[i]);
+                if (!tint || at - page >= X86_PAGE)
+                {
+                    page = at & ~(X86_PAGE - 1);
+                    if (!(tint = x86_see(page, X86_PAGE))) return 0;
+                }
+                dots[i] = tint[at - page];
+            }
+            if (!x86_copy_in(sprite, dots, k)) return 0;
+            sprite += k; pic += k; left -= k;
+        }
+    }
+}
+
 // ---- and for its loading: 94% of the work of loading a table is in three routines of file.CPP and pixmap.CPP. They
 // take their arguments in registers. The first two are replaced in part, so that reading the file, the end of the
 // file and errors stay with the original.
@@ -1226,6 +1349,28 @@ static void leave_it(void)
 {
     static const uint8_t saved[5] = {EBX, ECX, EDX, ESI, EDI};
     for (int i = 0; i < 5; i++) x86_push(CPU, CPU->r[saved[i]]);
+}
+
+// Two slips of the game itself, which read whatever happens to lie in memory. Both stay in with winpin_native off.
+// kernel run(), a ball's shadow: a table may ask for a shadow picture it does not have (Golf's first scoop asks for its
+// second, and its bank holds one). The ball then gets the first one, for this and for the later steps of the drawing.
+static uint32_t n_shadowpick(void)
+{
+    uint32_t bp = CPU->r[EBP], ofs = x86_r32(bp - 0x60) * 0xE8, ball = x86_r32(x86_r32(bp - 0x64)) + ofs;
+    uint32_t pick = x86_r32(ball + 0x90);
+    if (pick >= x86_r32(native_word[N_SHADOWPICK][0] + 4)) x86_w32(ball + 0x90, pick = 0);
+    CPU->r[EDX] = ofs;
+    CPU->r[EAX] = pick;
+    return 0;
+}
+// soundmixer::update, which voices to go on decoding: a voice keeps pointing at its sound after that is deleted (the match
+// at the end of a game), and new contents can look like a packed sound. A voice that really plays one has a buffer.
+static uint32_t n_voicepick(void)
+{
+    uint32_t voice = x86_r32(CPU->r[ESP] + 8), sound = x86_r32(voice + 4);
+    CPU->r[EAX] = voice; CPU->r[ECX] = sound;
+    if (!sound || !x86_r32(voice + 0x2C) || (x86_r32(sound + 0x18) & 255) != 2) CPU->eip -= 0x11 + 0x24;    // the next voice
+    return 0;
 }
 
 // soundmixer::adpcm_decode(voice, to, count): 4-bit IMA ADPCM, high half first, going round at the end of a loop
@@ -1395,6 +1540,82 @@ static uint32_t n_checkparts(void)
     }
     give_back(2);
     return 0;
+}
+
+// lightbank::update(time). Bank: 0xC lights, 0x10 their number, 0x18 whether they move round; light: 0 lit, 4 what it is
+// doing (0 off, 1 to 3 blinking, 4 on). The first light from `i` on that is not simply off or on as it should be:
+static uint32_t busy_light(uint32_t lights, uint32_t i, uint32_t count, uint8_t *doing)
+{
+    for (; i < count; i++)
+    {
+        uint32_t light[2];
+        if (!x86_copy_out(light, lights + i * 0x24, 8)) break;
+        *doing = (uint8_t)light[1];
+        if (*doing <= 4 && !(*doing == 0 && !light[0]) && !(*doing == 4 && light[0])) break;
+    }
+    return i;
+}
+static uint32_t n_lights(void)                           // the whole routine, when no light has anything to do
+{
+    uint32_t bank[4];
+    uint8_t doing;
+    if (!x86_copy_out(bank, CPU->r[EAX] + 0xC, 16) || (uint8_t)bank[3]
+        || busy_light(bank[0], 0, bank[1], &doing) < bank[1]) { leave_it(); return 0; }
+    give_back(1);
+    return 0;
+}
+static uint32_t n_lights_next(void)                      // the head of its loop: straight to the next light with work
+{
+    uint32_t local = CPU->r[EBP], list[2], i = x86_r32(local + 0x6E);
+    uint8_t doing = 0;
+    if (!x86_copy_out(list, CPU->r[EDI], 8)) return 0;
+    i = busy_light(list[0], i, list[1], &doing);
+    if (i >= list[1]) { CPU->r[EAX] = 0; CPU->eip -= 0xD49 - 0x276; return 0; }
+    x86_w32(local + 0x6E, i);
+    x86_w32(local + 0x7A, i * 0x18);
+    CPU->r[ESI] = i * 0x24;
+    CPU->r[EBX] = list[0];
+    CPU->r[EAX] = list[0] + i * 0x24;
+    CPU->r[EDX] = doing;                                 // the program goes on at its jump by this number
+    return 0;
+}
+
+// thread::updateall(time), its loop. Thread: 8 methods (0 delete, 4 update, 8 begin), 0x10 stops with the game, 0x14
+// running, 0x18 to begin, 0x1C finished, 0x20 left out, 0x24 its time, 0x28 this step, 0x2C steps. Calls of update are
+// made by the original's own instruction; finishing and beginning a thread are left to it whole.
+static void threads_from(void)
+{
+    #define GO(at) (CPU->eip += (uint32_t)(at) - 0xFB)   // from the routine's end, where both stand-ins come out
+    const uint32_t *w = native_word[N_THREADS];          // 0 list, 2 call of gamepaused, which only reads a word
+    uint32_t list[3], paused = CPU->eip - 0xFB + 0xA1 + w[2], t[12];
+    if (!x86_copy_out(list, w[0], 12)) return;
+    for (; CPU->r[EBX] < list[2]; CPU->r[EBX]++)
+    {
+        uint32_t at = x86_r32(list[0] + CPU->r[EBX] * 4);
+        if (!at || !x86_copy_out(t, at, sizeof t)) { werror("bad thread"); return; }
+        if (t[7]) { CPU->r[ESI] = at; GO(0x43); return; }
+        if (t[8]) continue;
+        if (t[6]) { CPU->r[EAX] = at; CPU->r[EDX] = 0; GO(0x85); return; }
+        if (!t[5] || (t[4] && x86_r32(x86_r32(paused + 1)))) continue;
+        t[9] = bits(fl(t[9]) + fl(A(6)));
+        t[10] = A(6);
+        t[11]++;
+        if (!x86_copy_in(at + 0x24, t + 9, 12)) return;
+        CPU->r[EAX] = at; CPU->r[EDX] = t[2]; CPU->r[ESI] = A(6);
+        GO(0xDA);
+        return;
+    }
+    CPU->r[EAX] = 0;
+}
+static uint32_t n_threads(void) { threads_from(); return 0; }
+static uint32_t n_threads_back(void)                     // after an update
+{
+    uint32_t at = x86_r32(x86_r32(CPU->r[ECX]) + CPU->r[EBX] * 4);
+    if (x86_r32(at + 0x1C)) { CPU->r[EAX] = at; GO(0xE7); return 0; }
+    CPU->r[EBX]++;
+    threads_from();
+    return 0;
+    #undef GO
 }
 
 // computeframe(time), its loops over the balls. Ball: 0 in play, 8 held, 0x1C place, 0x24 speed, 0x2C pull,
@@ -1646,8 +1867,16 @@ static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; 
     {"stosd", n_stosd, 108, 0x8be90ee0, {0x09, 0xC9, 0x74, 0x67, 0xA8, 0x1F, 0x74, 0x08}, {0}, 0, 0},
     {"find", n_find, 62, 0x81222813, {0x53, 0x51, 0x56, 0x57, 0x89, 0xC1, 0x89, 0xD6}, {0}, 0, 0},
     [N_PANEL600] = {"DrawPanel600", n_drawpanel600, 149, 0xfc7cd6fe, CDECL_0, {0x21, 0x33, 0x48, 0x60, 0x75}, 0, 0},
+    {"tintsprite", n_tintsprite, 81, 0x8fbd6426, CDECL_0, {0}, 0, 0},
+    {"lightbank::update", n_lights, 0x290, 0xb7097c09, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x89, 0xE5}, {0}, 0, 5},
+    {"lightbank::update next", n_lights_next, 0x57, 0x13b3283f, {0x8B, 0x5D, 0x7A, 0x8B, 0x4D, 0x6E, 0x83, 0xC6}, {0x53}, 0x13, 0x4F},
+    [N_THREADS] = {"thread::updateall", n_threads, 0xF9, 0x3ba64052, {0x31, 0xDB, 0xBD, 2, 0, 0, 0, 0x31}, {0x0B, 0x4E, 0x92}, 0x09, 0xF0},
+    [N_THREADS_BACK] = {"thread::updateall back", n_threads_back, 0xF9, 0x3ba64052, {0x31, 0xDB, 0xBD, 2, 0, 0, 0, 0x31}, {0x0B, 0x4E, 0x92}, 0xD2, 0xF0},
+    [N_SHADOWPICK] = {"shadow pick", n_shadowpick, 0x1C, 0x7d858cdc, {0x69, 0x55, 0xA0, 0xE8, 0, 0, 0, 0x8B}, {0x18}, 0, 0x13},
+    [N_VOICEPICK] = {"voice pick", n_voicepick, 0x11, 0xe0185347, {0x8B, 0x44, 0x24, 0x08, 0x8B, 0x48, 0x04, 0x85}, {0}, 0, 0x11},
 };
 #define NATIVES (sizeof natives / sizeof natives[0])
+_Static_assert(NATIVES <= sizeof native_word / sizeof native_word[0], "native_word needs more rows");
 static import_t native_call[NATIVES];
 
 static void natives_install(void)
@@ -1683,7 +1912,7 @@ static void natives_install(void)
                     native_call[n].name = natives[n].name;
                     continue;
                 }
-                if (!winpin_native) continue;
+                if (!winpin_native && n != N_SHADOWPICK && n != N_VOICEPICK) continue;
                 native_call[n] = (import_t){natives[n].name, natives[n].on ? HOOK : 0, natives[n].fn, fn + natives[n].on};
                 uint8_t jump[5] = {0xE9};                           // jmp to the stand-in's call number
                 uint32_t rel = hle_add(&native_call[n]) - (from + 5);
@@ -1719,16 +1948,16 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
         uint32_t len = rd(s + 16, 4);
         uint32_t to = X86_BASE + rd(s + 12, 4), done = 0;
         if (!W.code) { W.code = to; W.code_len = len; }
-        static uint8_t piece[4096];
-        bool ok = x86_valid(to, len) && !fseek(f, rd(s + 20, 4), SEEK_SET);
-        for (; ok && done < len; done += sizeof piece)
+        bool ok = x86_valid(to, len);
+        for (uint32_t k; ok && done < len; done += k)
         {
-            uint32_t k = len - done < sizeof piece ? len - done : sizeof piece;
-            ok = fread(piece, 1, k, f) == k && x86_copy_in(to + done, piece, k);
+            const uint8_t *p = file_block(f, rd(s + 20, 4) + done, &k);
+            if (k > len - done) k = len - done;
+            ok = k && x86_copy_in(to + done, p, k);
         }
-        if (!ok) { fclose(f); werror("%s is damaged", exe); return false; }
+        if (!ok) { close_real(f); werror("%s is damaged", exe); return false; }
     }
-    fclose(f);
+    close_real(f);
     for (uint32_t d = X86_BASE + imp; imp && x86_r32(d + 12); d += 20)
     {
         uint32_t look = x86_r32(d) ? x86_r32(d) : x86_r32(d + 16), at = x86_r32(d + 16);
@@ -1745,13 +1974,17 @@ static bool load_exe(const char *exe, uint32_t *entry, uint32_t *end)
     return !x86m.error;
 }
 
-static uint32_t resident;
+static uint32_t resident, spare, pool;
 static char swap_path[300];
-void winpin_resident(uint32_t bytes, const char *swap_file)
+void winpin_resident(uint32_t bytes, uint32_t spare_bytes, const char *swap_file)
 {
     resident = bytes;
+    spare = spare_bytes;
     snprintf(swap_path, sizeof swap_path, "%s", swap_file ? swap_file : "");
 }
+
+void winpin_pool(uint32_t bytes) { pool = bytes; }
+void winpin_lend(bool away) { x86_mem_lend(away); }
 
 bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 {
@@ -1770,10 +2003,11 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
     plain = 0;
     object(0, 0);
     snprintf(W.folder, sizeof W.folder, "%s", folder);
-    bool got = x86_mem_init(mem_size, resident ? resident : mem_size, swap_path[0] ? swap_path : 0);
+    bool got = x86_mem_init(mem_size, resident ? resident : mem_size, spare, swap_path[0] ? swap_path : 0);
     W.page_map = calloc(1, mem_size / PAGE);
     if (!got && x86m.no_swap) { werror("no room for the working file (%u MB) on the card", (unsigned)(mem_size >> 20)); return false; }
     if (!got || !W.page_map) { werror("not enough memory"); return false; }
+    if (pool) x86_mem_pool(pool);
     uint32_t entry, end;
     if (!load_exe(exe, &entry, &end)) return false;
     W.heap_start = (end + PAGE - 1) & ~(PAGE - 1);
@@ -1806,7 +2040,7 @@ bool winpin_open(const char *folder, const char *exe, uint32_t mem_size)
 
 void winpin_close(void)
 {
-    for (int i = 0; i < REALS; i++) if (W.real[i].f) { fclose(W.real[i].f); W.real[i].f = 0; W.real[i].users = 0; }
+    for (int i = 0; i < REALS; i++) if (W.real[i].f) { close_real(W.real[i].f); W.real[i].f = 0; W.real[i].users = 0; }
     free(W.names);
     W.names = 0;
     uint32_t r = x86m.page_reads, w = x86m.page_writes;
@@ -1882,6 +2116,11 @@ bool winpin_rate(int fps)
     return true;
 }
 
+const char *winpin_big_pictures(const char *exe)
+{
+    return !strcasecmp(exe, "EVAL.EXE") ? "MV_G800.BNK" : !strcasecmp(exe, "WORLDWAR.EXE") ? "WW_G800.BNK" : 0;
+}
+
 void winpin_keep_picture(bool keep) { keep_picture = keep; }
 
 bool winpin_screen_row(int y, uint8_t *to)
@@ -1894,7 +2133,7 @@ const winpin_screen_t *winpin_screen(void) { return &W.screen; }
 
 winpin_stats_t winpin_stats(void)
 {
-    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes, mem_kind[M_HEAP], mem_kind[M_SOUND], mem_kind[M_SURFACE], mem_kind[M_OTHER], x86m.page_reads, x86m.page_writes};
+    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes, mem_kind[M_HEAP], mem_kind[M_SOUND], mem_kind[M_SURFACE], mem_kind[M_OTHER], x86m.page_reads, x86m.page_writes, W.block_reads, x86m.frames * PAGE, x86m.packs, x86m.unpacks, x86m.packed_bytes, x86m.swap_direct};
     for (int i = 0; i < THREADS; i++) s.instructions += W.thread[i].cpu.count;
     return s;
 }

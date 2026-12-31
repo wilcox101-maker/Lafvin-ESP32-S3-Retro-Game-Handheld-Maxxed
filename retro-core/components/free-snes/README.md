@@ -22,6 +22,10 @@ No code was taken from Snes9x. The old app is `main/main_snes9x.c`, built only w
 - The sound processor can run on the chip's second core (`snes.c`, `snes_publishApu`). Picture and sound stay the same to
   the bit, because the main core waits wherever the two processors can see each other. The helper goes before the task
   that draws the screen; behind it, it was stopped for milliseconds with the lock in its hand.
+- The picture can be drawn on the second core too (`picture.c`). The main core writes down what the game does to the
+  picture chip, and a task plays that list back and draws, while the game already goes on. When the game reads something
+  only the picture chip knows, or the list is full, the main core does the rest of the list itself, so the pictures stay
+  the same to the bit. In frames without a picture the main core does it all.
 - The sound chip makes its samples in batches of up to 32, voice after voice, and only at once when the sound processor
   touches something a batch reads or writes (`dsp.c`, `dsp_flush`). The samples stay the same to the bit.
 - A sound program's waiting loop is found while it runs and its laps are charged at once (`apu.c`, `apu_idleCycles`).
@@ -53,7 +57,9 @@ loaded: the app says so, and a new save renames the old file to `<name>.sav.snes
 
 ## Tests
 `tools/tests/snes/build.sh` builds a PC program that plays a game without a window, prints one number for all its
-pictures and sound, and checks the save states; `all.sh` does that for a folder of games. 259 of 263 games ran that
+pictures and one for its sound, and checks the save states; `all.sh` does that for a folder of games. 259 of 263 games ran that
 way for 3,000 pictures; the other four need the Super FX chip. `build.sh` also compares the batches and the skipped
-waiting loops with the plain way, on random tunes and random sound programs (`dsp.c`, `spc.c`). `tools/lafvin/snes_qemu.py` runs the kit's app in Espressif's QEMU.
+waiting loops with the plain way, on random tunes and random sound programs (`dsp.c`, `spc.c`). The sound
+processor and the drawing have a thread each there, as on the kit; `ALONE=1` runs everything in one, and must give the same
+numbers. `tools/lafvin/snes_qemu.py` runs the kit's app in Espressif's QEMU.
 On a console, a build with `SNESSPEED=1` prints where the time goes (`retro-core/main/snes_speedtest.h`).

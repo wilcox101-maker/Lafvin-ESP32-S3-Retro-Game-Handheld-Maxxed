@@ -13,9 +13,12 @@
 #define UPB_WIDTH 320
 #define UPB_HEIGHT 240
 #define UPB_ADDRESS_SPACE (20 << 20)   // the table's own memory: most of it lives in the swap file on the card
+#define UPB_ADDRESS_BIG (24 << 20)     // the same for a table in 800x600: World War uses 22.9 MB
+#define UPB_POOL (2 << 20)             // of the memory kept, this much holds packed pages
 #define UPB_RESIDENT_MOST (7 << 20)    // how much of it is kept in the kit's memory at most: every page kept saves trips to the card
 #define UPB_RESIDENT_LEAST (2 << 20)
-#define UPB_LEFT_FREE (2 << 20)        // memory left for the menus: saving a screenshot takes up to 1.7 MB for a moment
+#define UPB_LEFT_FREE (2 << 20)        // memory for a screenshot, which takes up to 1.7 MB for a moment. In between the table has it,
+#define UPB_LEFT_ALWAYS (700 << 10)    // but for this much, for the menus
 #define UPB_PIECE 25000                // instructions between looks at the buttons: about 50 ms on the kit
 #define UPB_LOADING_AFTER 500000       // microseconds without a new picture before it counts as loading
 #define UPB_SLOW_FPS 30                // pictures a second when the kit can't keep up with WINPIN_FPS; the game keeps its speed
@@ -26,7 +29,6 @@ static rg_surface_t *updates[2];
 static rg_surface_t *currentUpdate; // being drawn
 static rg_surface_t *shownUpdate;   // the last one that went to the screen
 static rg_audio_sample_t mixbuffer[WINPIN_RATE / UPB_SLOW_FPS + 8];
-static uint32_t resident;
 static char settingsFile[RG_PATH_MAX];
 static uint32_t settingsSaved, settingsWait;
 
@@ -77,8 +79,12 @@ static void note_time(int busy, int whole, bool drawn)
     most = RG_MAX(most, busy);
     if (wholeSum < 10000000)
         return;
-    RG_LOGI("%d pictures in %d ms, %d shown; work %d us each, %d at most; wait for the sound %d us", pictures,
-            (int)(wholeSum / 1000), shown, (int)(busySum / pictures), most, (int)((wholeSum - busySum) / pictures));
+    static winpin_stats_t before;
+    winpin_stats_t s = winpin_stats();
+    RG_LOGI("%d pictures in %d ms, %d shown; work %d us each, %d at most; wait for the sound %d us; pages: %d read, %d written, %d unpacked", pictures,
+            (int)(wholeSum / 1000), shown, (int)(busySum / pictures), most, (int)((wholeSum - busySum) / pictures),
+            (int)(s.page_reads - before.page_reads), (int)(s.page_writes - before.page_writes), (int)(s.unpacks - before.unpacks));
+    before = s;
     pictures = shown = most = 0;
     busySum = wholeSum = 0;
 }
@@ -104,14 +110,17 @@ static void event_handler(int event, void *arg)
 
 static bool screenshot_handler(const char *filename, int width, int height)
 {
-    return rg_surface_save_image_file(shownUpdate, filename, width, height);
+    winpin_lend(true);
+    bool saved = rg_surface_save_image_file(shownUpdate, filename, width, height);
+    winpin_lend(false);
+    return saved;
 }
 
 // Figures for the bench sheet: how much of the table is in memory and how often the card was needed
 static rg_gui_event_t memory_cb(rg_gui_option_t *opt, rg_gui_event_t event)
 {
     winpin_stats_t s = winpin_stats();
-    snprintf(opt->value, 32, "%d of %d KB", (int)(resident >> 10), (int)(s.heap_peak >> 10));
+    snprintf(opt->value, 32, "%d of %d KB", (int)(s.kept >> 10), (int)(s.heap_peak >> 10));
     return RG_DIALOG_VOID;
 }
 
@@ -138,6 +147,13 @@ void winpin_main(void)
     };
     app = rg_system_reinit(WINPIN_RATE, &handlers, NULL);
 
+    char folder[RG_PATH_MAX];
+    snprintf(folder, sizeof folder, "%s", app->romPath);
+    char *slash = strrchr(folder, '/');
+    if (!slash)
+        fatal(_("No table picked."));
+    *slash = 0;
+
     // Read before the two pictures are made and take them off by hand: the figure is up to a second old
     int spare = (int)rg_system_get_stats().freeBlockExt - 2 * UPB_WIDTH * UPB_HEIGHT * 2 - UPB_LEFT_FREE;
     updates[0] = rg_surface_create(UPB_WIDTH, UPB_HEIGHT, RG_PIXEL_565_BE, MEM_SLOW);
@@ -151,29 +167,36 @@ void winpin_main(void)
     // Keep as much of the table in memory as the kit can spare; the rest waits in a file on the card
     if (spare < UPB_RESIDENT_LEAST)
         fatal(_("Not enough memory for a table."));
-    resident = RG_MIN(spare, UPB_RESIDENT_MOST) & ~4095;
+    uint32_t resident = RG_MIN(spare, UPB_RESIDENT_MOST) & ~4095;
     rg_storage_mkdir(RG_BASE_PATH_CACHE);
-    winpin_resident(resident, UPB_SWAP_FILE);
+    winpin_pool(UPB_POOL);
+    winpin_resident(resident - UPB_POOL, UPB_LEFT_FREE - UPB_LEFT_ALWAYS, UPB_SWAP_FILE);
     winpin_keep_picture(false);
+    winpin_solid_panel(true);
     // High scores and the table's own options: one small text file per table
     rg_storage_mkdir(RG_BASE_PATH_SAVES "/upb");
     snprintf(settingsFile, sizeof settingsFile, RG_BASE_PATH_SAVES "/upb/%s.txt", rg_basename(app->romPath));
     winpin_settings_load(settingsFile);
-    winpin_setting("Screen mode", "1"); // 640x480; the tables' own default is 800x600
-    winpin_setting("Old screen mode", "1");
+    // 640x480; the tables' own default is 800x600, and two of them only run in that
+    const char *big = winpin_big_pictures(slash + 1);
+    if (big)
+    {
+        char file[RG_PATH_MAX + 24], message[80];
+        snprintf(file, sizeof file, "%s/%s", folder, big);
+        snprintf(message, sizeof message, _("This table also needs %s."), big);
+        if (!rg_storage_exists(file))
+            fatal(message);
+    }
+    winpin_setting("Screen mode", big ? "2" : "1");
+    winpin_setting("Old screen mode", big ? "2" : "1");
     // The score panel, by its place in the engine's list: 3 is 600 dots wide. The tables start with 4, 800 dots, which
-    // runs over both ends of a 640-wide screen (the engine's own key for the next panel skips it there)
-    winpin_setting("Large dotpanel", "3");
+    // runs over both ends of a 640-wide screen (the engine's own key for the next panel skips it there) and fits an 800-wide
+    winpin_setting("Large dotpanel", big ? "4" : "3");
 
-    char folder[RG_PATH_MAX];
-    snprintf(folder, sizeof folder, "%s", app->romPath);
-    char *slash = strrchr(folder, '/');
-    if (!slash)
-        fatal(_("No table picked."));
-    *slash = 0;
-    RG_LOGI("Table %s in %s, %d KB kept in memory", slash + 1, folder, (int)(resident >> 10));
-    if (!winpin_open(folder, slash + 1, UPB_ADDRESS_SPACE))
+    if (!winpin_open(folder, slash + 1, big ? UPB_ADDRESS_BIG : UPB_ADDRESS_SPACE))
         fatal(winpin_error());
+    RG_LOGI("Table %s in %s, %d KB kept in memory and %d KB packed; card %s", slash + 1, folder, (int)(winpin_stats().kept >> 10),
+            UPB_POOL >> 10, winpin_stats().swap_direct ? "direct" : "through the C library");
 
     rg_system_set_tick_rate(WINPIN_FPS);
     app->frameskip = 0;

@@ -172,7 +172,7 @@ static const char *app_name(const char *label)
 {
     static const char *const names[][2] = {
         {"launcher", "Launcher"},      {"retro-core", "NES, GB, Arcade..."}, {"prboom-go", "DOOM, Tyrian, C64"},
-        {"gwenesis", "Mega Drive, PICO-8"}, {"fmsx", "MSX"},                 {"updater", "Updater"},
+        {"gwenesis", "Mega Drive, PICO-8"}, {"fmsx", "MSX, ZX, VIC-20"},       {"updater", "Updater"},
         {"gbsp", "Game Boy Advance"},  {"quake", "Quake"},                   {"extra", "Spare"},
     };
     for (size_t i = 0; i < RG_COUNT(names); i++)
