@@ -138,8 +138,10 @@ static void spi_init(void)
 
 static void spi_deinit(void)
 {
-    // When transactions are still in flight, spi_bus_remove_device fails and spi_bus_free then crashes.
-    // The real solution would be to wait for transactions to be done, but this is simpler for now...
+    // When transactions are still in flight, spi_bus_remove_device fails and spi_bus_free then crashes. spi_task puts
+    // each one back when it is done; a full picture takes about 31 ms at 40 MHz.
+    for (int i = 0; i < 10 && uxQueueMessagesWaiting(spi_transactions) < SPI_TRANSACTION_COUNT; i++)
+        rg_task_delay(10);
     if (spi_bus_remove_device(spi_dev) == ESP_OK)
         spi_bus_free(RG_SCREEN_HOST);
     else
