@@ -39,6 +39,7 @@ typedef struct
     uint32_t code_page;            // the page the program runs in, which stays in memory
     uint32_t *frame_page;
     void *swap;                    // the working file, as the system at hand knows it
+    bool swap_direct;              // on the kit: through FATFS itself
     bool no_swap;                  // the swap file could not be made
     uint32_t page_reads, page_writes;
     uint32_t packs, unpacks, packed_bytes;   // the pool: pages that were tried, that came back, size of those that went in

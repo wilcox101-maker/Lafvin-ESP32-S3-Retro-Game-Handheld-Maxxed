@@ -14,7 +14,7 @@
 #define UPB_HEIGHT 240
 #define UPB_ADDRESS_SPACE (20 << 20)   // the table's own memory: most of it lives in the swap file on the card
 #define UPB_ADDRESS_BIG (24 << 20)     // the same for a table in 800x600: World War uses 22.9 MB
-#define UPB_POOL (1 << 20)             // of the memory kept, this much holds packed pages
+#define UPB_POOL (2 << 20)             // of the memory kept, this much holds packed pages
 #define UPB_RESIDENT_MOST (7 << 20)    // how much of it is kept in the kit's memory at most: every page kept saves trips to the card
 #define UPB_RESIDENT_LEAST (2 << 20)
 #define UPB_LEFT_FREE (2 << 20)        // memory for a screenshot, which takes up to 1.7 MB for a moment. In between the table has it,
@@ -195,7 +195,8 @@ void winpin_main(void)
 
     if (!winpin_open(folder, slash + 1, big ? UPB_ADDRESS_BIG : UPB_ADDRESS_SPACE))
         fatal(winpin_error());
-    RG_LOGI("Table %s in %s, %d KB kept in memory", slash + 1, folder, (int)(winpin_stats().kept >> 10));
+    RG_LOGI("Table %s in %s, %d KB kept in memory and %d KB packed; card %s", slash + 1, folder, (int)(winpin_stats().kept >> 10),
+            UPB_POOL >> 10, winpin_stats().swap_direct ? "direct" : "through the C library");
 
     rg_system_set_tick_rate(WINPIN_FPS);
     app->frameskip = 0;

@@ -55,7 +55,7 @@ static uint8_t bounce[PG + MARGIN] __attribute__((aligned(16)));
 #include <ff.h>
 #include <esp_heap_caps.h>
 #define LINKS 130                                        // room for a file in 64 pieces; in more, seeks are slow again
-typedef struct { FIL file; DWORD links[LINKS]; } swap_t;
+typedef struct { FIL file; DWORD links[LINKS]; FILE *plain; } swap_t;   // plain: the slow way, should FATFS not find the file
 
 static bool swap_attach(const char *path, uint32_t size)
 {
@@ -71,20 +71,26 @@ static bool swap_attach(const char *path, uint32_t size)
         w->file.cltbl = w->links;
         if (f_lseek(&w->file, CREATE_LINKMAP) != FR_OK) w->file.cltbl = 0;
         x86m.swap = w;
+        x86m.swap_direct = true;
         return true;
     }
+    if (w && (w->plain = fopen(path, "r+b"))) { x86m.swap = w; return true; }
     free(w);
     return false;
 }
 static void swap_detach(void)
 {
-    if (x86m.swap) f_close(&((swap_t *)x86m.swap)->file);
-    free(x86m.swap);
+    swap_t *w = x86m.swap;
+    if (w && w->plain) fclose(w->plain);
+    else if (w) f_close(&w->file);
+    free(w);
 }
+static bool plain_seek(uint32_t page) { FILE *f = ((swap_t *)x86m.swap)->plain; return f && !fseek(f, (long)page * PG, SEEK_SET); }
 static bool swap_read(uint32_t page, uint8_t *to)
 {
     FIL *f = &((swap_t *)x86m.swap)->file;
     UINT n = 0;
+    if (!x86m.swap_direct) return plain_seek(page) && fread(to, 1, PG, ((swap_t *)x86m.swap)->plain) == PG;
     if (f_lseek(f, page * PG) != FR_OK || f_read(f, bounce, PG, &n) != FR_OK || n != PG) return false;
     memcpy(to, bounce, PG);
     return true;
@@ -93,7 +99,8 @@ static bool swap_write(uint32_t page, const uint8_t *from)
 {
     FIL *f = &((swap_t *)x86m.swap)->file;
     UINT n = 0;
-    memcpy(bounce, from, PG);
+    if (!x86m.swap_direct) return plain_seek(page) && fwrite(from, 1, PG, ((swap_t *)x86m.swap)->plain) == PG;
+    if (from != bounce) memcpy(bounce, from, PG);
     return f_lseek(f, page * PG) == FR_OK && f_write(f, bounce, PG, &n) == FR_OK && n == PG;
 }
 #else

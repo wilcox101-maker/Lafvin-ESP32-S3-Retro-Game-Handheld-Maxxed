@@ -71,6 +71,7 @@ typedef struct
     uint32_t block_reads;                             // 4 KB blocks read from the table's own files
     uint32_t kept;                                    // how much of the program's memory can be held in memory now
     uint32_t packs, unpacks, packed_bytes;            // pages tried for the pool, pages back from it, size of those in it over time
+    bool swap_direct;                                 // the swap file is used the fast way (always false on a PC)
 } winpin_stats_t;
 winpin_stats_t winpin_stats(void);
 extern bool winpin_trace;

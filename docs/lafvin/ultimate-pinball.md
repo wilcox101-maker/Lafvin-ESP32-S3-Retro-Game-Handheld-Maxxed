@@ -1,4 +1,4 @@
-# Ultimate Pinball tables (Space Ranger plays on a kit; all 40 checked on a PC)
+# Ultimate Pinball tables (Space Ranger plays on a kit; all 40 play on a PC)
 
 *Ultimate Pinball* (Wildfire Studios, 2003; also sold as *Ultimate Pinball Gold*) holds 40 pinball tables for
 Windows. This page records what was found in them, what runs today and what a version for the kit would take.
@@ -33,7 +33,7 @@ calls. Checked on a PC, with no screen (pictures and sound written to files):
   in a scripted minute), drains and serves the next ball. Its sound effects and music play.
 - **All 40 tables** were then put through the same script, with no table-specific code. 38 load, play and score in
   the 640x480 mode, and each gives identical pictures with 4 MB kept as with all memory present.
-- **Eval and World War** stop while loading in the 640x480 mode: their `MV_G640.BNK` and `WW_G640.BNK` hold
+- **Eval and World War** now play too, in their 800x600 mode: see "All 40 tables". In the 640x480 mode they stop while loading: their `MV_G640.BNK` and `WW_G640.BNK` hold
   800-wide pictures (they are larger than the same tables' `_G800` files), and the game copies 800-byte rows over
   its own data. The reference emulator stops at the same instruction, so this is the game's files, not the
   interpreter. Both tables run in the default 800x600 mode, where they ask for 18 and 22 MB and read the swap
@@ -88,7 +88,8 @@ buffer and the sound buffer, well under 0.5 MB together.
 Ranger has been tried on a kit. The launcher has an **Ultimate Pinball** tab (`upb`). Copy your own tables into `roms/upb` on the card: for each
 table its program, its sounds and its 640x480 pictures, for example `SPACERAN.EXE`, `SPACERAN.BNK` and
 `SR_G640.BNK`. The `_G800` and `_G1024` files are not needed. The tab lists every `.EXE` that has a `.BNK` of the
-same name, so the game's launcher and uninstaller stay out of the list.
+same name, so the game's launcher and uninstaller stay out of the list. **Eval and World War need `MV_G800.BNK` and
+`WW_G800.BNK` instead of their `_G640` files**; without it the player says so and goes back to the list.
 
 | Button | Does |
 |---|---|
@@ -125,7 +126,7 @@ How it is put together (`retro-core/main/main_winpin.c`):
   `name=value` a line, and writes the file within a second of the table changing one (it does so at game over).
   Checked on the PC: a file with a changed first place is read back by the table and saved again unchanged
   (`harness -S FILE`). Entering a name needs a keyboard, so scores go in under the table's default name.
-- Not there yet: no save state (MENU says so and offers Sleep and Shut down without one), and Eval and World War need the 800x600 mode, which the kit build does not offer.
+- Not there yet: no save state (MENU says so and offers Sleep and Shut down without one).
 
 Checked on the PC after these changes: Space Ranger, 3,800 frames, 4 MB in memory, run in pieces of 2 million
 instructions: the same 680,305,333 instructions and the same hash over every picture as before, and the row reader
@@ -262,6 +263,35 @@ table on average:
 Space Ranger goes from 2,112 / 2,052 to 858 / 1,631 while loading and from 145 / 95 to 44 / 44 in play. Pictures and
 sound are the same at all sizes on every table. By the card's bench speed Space Ranger should load about 8 s sooner.
 **Not run on a kit yet.** Bat, Spaceship, Satelite and Moscow still have moments with 20 to 52 pages for one picture.
+
+## All 40 tables
+
+All 40 load and play on the PC since 2026-12-31 (3,000 pictures each at 30 a second, two scripts), with the same
+pictures and sound as with everything in memory. **On a kit only Space Ranger has been timed.** What changed:
+
+- **Eval and World War run in 800x600.** Exchanging their `_G640` and `_G800` files does not help, both hold pictures for
+  800x600. Five dots become two, weighted 3-3-2 each way. The gaps between the dots of the wide score panel, which only made
+  it dim at this size, are filled. World War uses 22.9 MB and gets 24 MB of address space.
+- **1.3 MB more of a table stays in memory.** That is the room a screenshot needs; the table gives it back while one is
+  saved.
+- **A pool of packed pages.** 2 MB of the 7 MB hold pages that left the open ones, packed where they shrink by a quarter or
+  more, before they go to the card.
+- **Shorter trips to the card.** ESP-IDF 5.3.2 shows three brakes: `fread` fetches 128 bytes at a time, transfers to PSRAM are
+  split into single 512-byte blocks (`sdmmc_cmd.c`), and a file open for writing has no map of its clusters, so each step back
+  walks the allocation table (`vfs_fat.c`). The working file now goes through FATFS itself, a page at a time by way of
+  internal memory, with such a map; the table's own files are read in whole 4 KB blocks.
+- **Three more native routines**, the same in all 40 tables: `_tintsprite`, `lightbank::update`, `thread::updateall`. A
+  picture takes 21,400 x86 instructions on average, 27,100 before.
+
+Pages moved for all 40 tables together, 7 MB in both, second script:
+
+| | Loading: read / written | Play: read / written | Pictures with more than 4 reads |
+|---|---|---|---|
+| Without the pool | 65,068 / 76,422 | 9,343 / 2,738 | 567 |
+| 2 MB of it a pool | 46,359 / 54,623 | 3,871 / 1,618 | 199 |
+
+By how often they still wait for the card in play (pictures out of 3,000 with more than 4 reads): World War 83, Moscow 63,
+Spaceship 45; the other 37 together 8. Those three are the ones to expect short stalls from.
 
 ## The score panel
 

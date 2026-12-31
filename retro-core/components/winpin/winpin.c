@@ -990,10 +990,10 @@ static const import_t vt_dev[] = {U, NO("GetCapabilities", 2), OK("EnumObjects",
     {"GetDeviceState", 3, dev_state, 0}, {"GetDeviceData", 5, dev_data, 0}, OK("SetDataFormat", 2), OK("SetEventNotification", 2), OK("SetCooperativeLevel", 3),
     NO("GetObjectInfo", 4), NO("GetDeviceInfo", 2), NO("RunControlPanel", 3), OK("Initialize", 4), {0, 0, 0, 0}};
 
-static const import_t *hle[256];
+static const import_t *hle[288];
 static uint32_t hle_add(const import_t *i)
 {
-    if (W.hle_count == 256) { werror("too many Windows functions"); return 0; }
+    if (W.hle_count == sizeof hle / sizeof hle[0]) { werror("too many Windows functions"); return 0; }
     hle[W.hle_count] = i;
     return X86_HLE_BASE + W.hle_count++;
 }
@@ -1059,7 +1059,7 @@ static uint32_t n_drawsprite(void)
     }
 }
 
-enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7 };
+enum { N_DRAWPANEL = 1, N_ADPCM = 9, N_BLIT, N_SORT, N_DRAW, N_POINT, N_LINES, N_PARTS, N_FRAME1, N_FRAME2, N_STEP, N_SLICES, N_PANEL600 = N_SLICES + 7, N_THREADS = N_PANEL600 + 4, N_THREADS_BACK };
 static uint32_t native_word[32][12];                     // the words left out of each routine's hash: what they point at
 
 // At 320x240 the dark gaps between the dots of the 800-wide panel only make it dim, so the kit has them filled
@@ -1216,6 +1216,43 @@ static uint32_t n_shadowsprite(void)
             uint32_t k = left < 512 ? left : 512;
             if (!x86_copy_out(dots, pic, k)) return 0;
             for (uint32_t i = 0; i < k; i++) dots[i] = shade[dots[i]];
+            if (!x86_copy_in(sprite, dots, k)) return 0;
+            sprite += k; pic += k; left -= k;
+        }
+    }
+}
+
+// _tintsprite(sprite, base, y, picture, tints, pitch): recolours the sprite's dots by the picture under them, through
+// a table of 256 rows (the picture's dot) of 256 (the sprite's)
+static uint32_t n_tintsprite(void)
+{
+    uint32_t sprite = A(0), tints = A(4), pitch = A(5), pic = A(2) * pitch + A(1) + A(3);
+    uint8_t *dots = scratch, *under = dots + 512;
+    for (;;)
+    {
+        int16_t v;
+        do
+        {
+            if (!n_count(&sprite, &v)) return 0;
+            if (n_skip(&pic, v)) pic += 1 + pitch;
+            if (!n_count(&sprite, &v)) return 0;
+        } while (v == 0);
+        if (v < 0) return 0;
+        for (uint32_t left = (uint16_t)v; left;)
+        {
+            uint32_t k = left < 512 ? left : 512, page = 0;
+            const uint8_t *tint = 0;                     // the page of the table last looked at
+            if (!x86_copy_out(dots, sprite, k) || !x86_copy_out(under, pic, k)) return 0;
+            for (uint32_t i = 0; i < k; i++)
+            {
+                uint32_t at = tints + (under[i] << 8 | dots[i]);
+                if (!tint || at - page >= X86_PAGE)
+                {
+                    page = at & ~(X86_PAGE - 1);
+                    if (!(tint = x86_see(page, X86_PAGE))) return 0;
+                }
+                dots[i] = tint[at - page];
+            }
             if (!x86_copy_in(sprite, dots, k)) return 0;
             sprite += k; pic += k; left -= k;
         }
@@ -1483,6 +1520,82 @@ static uint32_t n_checkparts(void)
     return 0;
 }
 
+// lightbank::update(time). Bank: 0xC lights, 0x10 their number, 0x18 whether they move round; light: 0 lit, 4 what it is
+// doing (0 off, 1 to 3 blinking, 4 on). The first light from `i` on that is not simply off or on as it should be:
+static uint32_t busy_light(uint32_t lights, uint32_t i, uint32_t count, uint8_t *doing)
+{
+    for (; i < count; i++)
+    {
+        uint32_t light[2];
+        if (!x86_copy_out(light, lights + i * 0x24, 8)) break;
+        *doing = (uint8_t)light[1];
+        if (*doing <= 4 && !(*doing == 0 && !light[0]) && !(*doing == 4 && light[0])) break;
+    }
+    return i;
+}
+static uint32_t n_lights(void)                           // the whole routine, when no light has anything to do
+{
+    uint32_t bank[4];
+    uint8_t doing;
+    if (!x86_copy_out(bank, CPU->r[EAX] + 0xC, 16) || (uint8_t)bank[3]
+        || busy_light(bank[0], 0, bank[1], &doing) < bank[1]) { leave_it(); return 0; }
+    give_back(1);
+    return 0;
+}
+static uint32_t n_lights_next(void)                      // the head of its loop: straight to the next light with work
+{
+    uint32_t local = CPU->r[EBP], list[2], i = x86_r32(local + 0x6E);
+    uint8_t doing = 0;
+    if (!x86_copy_out(list, CPU->r[EDI], 8)) return 0;
+    i = busy_light(list[0], i, list[1], &doing);
+    if (i >= list[1]) { CPU->r[EAX] = 0; CPU->eip -= 0xD49 - 0x276; return 0; }
+    x86_w32(local + 0x6E, i);
+    x86_w32(local + 0x7A, i * 0x18);
+    CPU->r[ESI] = i * 0x24;
+    CPU->r[EBX] = list[0];
+    CPU->r[EAX] = list[0] + i * 0x24;
+    CPU->r[EDX] = doing;                                 // the program goes on at its jump by this number
+    return 0;
+}
+
+// thread::updateall(time), its loop. Thread: 8 methods (0 delete, 4 update, 8 begin), 0x10 stops with the game, 0x14
+// running, 0x18 to begin, 0x1C finished, 0x20 left out, 0x24 its time, 0x28 this step, 0x2C steps. Calls of update are
+// made by the original's own instruction; finishing and beginning a thread are left to it whole.
+static void threads_from(void)
+{
+    #define GO(at) (CPU->eip += (uint32_t)(at) - 0xFB)   // from the routine's end, where both stand-ins come out
+    const uint32_t *w = native_word[N_THREADS];          // 0 list, 2 call of gamepaused, which only reads a word
+    uint32_t list[3], paused = CPU->eip - 0xFB + 0xA1 + w[2], t[12];
+    if (!x86_copy_out(list, w[0], 12)) return;
+    for (; CPU->r[EBX] < list[2]; CPU->r[EBX]++)
+    {
+        uint32_t at = x86_r32(list[0] + CPU->r[EBX] * 4);
+        if (!at || !x86_copy_out(t, at, sizeof t)) { werror("bad thread"); return; }
+        if (t[7]) { CPU->r[ESI] = at; GO(0x43); return; }
+        if (t[8]) continue;
+        if (t[6]) { CPU->r[EAX] = at; CPU->r[EDX] = 0; GO(0x85); return; }
+        if (!t[5] || (t[4] && x86_r32(x86_r32(paused + 1)))) continue;
+        t[9] = bits(fl(t[9]) + fl(A(6)));
+        t[10] = A(6);
+        t[11]++;
+        if (!x86_copy_in(at + 0x24, t + 9, 12)) return;
+        CPU->r[EAX] = at; CPU->r[EDX] = t[2]; CPU->r[ESI] = A(6);
+        GO(0xDA);
+        return;
+    }
+    CPU->r[EAX] = 0;
+}
+static uint32_t n_threads(void) { threads_from(); return 0; }
+static uint32_t n_threads_back(void)                     // after an update
+{
+    uint32_t at = x86_r32(x86_r32(CPU->r[ECX]) + CPU->r[EBX] * 4);
+    if (x86_r32(at + 0x1C)) { CPU->r[EAX] = at; GO(0xE7); return 0; }
+    CPU->r[EBX]++;
+    threads_from();
+    return 0;
+    #undef GO
+}
+
 // computeframe(time), its loops over the balls. Ball: 0 in play, 8 held, 0x1C place, 0x24 speed, 0x2C pull,
 // 0x38 drag, 0xA4 old place, 0xAC next place, 0xB8 and 0xBC last touched, 0xC0 and 0xC4 touched
 #define BALL 0xE8
@@ -1732,6 +1845,11 @@ static const struct { const char *name; hle_fn fn; uint16_t len; uint32_t hash; 
     {"stosd", n_stosd, 108, 0x8be90ee0, {0x09, 0xC9, 0x74, 0x67, 0xA8, 0x1F, 0x74, 0x08}, {0}, 0, 0},
     {"find", n_find, 62, 0x81222813, {0x53, 0x51, 0x56, 0x57, 0x89, 0xC1, 0x89, 0xD6}, {0}, 0, 0},
     [N_PANEL600] = {"DrawPanel600", n_drawpanel600, 149, 0xfc7cd6fe, CDECL_0, {0x21, 0x33, 0x48, 0x60, 0x75}, 0, 0},
+    {"tintsprite", n_tintsprite, 81, 0x8fbd6426, CDECL_0, {0}, 0, 0},
+    {"lightbank::update", n_lights, 0x290, 0xb7097c09, {0x53, 0x51, 0x52, 0x56, 0x57, 0x55, 0x89, 0xE5}, {0}, 0, 5},
+    {"lightbank::update next", n_lights_next, 0x57, 0x13b3283f, {0x8B, 0x5D, 0x7A, 0x8B, 0x4D, 0x6E, 0x83, 0xC6}, {0x53}, 0x13, 0x4F},
+    [N_THREADS] = {"thread::updateall", n_threads, 0xF9, 0x3ba64052, {0x31, 0xDB, 0xBD, 2, 0, 0, 0, 0x31}, {0x0B, 0x4E, 0x92}, 0x09, 0xF0},
+    [N_THREADS_BACK] = {"thread::updateall back", n_threads_back, 0xF9, 0x3ba64052, {0x31, 0xDB, 0xBD, 2, 0, 0, 0, 0x31}, {0x0B, 0x4E, 0x92}, 0xD2, 0xF0},
 };
 #define NATIVES (sizeof natives / sizeof natives[0])
 static import_t native_call[NATIVES];
@@ -1990,7 +2108,7 @@ const winpin_screen_t *winpin_screen(void) { return &W.screen; }
 
 winpin_stats_t winpin_stats(void)
 {
-    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes, mem_kind[M_HEAP], mem_kind[M_SOUND], mem_kind[M_SURFACE], mem_kind[M_OTHER], x86m.page_reads, x86m.page_writes, W.block_reads, x86m.frames * PAGE, x86m.packs, x86m.unpacks, x86m.packed_bytes};
+    winpin_stats_t s = {W.used, W.peak, 0, W.file_bytes, mem_kind[M_HEAP], mem_kind[M_SOUND], mem_kind[M_SURFACE], mem_kind[M_OTHER], x86m.page_reads, x86m.page_writes, W.block_reads, x86m.frames * PAGE, x86m.packs, x86m.unpacks, x86m.packed_bytes, x86m.swap_direct};
     for (int i = 0; i < THREADS; i++) s.instructions += W.thread[i].cpu.count;
     return s;
 }

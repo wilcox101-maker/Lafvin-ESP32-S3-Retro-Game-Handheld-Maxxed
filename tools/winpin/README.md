@@ -32,9 +32,15 @@ mkdir /tmp/out
 - `-m MB` sets the size of the program's address space (16), `-r MB` how much of it is kept in memory: the rest
   goes to a temporary swap file, 4 KB pages at a time, as it would on the kit's card. The run ends with the pages
   read and written and a hash over every picture shown, to compare a limited run with a full one.
+- `-x MB` is memory used on top of `-r` that can be given back (`-l N` does that every N frames), `-p MB` the pool of packed
+  pages, `-q` fills the gaps in the 800-wide score panel. The kit's figures: `-m 24 -r 3.7 -x 1.3 -p 2 -f 30 -d`.
 - A table needs `NAME.EXE`, `NAME.BNK` (sounds) and its `xx_G640.BNK` (pictures) in the folder.
 
 ## Checks
+
+- `run_tables.py HARNESS FOLDER OUTDIR --script 3 -- -m 24 -r 3.7 -x 1.3 -p 2 -f 30 -d` runs every table and ranks them by how
+  often they wait for the card; `--against OTHER/tables.csv` compares pictures and sound with an earlier run.
+- `pager_test.c` checks the pager, the pool and the swap file with random accesses against a plain copy.
 
 - `symbols.py compare FOLDER` reads the debug information the makers left in every table and compares the programs
   function by function. `symbols.py map TABLE.EXE` lists every function with its address.
