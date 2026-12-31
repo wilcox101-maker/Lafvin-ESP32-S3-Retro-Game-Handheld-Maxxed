@@ -63,7 +63,7 @@ Pick what you have the parts or files for.
 | Wi-Fi with a wrong password, then with a network that is switched off | The message says what is wrong and what to do |
 | A Bluetooth **LE** game controller (Options > Bluetooth pad) | It pairs, asks for each button in turn, and works in a game. Classic Bluetooth pads can't work with this chip |
 | Game Boy Color, PC Engine, Lynx, Game & Watch or ColecoVision | A game starts and plays at full speed with sound. ColecoVision needs your own `coleco.rom` |
-| An arcade game marked "no result yet" in the [arcade guide](https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/blob/main/docs/lafvin/arcade.md#games) | It starts, the picture is the right way up, and it sounds right |
+| An arcade game from the [arcade guide](https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/blob/main/docs/lafvin/arcade.md#games). Not needed: Pac-Man, Ms. Pac-Man, Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond, Minefield | It starts, the picture is the right way up, and it sounds right |
 | MENU > USB gamepad, cable in the socket marked USB | The PC sees a game controller |
 | Going back to stock (part 3) | LAFVIN's menu is back |
 
