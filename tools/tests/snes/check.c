@@ -1,6 +1,8 @@
 // Plays a SNES game without a screen and checks the save states: check <rom> [frames]
 // With SHOTS=<name> the picture halfway and the last one are kept as <name>-1.ppm and <name>-2.ppm.
-// Prints one number made of every picture and sound, to compare two versions of the core with.
+// Prints two numbers, one made of every picture and one of every sound, to compare two versions of the core with.
+// HIDE=n hides n frames after every drawn one, as the kit does. With ALONE=1 one thread does everything; otherwise the
+// sound processor and the drawing have a thread each, as on the kit, and the numbers must be the same.
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdio.h>
@@ -9,8 +11,11 @@
 #include <unistd.h>
 #include "snes_core.h"
 
-static uint16_t picture[SNES_CORE_WIDTH * SNES_CORE_ROWS];
-static sem_t work;
+#define PIXELS (SNES_CORE_WIDTH * SNES_CORE_HEIGHT)
+static uint16_t pictures[2][SNES_CORE_WIDTH * SNES_CORE_ROWS], *picture = pictures[0]; // the last one finished
+static sem_t work, draw_work;
+static int hide;
+static uint32_t picture_number;
 static int at, moving; // frames played, frames that differ from the one before
 
 void *snes_core_fast_memory(size_t size) { return calloc(1, size); }
@@ -23,6 +28,24 @@ static void *helper(void *arg)
         sem_wait(&work);
         while (snes_core_help()) continue;
     }
+}
+
+static void draw_wake(void) { sem_post(&draw_work); }
+static void *drawer(void *arg)
+{
+    for (;;)
+    {
+        sem_wait(&draw_work);
+        while (snes_core_draw()) continue;
+    }
+}
+
+// Called by the drawing thread too, but only for one picture at a time
+static void finished(uint16_t *p)
+{
+    moving += memcmp(p, picture, PIXELS * 2) != 0;
+    picture = p;
+    for (int i = 0; i < PIXELS; i++) picture_number = (picture_number ^ p[i]) * 16777619u;
 }
 
 static void shot(int n)
@@ -43,17 +66,34 @@ static uint32_t play(int frames, uint32_t h)
 {
     static int16_t sound[2 * SNES_CORE_SAMPLES_PAL];
     int samples = snes_core_is_pal() ? SNES_CORE_SAMPLES_PAL : SNES_CORE_SAMPLES_NTSC;
-    static uint16_t last[SNES_CORE_WIDTH * SNES_CORE_ROWS];
     for (; frames--; at++)
     {
         int k = at / 20 % 12; // Start, B, then right for a while
-        snes_core_frame(picture, at <= 200 ? 0 : k == 0 ? SNES_PAD_START : k == 4 ? SNES_PAD_B : k > 6 ? SNES_PAD_RIGHT : 0, true);
+        static int next;
+        bool draw = at % (hide + 1) == 0;
+#ifdef SNES_CORE_BEFORE_DRAWER // to compare with a version that had no such thread
+        snes_core_frame(pictures[next], at <= 200 ? 0 : k == 0 ? SNES_PAD_START : k == 4 ? SNES_PAD_B : k > 6 ? SNES_PAD_RIGHT : 0, draw);
+        if (draw) finished(pictures[next]);
+#else
+        if (draw && snes_core_unfinished() > 1) snes_core_finish(); // its memory is still in use
+        snes_core_frame(pictures[next], at <= 200 ? 0 : k == 0 ? SNES_PAD_START : k == 4 ? SNES_PAD_B : k > 6 ? SNES_PAD_RIGHT : 0, draw);
+#endif
+        next ^= draw;
         snes_core_sound(sound, samples);
-        moving += memcmp(last, picture, sizeof(last)) != 0, memcpy(last, picture, sizeof(last));
-        for (int i = 0; i < SNES_CORE_WIDTH * SNES_CORE_HEIGHT; i++) h = (h ^ picture[i]) * 16777619u;
         for (int i = 0; i < samples * 2; i++) h = (h ^ (uint16_t)sound[i]) * 16777619u;
     }
+#ifndef SNES_CORE_BEFORE_DRAWER
+    snes_core_finish();
+#endif
     return h;
+}
+
+// The numbers of 200 frames
+static uint64_t try(void)
+{
+    picture_number = START;
+    uint32_t sound = play(200, START);
+    return (uint64_t)picture_number << 32 | sound;
 }
 
 static void copy(const char *from, const char *to, long size, int change)
@@ -89,22 +129,34 @@ int main(int argc, char **argv)
         snes_core_set_helper(&wake);
         pthread_create(&thread, NULL, &helper, NULL);
     }
+#ifndef SNES_CORE_BEFORE_DRAWER
+    bool alone = getenv("ALONE");
+    snes_core_set_drawer(alone ? NULL : &draw_wake, &finished);
+    if (!alone)
+    {
+        pthread_t thread;
+        sem_init(&draw_work, 0, 0);
+        pthread_create(&thread, NULL, &drawer, NULL);
+    }
+#endif
+    if (getenv("HIDE")) hide = atoi(getenv("HIDE"));
+    picture_number = START;
     int frames = argc > 2 ? atoi(argv[2]) : 3000;
     uint32_t number = play(frames / 2, START);
     shot(1);
     number = play(frames - frames / 2, number);
     shot(2);
-    printf("%08x moving %d ", number, moving);
+    printf("%08x %08x moving %d ", picture_number, number, moving);
 
     char name[64], bad[64];
     snprintf(name, sizeof(name), "/tmp/snes-check-%d.sav", getpid());
     snprintf(bad, sizeof(bad), "%s.bad", name);
     EXPECT(snes_core_save(name));
     int start = at;
-    uint32_t first = play(200, START);
+    uint64_t first = try();
     at = start;
     EXPECT(snes_core_load(name));
-    EXPECT(play(200, START) == first);
+    EXPECT(try() == first);
     // Files that must be refused, and leave the running game alone
     EXPECT(snes_core_load(name));
     copy(name, bad, -1, -1);
@@ -115,7 +167,7 @@ int main(int argc, char **argv)
     EXPECT(!snes_core_load(bad));
     EXPECT(!snes_core_load("/nowhere"));
     at = start;
-    EXPECT(play(200, START) == first);
+    EXPECT(try() == first);
     snes_core_reset(true);
     play(60, START);
     remove(name), remove(bad);

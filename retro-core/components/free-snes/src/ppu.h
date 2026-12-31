@@ -245,6 +245,7 @@ bool ppu_checkOverscan(Ppu* ppu);
 void ppu_handleVblank(Ppu* ppu);
 void ppu_runLine(Ppu* ppu, int line);
 uint8_t ppu_read(Ppu* ppu, uint8_t adr);
+uint8_t ppu_read_seen(Ppu* ppu, uint8_t adr, int m7a, int m7b, bool even);
 void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val);
 /* A general DMA into the PPU's data ports, without ppu_write's dispatch:
  * ppu_dma_ports says whether the four B-bus targets of a transfer (bAdr plus

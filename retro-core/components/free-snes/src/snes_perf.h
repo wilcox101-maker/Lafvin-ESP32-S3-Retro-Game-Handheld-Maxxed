@@ -16,9 +16,11 @@
 
 #ifdef SNESSPEED /* LAFVIN kit: only the lines of the picture and the SA-1, for main/snes_speedtest.h */
 #include <xtensa/hal.h>
-extern unsigned snes_speed_clocks[5];
+extern unsigned snes_speed_clocks[8];
 #define snes_perf_ppu snes_speed_clocks[2]
 #define snes_perf_gsu snes_speed_clocks[4] /* the SA-1 */
+#define snes_perf_wait snes_speed_clocks[5] /* for the core that draws, see picture.c */
+#define snes_perf_took snes_speed_clocks[6] /* its work, done by the main core */
 #define SNES_PERF_BEGIN(t)        unsigned t = xthal_get_ccount()
 #define SNES_PERF_END(acc, t)     ((acc) += xthal_get_ccount() - (t))
 #endif

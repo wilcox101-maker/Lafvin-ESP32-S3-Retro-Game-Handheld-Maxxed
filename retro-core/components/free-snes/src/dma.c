@@ -9,6 +9,7 @@
 
 #include "dma.h"
 #include "snes.h"
+#include "picture.h"
 #include "cart.h"
 #include "sa1.h"
 #include "snes_gnw_alloc.h"
@@ -214,10 +215,10 @@ static uint16_t dma_to_ppu(Snes* sn, const uint8_t regs[4], unsigned oi, const u
         buf[k] = pg[aAdr & 0x1fff];
       }
     }
-    if (k) { ppu_dma_write(sn->ppu, regs, oi, buf, k); oi += k; n -= k; }
+    if (k) { pic_dma_write(sn->ppu, regs, oi, buf, k); oi += k; n -= k; }
     if (k < lim) {   /* a page with no host pointer: this byte as before */
       uint8_t v = snes_read(sn, ((uint32_t)aBank << 16) | aAdr);
-      ppu_dma_write(sn->ppu, regs, oi, &v, 1);
+      pic_dma_write(sn->ppu, regs, oi, &v, 1);
       oi++; n--; aAdr += step;
     }
   }

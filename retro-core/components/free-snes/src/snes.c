@@ -13,6 +13,7 @@
 #include "apu.h"
 #include "dma.h"
 #include "ppu.h"
+#include "picture.h"
 #include "cart.h"
 #include "sdd1.h"
 #include "spc7110.h"
@@ -194,7 +195,9 @@ void snes_saveload(Snes *snes, SaveLoadFunc *func, void *ctx) {
   cpu_saveload(snes->cpu, func, ctx);
   apu_saveload(snes->apu, func, ctx);
   dma_saveload(snes->dma, func, ctx);
+  pic_take(snes->ppu);
   ppu_saveload(snes->ppu, func, ctx);
+  pic_overscan = snes->ppu->overscan;
   cart_saveload(snes->cart, func, ctx);
 
   func(ctx, &snes->hPos, offsetof(Snes, openBus) + 1 - offsetof(Snes, hPos));
@@ -223,6 +226,8 @@ void snes_reset(Snes* snes, bool hard) {
   cpu_reset(snes->cpu);
   apu_reset(snes->apu);
   dma_reset(snes->dma);
+  pic_take(snes->ppu);
+  pic_overscan = false;
   ppu_reset(snes->my_ppu);
   ppu_reset(snes->snes_ppu);
   input_reset(snes->input1);
@@ -282,14 +287,14 @@ void snes_handle_pos_stuff(Snes *snes) {
       dma_initHdma(snes->dma);
     } else if (snes->vPos == 225) {
       // ask the ppu if we start vblank now or at vPos 240 (overscan)
-      startingVblank = !ppu_checkOverscan(snes->ppu);
+      startingVblank = !pic_check_overscan(snes->ppu);
     } else if (snes->vPos == 240) {
       // if we are not yet in vblank, we had an overscan frame, set startingVblank
       if (!snes->inVblank) startingVblank = true;
     }
     if (startingVblank) {
       // if we are starting vblank
-      ppu_handleVblank(snes->ppu);
+      pic_vblank(snes->ppu);
       snes->inVblank = true;
       snes->inNmi = !snes->nmiReadEarly;   /* already read and cleared: see $4210 */
       snes->nmiReadEarly = false;
@@ -319,9 +324,7 @@ void snes_handle_pos_stuff(Snes *snes) {
   } else if (snes->hPos == 512) {
     // render the line halfway of the screen for better compatibility
     if (!snes->inVblank && !snes->disableRender) {
-      SNES_PERF_BEGIN(perf_t);
-      ppu_runLine(snes->ppu, snes->vPos);
-      SNES_PERF_END(snes_perf_ppu, perf_t);
+      pic_line(snes->ppu, snes->vPos);
     }
   } else if (snes->hPos == 1024) {
     // start of hblank
@@ -387,12 +390,12 @@ void snes_run_line(Snes *snes) {
     snes->inNmi = false;
     dma_initHdma(snes->dma);
   } else if (snes->vPos == 225) {
-    startingVblank = !ppu_checkOverscan(snes->ppu);
+    startingVblank = !pic_check_overscan(snes->ppu);
   } else if (snes->vPos == 240) {
     if (!snes->inVblank) startingVblank = true;
   }
   if (startingVblank) {
-    ppu_handleVblank(snes->ppu);
+    pic_vblank(snes->ppu);
     snes->inVblank = true;
     snes->inNmi = !snes->nmiReadEarly;   /* already read and cleared: see $4210 */
     snes->nmiReadEarly = false;
@@ -424,9 +427,7 @@ void snes_run_line(Snes *snes) {
 
   /* hPos == 512: the line is rendered halfway across, for compatibility */
   if (!snes->inVblank && !snes->disableRender) {
-    SNES_PERF_BEGIN(perf_t);
-    ppu_runLine(snes->ppu, snes->vPos);
-    SNES_PERF_END(snes_perf_ppu, perf_t);
+    pic_line(snes->ppu, snes->vPos);
   }
 
   /* hPos == 1024: start of hblank */
@@ -477,7 +478,7 @@ void snes_set_region(Snes *snes, bool pal) {
  * An exchange of 4 bytes calls ESP-IDF's __atomic_exchange_4, which locks. */
 #ifdef SNESSPEED /* what the main core loses to the sound: clocks spent waiting, and running it itself */
 #include <xtensa/hal.h>
-unsigned snes_speed_clocks[5];
+unsigned snes_speed_clocks[8];
 #define SPEED_CLOCK(name) unsigned name = xthal_get_ccount()
 #define SPEED_ADD(i, clocks) snes_speed_clocks[i] += (clocks)
 #else
@@ -549,7 +550,10 @@ bool snes_helpApu(Snes* snes) {
   if (n > 128) n = 128;
   if (n > 0) {
     atomic_fetch_sub_explicit(&apu_pending, n, memory_order_relaxed);
+    SPEED_CLOCK(start);
     apu_run(snes->apu, n);
+    SPEED_CLOCK(done);
+    SPEED_ADD(7, done - start);
   }
   atomic_store_explicit(&apu_lock, 0, memory_order_release);
   return n > 0;
@@ -557,7 +561,7 @@ bool snes_helpApu(Snes* snes) {
 
 uint8_t snes_readBBus(Snes* snes, uint8_t adr) {
   if(adr < 0x40) {
-    return ppu_read(snes->ppu, adr);
+    return pic_read(snes->ppu, adr);
   }
   if(adr < 0x80) {
     if (snes->apu == NULL)
@@ -584,7 +588,7 @@ uint8_t snes_readBBus(Snes* snes, uint8_t adr) {
 
 void snes_writeBBus(Snes* snes, uint8_t adr, uint8_t val) {
   if(adr < 0x40) {
-    ppu_write(snes->ppu, adr, val);
+    pic_write(snes->ppu, adr, val);
     return;
   }
   if(adr < 0x80) {
@@ -654,7 +658,7 @@ static uint8_t snes_readReg(Snes* snes, uint16_t adr) {
        * Final Fantasy VI's event "play song" waits exactly like that and hung
        * on a black screen. The read lands ~8 dots per cycle after the start. */
       if (!nmi && !snes->inVblank &&
-          snes->vPos + 1 == ((snes->ppu && snes->ppu->overscan) ? 240 : 225)) {
+          snes->vPos + 1 == (pic_overscan ? 240 : 225)) {
         const int read_at = snes->hPos + (snes->cpu->cyclesUsed ? (snes->cpu->cyclesUsed - 1) * 8 : 0);
         if (read_at >= 1364) { nmi = true; snes->nmiReadEarly = true; }
       }
@@ -752,7 +756,7 @@ static void snes_writeReg(Snes* snes, uint16_t adr, uint8_t val) {
     case 0x4201: {
       if(!(val & 0x80) && snes->ppuLatch) {
         // latch the ppu
-        ppu_read(snes->ppu, 0x37);
+        pic_read(snes->ppu, 0x37);
       }
       snes->ppuLatch = val & 0x80;
       break;

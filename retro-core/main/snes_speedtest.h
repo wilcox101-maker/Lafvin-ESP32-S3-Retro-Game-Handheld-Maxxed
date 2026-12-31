@@ -3,10 +3,12 @@
 //
 // In the first minute the emulator's code changes place every second between the flash and the PSRAM (fast_code.h), so
 // that both are measured in the same scenes; after that it stays in the PSRAM. Every ten seconds a line per place:
-//   SNESSPEED <place> frames <n> drawn <us> hidden <us> worst <us> late <n> wait <us> sound <us> lines <us> screen <us> sa1 <us> code <n> flash <n> psram <n>
+//   SNESSPEED <place> frames <n> drawn <us> hidden <us> worst <us> late <n> wait <us> sound <us> lines <us> screen <us> sa1 <us> for <us> took <us> helper <us> pictures <n> code <n> flash <n> psram <n>
 // drawn and hidden are the work of a frame, late counts frames that ended with the sound run dry. wait is the main core
-// standing still for the second one, sound its own share of the sound processor, lines the making of the picture and
-// screen the handing over to the screen's task, sa1 the second processor some games have, all per frame. The last three
+// standing still for the second one's sound, sound its own share of the sound processor, lines the making of the picture
+// (on either core, with the time other tasks took from it) and screen the handing over to the screen's task, sa1 the
+// second processor some games have, for the main core standing still for the drawing, took its own share of that, helper
+// the second core's share of the sound, all per frame. pictures is how many of the frames had one. The last three
 // are what the caches had to fetch per frame, for both cores: instructions, data from the flash, data from the PSRAM.
 // Then where the main core's clocks go inside snes_core_frame, in thousands per frame, by the chip's own counters
 // (ESP-IDF's perfmon, xt_perf_consts.h; one of them after another, four frames each, interrupts left out):
@@ -25,7 +27,7 @@
 #define SPEED_COUNTER(name) 0
 #endif
 
-extern unsigned snes_speed_clocks[5]; // wait, sound, lines, screen, sa1 (free-snes/src/snes.c)
+extern unsigned snes_speed_clocks[8]; // wait, sound, lines, screen, sa1, for, took, helper (free-snes/src/snes.c)
 
 #ifdef CONFIG_IDF_TARGET_ESP32S3
 static const struct { const char *name; uint16_t select, mask; } core_events[] = {
@@ -79,11 +81,11 @@ static void speedtest_core(bool start, bool drawn)
 static void speedtest_frame(bool drawn, int work, int frameTime)
 {
     static struct {
-        int64_t time[2], clocks[5], code, flash, psram;
+        int64_t time[2], clocks[8], code, flash, psram;
         int count[2], worst, late;
     } places[2];
     static int frame, place = 1, queued;
-    static uint32_t clocks[5], code, flash, psram;
+    static uint32_t clocks[8], code, flash, psram;
 
     uint32_t newCode = SPEED_COUNTER(IBUS_ACS_MISS), newFlash = SPEED_COUNTER(DBUS_ACS_FLASH_MISS);
     uint32_t newPsram = SPEED_COUNTER(DBUS_ACS_SPIRAM_MISS);
@@ -93,7 +95,7 @@ static void speedtest_frame(bool drawn, int work, int frameTime)
         places[place].time[drawn] += work;
         places[place].count[drawn]++;
         places[place].worst = RG_MAX(places[place].worst, work);
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 8; i++)
             places[place].clocks[i] += snes_speed_clocks[i] - clocks[i];
         places[place].code += newCode - code;
         places[place].flash += newFlash - flash;
@@ -114,12 +116,13 @@ static void speedtest_frame(bool drawn, int work, int frameTime)
             int n = places[i].count[0] + places[i].count[1];
             if (!n)
                 continue;
-            printf("SNESSPEED %s frames %d drawn %d hidden %d worst %d late %d wait %d sound %d lines %d screen %d sa1 %d code %d flash %d psram %d\n",
+            printf("SNESSPEED %s frames %d drawn %d hidden %d worst %d late %d wait %d sound %d lines %d screen %d sa1 %d for %d took %d helper %d pictures %d code %d flash %d psram %d\n",
                    i ? "psram" : "flash", n, (int)(places[i].time[1] / RG_MAX(places[i].count[1], 1)),
                    (int)(places[i].time[0] / RG_MAX(places[i].count[0], 1)), places[i].worst, places[i].late,
                    (int)(places[i].clocks[0] / 240 / n), (int)(places[i].clocks[1] / 240 / n),
                    (int)(places[i].clocks[2] / 240 / n), (int)(places[i].clocks[3] / 240 / n),
-                   (int)(places[i].clocks[4] / 240 / n),
+                   (int)(places[i].clocks[4] / 240 / n), (int)(places[i].clocks[5] / 240 / n),
+                   (int)(places[i].clocks[6] / 240 / n), (int)(places[i].clocks[7] / 240 / n), places[i].count[1],
                    (int)(places[i].code / n), (int)(places[i].flash / n), (int)(places[i].psram / n));
         }
         memset(places, 0, sizeof(places));
