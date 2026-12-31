@@ -576,7 +576,10 @@ static void wrap_words(char *out, size_t size, const char *text, int width, uint
 
 // Draws a system's full name in the space given. It takes the first of these that shows every letter: the user's
 // font at double height (if big), the user's font, then smaller fonts; long names break at their spaces.
+// If none does, the smallest gets one line that ends in "..", never a second line that the next row covers.
+// NAME_CENTRED puts it in the middle of the height.
 // Returns the height used. With C_NONE as the shadow colour there is no shadow.
+#define NAME_CENTRED (1 << 16)
 static int draw_name(int x, int y, int width, int height, const char *name, rg_color_t color, rg_color_t shadow,
                      rg_color_t back, bool big, uint32_t align)
 {
@@ -595,8 +598,24 @@ static int draw_name(int x, int y, int width, int height, const char *name, rg_c
             lines += *ptr == '\n';
         const bool fits = lines * line <= height &&
                           rg_gui_draw_text(0, 0, 0, text, 0, 0, flags | RG_TEXT_DUMMY_DRAW).width <= width;
+        if (!fits && i == (int)RG_COUNT(smaller))
+        {
+            lines = 1;
+            snprintf(text, sizeof(text) - 2, "%s", name);
+            for (size_t len = strlen(text); len > 0; len--)
+            {
+                if ((text[len] & 0xC0) == 0x80)
+                    continue; // the middle of a letter
+                strcpy(text + len, "..");
+                if (rg_gui_draw_text(0, 0, 0, text, 0, 0, RG_TEXT_DUMMY_DRAW).width <= width)
+                    break;
+            }
+        }
         if (fits || i == (int)RG_COUNT(smaller))
         {
+            if (align & NAME_CENTRED)
+                y += RG_MAX(height - lines * line, 0) / 2;
+            align &= ~NAME_CENTRED;
             if (shadow != C_NONE)
                 rg_gui_draw_text(x + 1, y + 1, width, text, shadow, back, flags | align);
             used = rg_gui_draw_text(x, y, width, text, color, back, flags | align).height;
@@ -1106,7 +1125,7 @@ static void draw_systems(tab_t *current)
             if (terminal)
                 term_text(x, y + (step - line) / 2, text, ink, back);
             else
-                draw_name(x + pad, y + RG_MAX(step - line, 0) / 2, w - pad - 2, RG_MIN(line, step), text, ink, C_NONE, back, false, 0);
+                draw_name(x + pad, y, w - pad - 2, step, text, ink, C_NONE, back, false, NAME_CENTRED);
         }
     }
 

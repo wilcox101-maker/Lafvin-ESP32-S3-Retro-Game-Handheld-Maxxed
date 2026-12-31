@@ -423,7 +423,15 @@ static size_t get_glyph(uint32_t *output, const rg_font_t *font, int points, int
                 output[yOffset + y] = row;
             }
             // Vertical stretching
-            if (points != font->height)
+            if (points == 12 && font->height == 8)
+            {
+                // Four of the eight rows are drawn twice. These are the ones between the strokes that lie flat (top,
+                // top of the small letters, baseline), so every flat stroke stays one pixel thick in every letter.
+                static const uint8_t rows[12] = {0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6, 7};
+                for (int y = points - 1; y >= 0; y--)
+                    output[y] = output[rows[y]];
+            }
+            else if (points != font->height)
             {
                 float scale = (float)points / font->height;
                 for (int y = points - 1; y >= 0; y--)
@@ -890,12 +898,13 @@ static rg_rect_t draw_dialog(const char *title, const rg_gui_option_t *options, 
 
     int list_top_i = 0;
     int list_end_i = 0;
+    const int list_bottom = box_y + box_height - box_padding; // the border is drawn over what is below this
 
     // Find top of page that contains selection
     for (int yy = y, i = 0; i <= sel && i < options_count; i++)
     {
         yy += row_height[i];
-        if (yy >= box_y + box_height)
+        if (yy > list_bottom)
         {
             if (sel < i)
                 break;
@@ -922,7 +931,7 @@ static rg_rect_t draw_dialog(const char *title, const rg_gui_option_t *options, 
         fg = highlight ? gui.style.box_background : color;
         bg = highlight ? (gui.style.item_highlight != C_NONE ? gui.style.item_highlight : color) : gui.style.box_background;
 
-        if (y + row_height[i] >= box_y + box_height)
+        if (y + row_height[i] > list_bottom && i > list_top_i)
             break;
 
         list_end_i = i;
