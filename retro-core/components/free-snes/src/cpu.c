@@ -228,6 +228,7 @@ void cpu_reset(Cpu* cpu) {
 }
 
 void cpu_saveload(Cpu *cpu, SaveLoadFunc *func, void *ctx) {
+  SAVED_BYTES(offsetof(Cpu, cyclesUsed) - offsetof(Cpu, a), 34);
   func(ctx, &cpu->a, offsetof(Cpu, cyclesUsed) - offsetof(Cpu, a));
   cpu->spBreakpoint = 0x0;
 }

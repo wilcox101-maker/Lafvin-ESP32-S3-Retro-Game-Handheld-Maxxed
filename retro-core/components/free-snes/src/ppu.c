@@ -305,6 +305,7 @@ void ppu_saveload(Ppu *ppu, SaveLoadFunc *func, void *ctx) {
    * the struct. Emit the identical byte stream — VRAM first, then everything
    * from vramPointer on — so savestates stay compatible with the PC build. */
   func(ctx, ppu->vram, 0x8000 * sizeof(uint16_t));
+  SAVED_BYTES(offsetof(Ppu, pixelbuffer_placeholder) - offsetof(Ppu, vramPointer), 1769);
   func(ctx, &ppu->vramPointer,
        offsetof(Ppu, pixelbuffer_placeholder) - offsetof(Ppu, vramPointer));
 

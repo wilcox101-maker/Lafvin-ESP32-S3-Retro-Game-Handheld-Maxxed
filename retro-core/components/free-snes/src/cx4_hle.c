@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "cx4_hle.h"
+#include "saveload.h"
 
 /* Angle constants. The rotation group and the arctangent command each use
  * their own published decimal for pi; both are load-bearing for bit-exact
@@ -891,4 +892,5 @@ Cx4* cx4_alloc(void) {
   Cx4 *c = (Cx4*)ahb_calloc(1, sizeof(Cx4));
   return c ? c : (Cx4*)ram_calloc(1, sizeof(Cx4));
 }
+SAVED_BYTES(sizeof(Cx4), 8196);
 uint32_t cx4_size(void) { return (uint32_t)sizeof(Cx4); }

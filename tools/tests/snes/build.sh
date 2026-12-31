@@ -14,9 +14,9 @@ rm -f "$O/libsnes.a"; ar rcs "$O/libsnes.a" "$O"/o/*.o && gcc $F check.c "$O/lib
 gcc $F -DPIC_LIST_WORDS=256 check.c $S/src/picture.c "$O/libsnes.a" -lm -pthread -o "$O/check-short"
 
 # The sound chip in batches against one sample at a time: see dsp.c
-for n in 32 1; do gcc $F -DDSP_BATCH=$n dsp.c $S/src/dsp.c $S/src/apu.c $S/src/spc.c "$O/libsnes.a" -lm -pthread -o "$O/dsp$n" && "$O/dsp$n" > "$O/dsp$n.txt"; done
+for n in 32 1; do gcc $F -DDSP_BATCH=$n dsp.c $S/src/dsp.c $S/src/apu.c $S/src/spc.c "$O/libsnes.a" -lm -pthread -o "$O/dsp$n" && "$O/dsp$n" > "$O/dsp$n.txt" || exit 1; done
 cmp "$O/dsp32.txt" "$O/dsp1.txt" && echo "sound in batches: the same, $(sort -u -k2 "$O/dsp1.txt" | wc -l) random tunes"
 
 # The sound program's waiting loops skipped against run: see spc.c
-for n in 1 0; do gcc $F -DAPU_IDLE_SKIP=$n spc.c $S/src/dsp.c $S/src/spc.c "$O/libsnes.a" -lm -pthread -o "$O/spc$n" && "$O/spc$n" > "$O/spc$n.txt" 2> "$O/spc$n.count"; done
+for n in 1 0; do gcc $F -DAPU_IDLE_SKIP=$n spc.c $S/src/dsp.c $S/src/spc.c "$O/libsnes.a" -lm -pthread -o "$O/spc$n" && "$O/spc$n" > "$O/spc$n.txt" 2> "$O/spc$n.count" || exit 1; done
 cmp "$O/spc1.txt" "$O/spc0.txt" && echo "waiting loops skipped: the same, $(sort -u -k2 "$O/spc0.txt" | wc -l) random programs, $(cat "$O/spc1.count") instructions instead of $(cat "$O/spc0.count")"

@@ -115,6 +115,7 @@ void apu_reset(Apu* apu) {
 void apu_saveload(Apu *apu, SaveLoadFunc *func, void *ctx) {
   apu_timers_sync(apu);                 /* a save writes the timers as of now */
   dsp_flush(apu->dsp);                  /* before the RAM: the echo is in it */
+  SAVED_BYTES(offsetof(Apu, pad) + sizeof(apu->pad) - offsetof(Apu, ram), 65576);
   func(ctx, apu->ram, offsetof(Apu, pad) + sizeof(apu->pad) - offsetof(Apu, ram));
   apu_epoch++;
   apu_timer_sync = apu->cycles;         /* a load: the loaded timers are as of its cycles */
