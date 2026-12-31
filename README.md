@@ -48,7 +48,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-31. "No result yet" means built
 | Recovery page: firmware from the card, settings backup | Reset of the settings only | Yes, hold a button at RESET ([guide](docs/lafvin/recovery.md)) | Settings backup and restore work; putting firmware back from this page is not tried |
 | Shut down that releases the card first | No | Yes ([looks](docs/lafvin/looks.md#shut-down)) | Works |
 | Install an update from the card | No | Yes, MENU in the launcher | Works |
-| Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases | It reaches GitHub; an update this way is not tried yet |
+| Check for updates over Wi-Fi | Lists Retro-Go's releases | Lists this repository's releases | Works: 1.0.20 beta was downloaded, checked, installed and started again. A step to a newer version is not tried yet |
 | Status light on the dev board's RGB LED | No: it only switches a plain LED pin | Yes, Options > LED options | Works |
 | Cover pictures | Shown if on the card | The same, plus a PC tool that finds them ([guide](docs/lafvin/covers.md)) | Works |
 | Screen link | 40 MHz | 40 MHz, or 80 MHz from MENU > Bench | 80 MHz gives a clean picture on this kit |
