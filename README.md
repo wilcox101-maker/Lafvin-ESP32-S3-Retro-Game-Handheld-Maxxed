@@ -6,10 +6,10 @@ N16R8 dev board on LAFVIN's game hub, with a 2.4" 320x240 screen, TF card, speak
 ![The Neon grid look: a game list over an 80s sunset, and the Options box in the same colours](docs/lafvin/images/neon-grid.png)
 
 **[Download ReMaxxed v1.0.21 beta](https://github.com/wilcox101-maker/Lafvin-ESP32-S3-Retro-Game-Handheld-Maxxed/releases/tag/v1.0.21-beta)**
-· [Install it](#install) · [What it plays](#what-it-plays) · [Extra apps](https://benchtested.dev/lafvin/)
+· [Install it](#install) · [Testers wanted](docs/lafvin/testing.md) · [What it plays](#what-it-plays) · [Extra apps](https://benchtested.dev/lafvin/)
 
 - **It is a beta, tried on one kit.** Each table below says what ran there. "No result yet" means that it is built and nobody has
-  reported it from hardware.
+  reported it from hardware. **Do you own this kit? [Please test it](docs/lafvin/testing.md):** 30 minutes, and going back is covered.
 - **No games and no BIOS files are included**, and none will be. You bring your own.
 - **Free of charge only.** Do not sell this firmware, or a device with it installed ([why](#licence-and-credits)).
 - It is a fork of [Retro-Go](https://github.com/ducalex/retro-go) by ducalex, which is also what the kit ships with. The launcher and

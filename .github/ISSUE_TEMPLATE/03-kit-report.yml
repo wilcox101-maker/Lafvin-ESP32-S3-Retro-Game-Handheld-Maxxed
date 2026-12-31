@@ -1,0 +1,51 @@
+name: Kit report
+description: Tell us how ReMaxxed runs on your LAFVIN Retro Game Kit, good or bad
+title: "[Kit report]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. "It all worked" is a useful report too.
+        Please don't attach games, BIOS files, your stock backup, `retro-go/config` or `settings-backup.bin`: the last two can hold your Wi-Fi password.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: MENU > About
+      placeholder: 1.0.21 beta
+    validations:
+      required: true
+  - type: input
+    id: kit
+    attributes:
+      label: Your kit
+      description: Where and when you bought it, and anything you changed on it
+  - type: input
+    id: card
+    attributes:
+      label: TF card
+      description: Make and size, or "the one from the kit"
+  - type: checkboxes
+    id: quick
+    attributes:
+      label: Quick test
+      description: Tick what worked
+      options:
+        - label: It starts and shows the list of systems
+        - label: The picture is clean
+        - label: All ten buttons work
+        - label: Sound without crackling
+        - label: A game starts, saves and loads again
+        - label: Sleep, and MENU wakes it
+        - label: Shut down, and RESET starts it again
+        - label: Going back to the stock firmware
+  - type: textarea
+    id: more
+    attributes:
+      label: What else did you try?
+      description: System or feature, and how it went
+  - type: textarea
+    id: fault
+    attributes:
+      label: What went wrong?
+      description: What you pressed just before it, whether it happens again, a photo, and `crash.log` from the top folder of the card if there is one
