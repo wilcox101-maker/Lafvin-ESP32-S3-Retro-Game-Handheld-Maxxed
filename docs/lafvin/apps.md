@@ -8,7 +8,7 @@ its own licence and source. The kit downloads one only when you choose it, and y
 What there is: [benchtested.dev/lafvin](https://benchtested.dev/lafvin/). To offer an app of your own, see
 [Submit an app](submit-an-app.md).
 
-The entries in the pictures are made up. The list holds no games and no BIOS files, and it never will.
+The pictures come from the launcher on a PC, with the list of 31 December 2026. The list holds no games and no BIOS files, and it never will.
 
 **State:** works on the kit: five apps were installed, updated, opened and left again over Wi-Fi (2026-12-30 and 31). Removing
 one has no result yet.
