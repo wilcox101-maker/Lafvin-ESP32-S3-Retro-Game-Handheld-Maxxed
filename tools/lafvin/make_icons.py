@@ -37,6 +37,7 @@ FONT57 = {  # 5 wide, 7 high
     "V": ["10001", "10001", "10001", "10001", "01010", "01010", "00100"],
     "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
     "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
     "6": ["01110", "10000", "10000", "11110", "10001", "10001", "01110"],
     "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
@@ -163,6 +164,18 @@ def logo_quake():
         d.line([(x, 27), (x, 32)], fill=(60, 40, 20), width=2)
         d.ellipse([x - 2, 21, x + 2, 27], fill=(250, 130, 30))
         d.rectangle([x, 23, x, 25], fill=(255, 230, 120))
+    return im
+
+
+def logo_zx():
+    im, d = card("ZX", (40, 40, 48), "8 BIT", "1982")
+    d.rectangle([12, 11, 33, 25], fill=(70, 70, 76))                     # a television with blocks of colour
+    for i, c in enumerate([(0, 0, 215), (215, 0, 0), (215, 0, 215), (0, 215, 0), (0, 215, 215), (215, 215, 0)]):
+        d.rectangle([14 + i * 3, 13, 16 + i * 3, 23], fill=c)
+    d.rectangle([4, 28, 41, 38], fill=(24, 24, 28), outline=(90, 90, 98))  # the black case and its grey keys
+    for row in range(3):
+        for x in range(7 + row % 2, 38, 3):
+            d.rectangle([x, 30 + row * 3, x + 1, 31 + row * 3], fill=(150, 156, 166))
     return im
 
 
@@ -398,6 +411,8 @@ if __name__ == "__main__":
     save(banner("PINBALL"), "banner_pin.png")
     save(banner("TYRIAN"), "banner_tyrian.png")
     save(banner("MSX"), "banner_msx.png")
+    save(logo_zx(), "logo_zx.png")
+    save(banner("ZX SPECTRUM"), "banner_zx.png")
     save(logo_c64(), "logo_c64.png")
     save(banner("COMMODORE 64"), "banner_c64.png")
     save(background("arc"), "background_arc.png")

@@ -89,6 +89,7 @@ static const struct {const char *name; tab_group_t group;} tab_groups[] = {
     {"upb",      GROUP_PINBALL},
     {"c64",      GROUP_COMPUTERS},
     {"msx",      GROUP_COMPUTERS},
+    {"zx",       GROUP_COMPUTERS},
     {"doom",     GROUP_PORTS},
     {"quake",    GROUP_PORTS},
     {"tyrian",   GROUP_PORTS},

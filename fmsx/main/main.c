@@ -11,6 +11,8 @@
 #define SAMPLES_MAX       (AUDIO_SAMPLE_RATE / 50 + 32)
 #define BIOS_FOLDER       RG_BASE_PATH_BIOS "/msx"
 
+void zx_main(void);
+
 static rg_app_t *app;
 static rg_surface_t *updates[2];
 static rg_surface_t *currentUpdate;
@@ -471,6 +473,8 @@ void app_main(void)
     };
 
     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
+    if (strcmp(app->configNs, "zx") == 0)
+        zx_main(); // main_zx.c. Does not return
 #ifdef MSXTEST
     selftest_take_memory();
 #endif

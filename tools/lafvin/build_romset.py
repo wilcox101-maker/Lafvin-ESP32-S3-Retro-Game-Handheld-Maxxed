@@ -30,6 +30,7 @@ SYSTEMS = {
     "pce": ("pce", ("pce",)),
     "lynx": ("lnx", ("lnx",)), "lnx": ("lnx", ("lnx",)),
     "msx": ("msx", ("rom", "mx1", "mx2", "dsk")),
+    "zxspectrum": ("zx", ("z80", "sna", "tap", "tzx")), "zx": ("zx", ("z80", "sna", "tap", "tzx")),
     "doom": ("doom", ("wad",)),
     "commodore - 64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64", "nib")),
     "c64": ("c64", ("d64", "prg", "t64", "tap", "crt", "g64", "x64", "nib")),
@@ -51,6 +52,7 @@ c64   needs your own ROM files in retro-go/bios/c64 (docs/lafvin/c64.md); not co
       Cartridges (.crt): only the kinds in prboom-go/components/frodo-lite/Cartridge.cpp.
       .nib disks are turned into .d64 or .g64 (nib2disk.py)
 msx   needs MSX.ROM, MSX2.ROM, MSX2EXT.ROM in retro-go/bios/msx (fmsx/main/main.c); copied if found
+zx    needs 48.rom, and 128.rom for 128K games, in retro-go/bios/zx (docs/lafvin/zx.md); not copied by this tool
 col   needs coleco.rom (8192 bytes) in retro-go/bios (retro-core/main/main_sms.c); copied if found
 other size above zero and below 4 MB
 """
