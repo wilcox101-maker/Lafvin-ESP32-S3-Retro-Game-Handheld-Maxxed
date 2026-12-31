@@ -2,6 +2,7 @@
 #include "src/snes.h"
 #include "src/idle_skip.h"
 #include "src/spin_skip.h"
+#include "src/picture.h"
 #include "snes_core.h"
 
 #define STATE_MAGIC 0x3153464C // "LFS1"
@@ -26,7 +27,7 @@ const char *snes_core_start(uint8_t *rom, size_t size)
     uint8_t *ram = calloc(1, 0x20000);
     g_ppu_vram = snes_core_fast_memory(0x10000); // First, while there is a large piece of it
     snes = ram && g_ppu_vram ? snes_init(ram) : NULL;
-    if (!snes || !snes->cpu || !snes->apu || !snes->ppu || !snes->cart)
+    if (!snes || !snes->cpu || !snes->apu || !snes->ppu || !snes->cart || !pic_init())
         return "Not enough memory.";
     idle_alloc();
     if (!snes_loadRom(snes, rom, size))
@@ -51,9 +52,9 @@ void snes_core_reset(bool hard)
 void snes_core_frame(uint16_t *picture, int buttons, bool draw)
 {
     snes->input1->currentState = buttons;
-    g_ppu_skip_render = !draw;
-    PpuBeginDrawing(snes->ppu, (uint8_t *)picture, SNES_CORE_WIDTH * 2, 0);
+    pic_begin(snes->ppu, draw ? picture : NULL);
     run_frame(snes);
+    pic_end(snes->ppu); // For a frame without a vertical blank, if there is one
 }
 
 void snes_core_sound(int16_t *stereo, int samples)
@@ -69,6 +70,26 @@ void snes_core_set_helper(void (*wake)(void))
 bool snes_core_help(void)
 {
     return snes_helpApu(snes);
+}
+
+void snes_core_set_drawer(void (*wake)(void), void (*finished)(uint16_t *picture))
+{
+    pic_set_helper(wake, finished);
+}
+
+bool snes_core_draw(void)
+{
+    return pic_help(snes->ppu);
+}
+
+int snes_core_unfinished(void)
+{
+    return pic_unfinished();
+}
+
+void snes_core_finish(void)
+{
+    pic_take(snes->ppu);
 }
 
 typedef struct

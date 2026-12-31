@@ -131,6 +131,8 @@ Systems with more buttons than the kit:
 | Lynx | `lnx` | `.lnx .zip` | No result yet |
 | Commodore 64 | `c64` | `.d64 .prg .t64 .tap .crt .g64 .x64` | A Frogger cartridge at full speed ([guide](docs/lafvin/c64.md)) |
 | MSX, MSX2 | `msx` | `.rom .mx1 .mx2 .dsk` | Works |
+| ZX Spectrum 48K, 128K (from 1.0.22) | `zx` | `.z80 .sna .tap .tzx` | Works at full speed, with saving ([guide](docs/lafvin/zx.md)) |
+| VIC-20 (from 1.0.22) | `vic20` | `.prg .d64 .tap .t64 .a0 .b0 .20 .40 .60 .70` | Works at full speed, with saving ([guide](docs/lafvin/vic20.md)) |
 | Arcade, 53 games | `arc` | `.zip` with the MAME name | Pac-Man, Ms. Pac-Man, Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond and Minefield work; most others have no result yet ([all games](docs/lafvin/arcade.md#games)) |
 | PICO-8 | `pico8` | `.p8 .p8.png` | Celeste and X-Wing vs. Tie Fighter play with sound ([guide](docs/lafvin/pico8.md)) |
 
@@ -232,6 +234,8 @@ They belong to their makers and are not included. Names are for the folder `retr
 | ColecoVision | `coleco.rom` (8,192 bytes) | Yes |
 | MSX | `msx/MSX2.ROM` and `msx/MSX2EXT.ROM`, or `msx/MSX.ROM` | Yes. The free C-BIOS works too, for cartridges only (`cbios_main_msx2.rom`, `cbios_sub.rom`, `cbios_logo_msx2.rom`) |
 | MSX disks | `msx/DISK.ROM` | For `.dsk` files |
+| ZX Spectrum | `zx/48.rom`, and `zx/128.rom` for 128K games | Yes |
+| VIC-20 | `vic20/basic.rom`, `vic20/kernal.rom`, `vic20/chars.rom` | Yes |
 | Commodore 64 | `c64/`: kernal, basic and char, found by a word in the name and the size ([list](docs/lafvin/c64.md#what-to-put-on-the-card)) | Yes. The free Open ROMs work for many games |
 | Commodore 64 drive | `c64/`: 1541 (16,384 bytes) | Only for Exact drive and `.g64` disks |
 | Famicom Disk System | `fds_bios.bin` | For `.fds` files |
@@ -383,7 +387,7 @@ release as `LICENCES.txt`.
 | Pinball | Andrey Muzychenko's Space Cadet decompilation |
 | PICO-8 | femto8 by benbaker76 |
 | Arcade | written for this project, following [MAME](https://github.com/mamedev/mame)'s drivers |
-| MSX, Ultimate Pinball player, LAFVIN board build | written for this project |
+| MSX, ZX Spectrum, VIC-20, Ultimate Pinball player, LAFVIN board build | written for this project |
 | MP3 and JPEG decoding | lieff's minimp3, ChaN's TJpgDec |
 
 The [guides](docs/lafvin) give each source and licence. Console and game names are their owners' trademarks and only say what the firmware works with.

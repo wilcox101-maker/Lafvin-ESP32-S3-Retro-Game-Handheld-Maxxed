@@ -38,6 +38,8 @@ Bluetooth controller, which comes as a compiled library without source.
 | | PICO-8: femto8, with Lua 5.2 and Lexaloffle's cart unpacking | MIT, one file zlib-style | `femto8/LICENSE`, `lua/lua.h`, `lexaloffle/*.c` |
 | | its palette and font | CC0 | PICO-8's FAQ, lexaloffle.com |
 | fmsx | MSX and MSX2: this project's own | GPL-2.0 | `fmsx/components/msx/README.md` |
+| | ZX Spectrum: this project's own. Its ROMs are not included | GPL-2.0 | `fmsx/components/zx/README.md` |
+| | VIC-20: this project's own; its colours and seven points of a sound curve are VICE's (GPL-2.0-or-later). Its ROMs are not included | GPL-2.0 | `fmsx/components/vic20/README.md` |
 | gbsp | GBA: gpSP, with its open BIOS | GPL-2.0-or-later | file headers, `bios/README.md` |
 | | ARM to Xtensa translator | GPL-2.0 | `xjit/COPYING`, [GBA guide](gba.md#where-it-comes-from) |
 | updater | this project's own | GPL-2.0 | |
