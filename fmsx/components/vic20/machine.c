@@ -398,7 +398,7 @@ static void set_standard(int standard)
     vic.line_cycles = standard == VIC_NTSC ? 65 : 71;
     vic.lines = standard == VIC_NTSC ? 261 : 312;
     vic.left = standard == VIC_NTSC ? 0 : 28; // The KERNAL's picture is then near the middle; multiples of 4
-    vic.top = standard == VIC_NTSC ? 21 : 48;
+    video_window(true);
 }
 
 void vic_run_frame(uint8_t *pixels)
@@ -423,6 +423,7 @@ void vic_run_frame(uint8_t *pixels)
         if (!v->t2_armed && v->t2_start < -0x10000)
             v->t2_start += 0x10000; // It counts on, but nobody waits for it
     }
+    video_window(false);
     vic.pixels = NULL;
 }
 

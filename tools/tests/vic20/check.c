@@ -7,7 +7,7 @@
 #include <string.h>
 #include "internal.h"
 
-static uint8_t pixels[VIC_WIDTH * VIC_HEIGHT] __attribute__((aligned(4)));
+static uint8_t pixels[VIC_WIDTH * VIC_TALL] __attribute__((aligned(4)));
 static int failed, passed;
 #define CHECK(ok, ...) do { if (ok) passed++; else failed++, printf("FAIL line %d: ", __LINE__), printf(__VA_ARGS__), printf("\n"); } while (0)
 #define M vic.mem
@@ -307,6 +307,32 @@ static void check_picture(void)
     memcpy(copy, pixels, sizeof(copy));
     vic_run_frame(NULL), vic_run_frame(NULL), frames(1);
     CHECK(!memcmp(copy, pixels, sizeof(copy)), "leaving pictures out changes the next one");
+}
+
+// 31 rows, as in Bomb Jack Revisited: all of them show, and a short change of the rows doesn't move the picture
+static void check_tall(void)
+{
+    screen_setup(VIC_PAL, 22 | 0x80, 31 << 1, 0x1B);
+    frames(2);
+    CHECK(vic_height() == VIC_HEIGHT, "it starts with %d lines", vic_height());
+    C.video.regs[1] = 27;
+    memset(M + 0x1E00, 1, 512), memset(M + 0x9600, 6, 512);
+    memset(M + 0x1C00, 1, 512);
+    memset(chars, 0, sizeof(chars));
+    vic_set_rom(VIC_ROM_CHARS, chars, sizeof(chars));
+    frames(20);
+    CHECK(vic_height() == VIC_TALL, "31 rows give %d lines", vic_height());
+    int first = 0, last = 0;
+    for (int y = 0; y < VIC_TALL; y++)
+        if (at(100, y) == 1)
+            last = y, first = first ? first : y;
+    CHECK(last - first == 247 && abs(first - 4) <= 1, "the rows go from line %d to %d", first, last);
+    C.video.regs[3] = 23 << 1, frames(5);
+    CHECK(vic_height() == VIC_TALL, "the height changed at once");
+    C.video.regs[3] = 31 << 1, frames(1), C.video.regs[3] = 23 << 1, frames(9);
+    CHECK(vic_height() == VIC_TALL, "the height changed too early");
+    frames(20);
+    CHECK(vic_height() == VIC_HEIGHT, "it stays at %d lines", vic_height());
 }
 
 static void check_raster(void) // Waits for a line, changes the border, waits for another
@@ -616,6 +642,7 @@ int main(int argc, char **argv)
     check_keys();
     check_picture();
     check_raster();
+    check_tall();
     check_sound();
     check_memory();
     check_carts();

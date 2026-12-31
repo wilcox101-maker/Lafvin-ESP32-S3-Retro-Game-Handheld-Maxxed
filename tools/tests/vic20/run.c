@@ -24,20 +24,20 @@ static uint8_t *slurp(const char *path, size_t *size)
     return data;
 }
 
-static void picture(const char *prefix, int n, const uint8_t *pixels)
+static void picture(const char *prefix, int n, const uint8_t *pixels, int height)
 {
     char path[1000];
     snprintf(path, sizeof(path), "%s%05d.ppm", prefix, n);
     FILE *f = fopen(path, "wb");
-    fprintf(f, "P6 %d %d 255\n", VIC_WIDTH, VIC_HEIGHT);
-    for (int i = 0; i < VIC_WIDTH * VIC_HEIGHT; i++)
+    fprintf(f, "P6 %d %d 255\n", VIC_WIDTH, height);
+    for (int i = 0; i < VIC_WIDTH * height; i++)
         fwrite(vic_colours[pixels[i]], 3, 1, f);
     fclose(f);
 }
 
 int main(int argc, char **argv)
 {
-    static uint8_t pixels[VIC_WIDTH * VIC_HEIGHT] __attribute__((aligned(4)));
+    static uint8_t pixels[VIC_WIDTH * VIC_TALL] __attribute__((aligned(4)));
     static const char *names[] = {"basic.rom", "kernal.rom", "chars.rom"};
     const char *prefix = NULL, *files[8] = {0}, *keys = "", *pads = "";
     int standard = -1, ram = -1, frames = 500, every = 0, count = 0;
@@ -120,6 +120,7 @@ int main(int argc, char **argv)
             if (n >= at && n < at + 25) vic_joystick(bits);
             while (*p == ' ') p++;
         }
+        int height = vic_height();
         vic_run_frame(pixels);
         if (vic_tape_running() != playing)
             printf("frame %d: tape %s\n", n, (playing = !playing) ? "plays" : "stops");
@@ -132,7 +133,7 @@ int main(int argc, char **argv)
         for (size_t i = 0; i < sizeof(pixels); i++)
             hash = (hash ^ pixels[i]) * 0x100000001b3u;
         if (prefix && ((every && n % every == every - 1) || n == frames - 1))
-            picture(prefix, n, pixels);
+            picture(prefix, n, pixels, height);
     }
     printf("%d frames, %d samples, peak %d, picture hash %016llx\n", frames, samples, peak, (unsigned long long)hash);
     if (wav)

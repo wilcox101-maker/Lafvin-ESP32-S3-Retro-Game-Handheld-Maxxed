@@ -18,6 +18,7 @@ static rg_surface_t *updates[2], *currentUpdate;
 
 static const char *SETTING_START = "StartKey";
 static const char *SETTING_B = "BKey";
+static const char *SETTING_STICK = "Joystick";
 static const char *SETTING_MEMORY = "Memory";
 static const char *SETTING_TAPE = "FastTape";
 static const char *SETTING_SHAPE = "Stretched";
@@ -26,7 +27,7 @@ static const struct {const char *name; int8_t ram;} memories[] = {
     {"Auto", -1}, {"None", 0}, {"3 KB", VIC_RAM_3K}, {"8 KB", VIC_RAM_8K}, {"16 KB", VIC_RAM_16K}, {"24 KB", VIC_RAM_24K},
     {"All", VIC_RAM_24K | VIC_RAM_3K},
 };
-static int startKey, bKey, memory, fastTape;
+static int startKey, bKey, stickKeys, memory, fastTape;
 
 #ifdef VICTEST
 #include "vic20_selftest.h"
@@ -60,9 +61,9 @@ static void press(int key)
         vic_key(VIC_KEY_SHIFT, true);
 }
 
-static void keyboard_draw(uint8_t *pixels)
+static void keyboard_draw(uint8_t *pixels, int height)
 {
-    const int cell_w = 19, cell_h = 11, left = (VIC_WIDTH - COLS * cell_w) / 2, top = VIC_HEIGHT - 6 - ROWS * cell_h;
+    const int cell_w = 19, cell_h = 11, left = (VIC_WIDTH - COLS * cell_w) / 2, top = height - 6 - ROWS * cell_h;
     enum {BLACK = 0, WHITE = 1, BLUE = 6, YELLOW = 7};
     for (int y = -2; y < ROWS * cell_h + 1; y++)
         memset(pixels + (top + y) * VIC_WIDTH + left - 1, BLACK, COLS * cell_w + 1);
@@ -125,6 +126,15 @@ static const struct {const char *name; int8_t key;} choices[] = {
     {"J", VIC_KEY(2, 4)}, {"Shift", VIC_KEY_SHIFT}, {"Run/Stop", VIC_KEY_STOP}, {"Up (jump)", -1},
 };
 
+// What the arrows and A stand for: up, down, left, right, fire. For games that only know the keyboard
+#define NOTHING -1
+static const struct {const char *name; int16_t keys[5];} sticks[] = {
+    {"Joystick", {NOTHING, NOTHING, NOTHING, NOTHING, NOTHING}},
+    {"I P Shift", {NOTHING, NOTHING, VIC_KEY(1, 4), VIC_KEY(1, 5), VIC_KEY_SHIFT}},
+    {"WASD Space", {VIC_KEY(1, 1), VIC_KEY(5, 1), VIC_KEY(2, 1), VIC_KEY(2, 2), VIC_KEY_SPACE}},
+    {"Cursor Space", {VIC_KEY_DOWN | WITH_SHIFT, VIC_KEY_DOWN, VIC_KEY_RIGHT | WITH_SHIFT, VIC_KEY_RIGHT, VIC_KEY_SPACE}},
+};
+
 static void game_input(uint32_t joystick)
 {
     static const struct {uint32_t button; uint8_t bit;} map[] = {
@@ -135,13 +145,19 @@ static void game_input(uint32_t joystick)
     for (size_t i = 0; i < RG_COUNT(keys); i++)
     {
         if ((joystick & keys[i].button) && keys[i].key < 0)
-            stick |= VIC_JOY_UP;
+            joystick |= RG_KEY_UP;
         else if (joystick & keys[i].button)
             press(keys[i].key);
     }
     for (size_t i = 0; i < RG_COUNT(map); i++)
-        if (joystick & map[i].button)
+    {
+        if (!(joystick & map[i].button))
+            continue;
+        if (stickKeys == 0)
             stick |= map[i].bit;
+        else if (sticks[stickKeys].keys[i] != NOTHING)
+            press(sticks[stickKeys].keys[i]);
+    }
     vic_joystick(stick);
 }
 
@@ -287,6 +303,15 @@ static rg_gui_event_t button_cb(rg_gui_option_t *option, rg_gui_event_t event)
     return RG_DIALOG_VOID;
 }
 
+static rg_gui_event_t stick_cb(rg_gui_option_t *option, rg_gui_event_t event)
+{
+    int next = step(stickKeys, RG_COUNT(sticks), event);
+    if (next != stickKeys)
+        rg_settings_set_number(NS_FILE, SETTING_STICK, stickKeys = next);
+    strcpy(option->value, sticks[stickKeys].name);
+    return RG_DIALOG_VOID;
+}
+
 static rg_gui_event_t memory_cb(rg_gui_option_t *option, rg_gui_event_t event)
 {
     int next = step(memory, RG_COUNT(memories), event);
@@ -335,6 +360,7 @@ static rg_gui_event_t change_cb(rg_gui_option_t *option, rg_gui_event_t event)
 
 static void options_handler(rg_gui_option_t *dest)
 {
+    *dest++ = (rg_gui_option_t){0, "Arrows and A", "-", RG_DIALOG_FLAG_NORMAL, &stick_cb};
     *dest++ = (rg_gui_option_t){1, "START presses", "-", RG_DIALOG_FLAG_NORMAL, &button_cb};
     *dest++ = (rg_gui_option_t){0, "B presses", "-", RG_DIALOG_FLAG_NORMAL, &button_cb};
     *dest++ = (rg_gui_option_t){0, _("Frame skip"), "-", RG_DIALOG_FLAG_NORMAL, &frame_skip_update_cb};
@@ -365,7 +391,7 @@ void vic20_main(void)
 
     for (int i = 0; i < 2; i++)
     {
-        updates[i] = rg_surface_create(VIC_WIDTH, VIC_HEIGHT, RG_PIXEL_PAL565_BE, MEM_SLOW);
+        updates[i] = rg_surface_create(VIC_WIDTH, VIC_TALL, RG_PIXEL_PAL565_BE, MEM_SLOW);
         for (int c = 0; c < 256; c++)
         {
             const uint8_t *rgb = vic_colours[c & 15];
@@ -384,6 +410,7 @@ void vic20_main(void)
 
     startKey = (unsigned)rg_settings_get_number(NS_FILE, SETTING_START, 0) % RG_COUNT(choices);
     bKey = (unsigned)rg_settings_get_number(NS_FILE, SETTING_B, 4) % RG_COUNT(choices);
+    stickKeys = (unsigned)rg_settings_get_number(NS_FILE, SETTING_STICK, 0) % RG_COUNT(sticks);
     memory = (unsigned)rg_settings_get_number(NS_FILE, SETTING_MEMORY, 0) % RG_COUNT(memories);
     fastTape = rg_settings_get_number(NS_FILE, SETTING_TAPE, 1) != 0;
 
@@ -446,12 +473,14 @@ void vic20_main(void)
         drawFrame = selftest_draws();
 #endif
 
+        if (drawFrame)
+            currentUpdate->height = vic_height();
         vic_run_frame(drawFrame ? currentUpdate->data : NULL);
 
         if (drawFrame)
         {
             if (keyboardOpen)
-                keyboard_draw(currentUpdate->data);
+                keyboard_draw(currentUpdate->data, currentUpdate->height);
             slowFrame = !rg_display_sync(false);
             rg_display_submit(currentUpdate, 0);
             currentUpdate = updates[currentUpdate == updates[0]];

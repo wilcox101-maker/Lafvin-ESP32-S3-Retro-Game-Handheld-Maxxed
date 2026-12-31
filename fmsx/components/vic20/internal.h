@@ -68,7 +68,8 @@ typedef struct
     // Picture
     uint8_t *pixels;
     int32_t drawn;              // Cycles
-    int left, top;              // First visible point (a multiple of 4) and line
+    int left, top, height;      // First visible point (a multiple of 4) and line, and how many lines
+    int misfit;                 // Pictures in a row for which the other height would be right
     uint8_t area, row, y, rows, columns, column, open;
     int fetch_from;
     uint16_t pointer;
@@ -111,6 +112,7 @@ int32_t via_next(const via_t *v);
 void via_ca1(via_t *v, bool level, int cycle);
 // video.c
 void video_until(int cycle);
+void video_window(bool restart);
 void video_frame(void);
 void sound_until(int cycle);
 void sound_init(void);

@@ -1,7 +1,8 @@
 # VIC-20 on the LAFVIN kit
 
-A VIC-20 tab: programs, cartridges, disks and tapes. Run on a PC and in Espressif's QEMU emulator, **not on a kit yet**
-(bench row 192).
+A VIC-20 tab: programs, cartridges, disks and tapes. On the owner's kit (2026-12-31, first test image of 1.0.22) FREAX, Omega
+Fury and Bomb Jack Revisited ran at full speed, 50 of 50 pictures with the processor 30 to 44% busy, and saving worked
+(bench row 192). The setting "Arrows and A" and the taller picture came after that and have run on a PC only.
 
 ## What to put on the card
 
@@ -29,8 +30,8 @@ The game starts by itself: no typing of LOAD and RUN.
 
 | Button | In a game | With the keyboard open |
 |---|---|---|
-| D-pad | joystick | moves over the keys |
-| A | fire | presses the key |
+| D-pad | joystick, can be changed | moves over the keys |
+| A | fire, can be changed | presses the key |
 | B | SPACE, can be changed | closes the keyboard |
 | START | F1, can be changed | nothing |
 | SELECT | opens the keyboard | closes it |
@@ -41,6 +42,8 @@ DEL, CR is RETURN; UP, DN, LF and RT are the cursor keys. SHIFT and a digit give
 
 In OPTION, kept for each game:
 
+- **Arrows and A**: the joystick, or keys for games that only know the keyboard: I, P and Shift (FREAX), W A S D and
+  Space, or the cursor keys and Space.
 - **START presses**, **B presses**: a function key, Space, Return, some digits and letters, Shift, Run/Stop, or up (to
   jump).
 - **Fast tape** (on): while the tape turns, the VIC-20 runs as fast as the chip can, without sound and with one picture
@@ -51,7 +54,8 @@ In OPTION, kept for each game:
   reset.
 
 The picture fills the screen from the start, since a point of the VIC-20 is about one and a half times as wide as
-it is high. Scaling in OPTION changes that. Save states, screenshots and reset work as in the other tabs.
+it is high. Scaling in OPTION changes that. A game with more rows than usual,
+such as Bomb Jack Revisited, is shown whole and slightly squeezed. Save states, screenshots and reset work as in the other tabs.
 
 ## Limits
 
@@ -60,13 +64,13 @@ Mega-Cart are not supported. More in [the component's README](../../fmsx/compone
 
 ## Free games it was tried with
 
-On a PC only, with the European KERNAL: each starts by itself, answers to its controls and plays. They are not part of
+On a PC, with the European KERNAL: each starts by itself, answers to its controls and plays. They are not part of
 this firmware; get them from their authors.
 
 | Game | Memory | Controls | Licence |
 |---|---|---|---|
 | [Cavern Explorer](https://github.com/DarwinNE/vic20-cavern-exp) (disk, two parts) | none | joystick | GPL-3.0 |
-| [FREAX](https://github.com/orac81/FREAX) | none | SPACE starts; keys I, P, SHIFT, or joystick | GPL-3.0 |
+| [FREAX](https://github.com/orac81/FREAX) | none | SPACE (B) starts; keys only: set Arrows and A to I P Shift | GPL-3.0 |
 | [Quikman 2008](https://github.com/theflyingape/quikman2k8) | none | F7 starts (set START to F7); joystick | Artistic 2.0 |
 | [Bomb Jack Revisited](https://ops.github.io/BJR/) (disk, many parts) | 8 KB | joystick, fire starts | GPL-3.0 |
 | [Dino Eggs, Snakes, 10 Miles Runner](https://github.com/tomzox/vic20_games) | 8 KB | joystick; START brings you back in Snakes; Y or N after a game in Dino Eggs | BSD-2-Clause |
@@ -76,6 +80,6 @@ this firmware; get them from their authors.
 ## Speed
 
 In QEMU, which counts instructions and not the waiting for memory, a frame of the test cartridge takes 3.4 ms, or about
-5 ms with its picture, of the 20 ms there are. On a kit it will be more; how much is what row 192 is for.
+5 ms with its picture, of the 20 ms there are. On the kit it was 6 to 9 ms in three games.
 
 ![The test cartridge in QEMU](images/vic20-qemu.png)

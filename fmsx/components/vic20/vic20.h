@@ -10,6 +10,7 @@
 
 #define VIC_WIDTH  212 // The usual picture is 176 x 184 with border around it; its points are wider than high
 #define VIC_HEIGHT 240
+#define VIC_TALL   256 // For the few games whose own picture is higher than that
 
 enum {VIC_ROM_BASIC, VIC_ROM_KERNAL, VIC_ROM_CHARS, VIC_ROM_COUNT};
 enum {VIC_PAL, VIC_NTSC};
@@ -76,7 +77,10 @@ void vic_keys_release(void);
 void vic_key(int key, bool down);
 void vic_joystick(int buttons);
 
-// One picture. pixels: VIC_WIDTH x VIC_HEIGHT colour numbers 0-15, aligned to 4, or NULL to leave it out
+// How many lines the next picture has: VIC_HEIGHT, or VIC_TALL while a game shows more characters than fit
+int vic_height(void);
+
+// One picture. pixels: VIC_WIDTH x vic_height() colour numbers 0-15, aligned to 4, or NULL to leave it out
 void vic_run_frame(uint8_t *pixels);
 int vic_frame_rate(void);
 int vic_audio(int16_t *out, int max);

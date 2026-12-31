@@ -12,6 +12,9 @@ const uint8_t vic_colours[16][3] = {
 
 #define DELAY 4 // Cycles from the start of the picture's line to its first point
 #define V vic.c.video
+#define TOP_PAL 48
+#define TOP_NTSC 21
+#define TOP_TALL 50
 enum {ABOVE, SHOWN, BELOW};
 
 void video_frame(void)
@@ -21,10 +24,27 @@ void video_frame(void)
     vic.rows = (V.regs[3] >> 1) & 0x3F;
 }
 
+// A European machine sends lines 28 to 311 to the television (VICE's visible lines). Shown are the 240 of them that hold
+// the usual pictures. A game with more rows of characters, such as Bomb Jack Revisited with 31, gets 256, which the
+// display then fits to the screen. The part shown stays still when a game moves its picture up and down.
+void video_window(bool restart)
+{
+    bool pal = vic.c.standard == VIC_PAL;
+    bool tall = pal && !restart && ((V.regs[3] >> 1) & 0x3F) * ((V.regs[3] & 1) ? 16 : 8) > VIC_HEIGHT;
+    vic.misfit = tall == (vic.height == VIC_TALL) ? 0 : vic.misfit + 1;
+    if (!restart && vic.misfit < 10)
+        return;
+    vic.misfit = 0;
+    vic.height = tall ? VIC_TALL : VIC_HEIGHT;
+    vic.top = tall ? TOP_TALL : pal ? TOP_PAL : TOP_NTSC;
+}
+
+int vic_height(void) { return vic.height; }
+
 static void paint(int line, int cycle, int count, uint8_t colour) // Four points a cycle
 {
     int y = line - vic.top, x = (cycle - DELAY) * 4 - vic.left, end = x + count * 4;
-    if (y < 0 || y >= VIC_HEIGHT || !vic.pixels)
+    if (y < 0 || y >= vic.height || !vic.pixels)
         return;
     x = x < 0 ? 0 : x, end = end > VIC_WIDTH ? VIC_WIDTH : end;
     if (x < end)
@@ -41,7 +61,7 @@ static void draw_characters(int line, int cycle, int column, int count)
 {
     const uint8_t *r = V.regs, *colours = vic.mem + 0x9400;
     int y = line - vic.top, x = (cycle - DELAY) * 4 - vic.left, height = (r[3] & 1) ? 16 : 8; // x is a multiple of 4
-    if (y < 0 || y >= VIC_HEIGHT)
+    if (y < 0 || y >= vic.height)
         return;
     unsigned place = (((r[5] & 0xF0) << 6) | ((r[2] & 0x80) << 2)) + vic.pointer + column;
     unsigned letters = ((r[5] & 15) << 10) + (vic.y & (height - 1));
