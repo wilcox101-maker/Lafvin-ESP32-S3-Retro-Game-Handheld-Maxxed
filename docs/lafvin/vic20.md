@@ -1,0 +1,65 @@
+# VIC-20 on the LAFVIN kit
+
+A VIC-20 tab: programs, cartridges, disks and tapes. Run on a PC and in Espressif's QEMU emulator, **not on a kit yet**
+(bench row 187).
+
+## What to put on the card
+
+- Games in `roms/vic20`: `.prg`, `.d64`, `.tap`, `.t64`, and cartridges as `.prg`, `.a0`, `.b0`, `.20`, `.40`, `.60`,
+  `.70`. Not zipped: `tools/lafvin/build_romset.py` unpacks a collection (folder `vic20`).
+- Commodore's ROM files in `retro-go/bios/vic20`. They are not part of this firmware, and unlike the Spectrum's they may
+  not be passed on. VICE, for one, comes with them; its own file names work as well:
+
+| File | Size | VICE's name |
+|---|---|---|
+| `basic.rom` | 8192 | `basic` or `basic-901486-01.bin` |
+| `kernal.rom` | 8192 | `kernal` or `kernal.901486-07.bin` |
+| `chars.rom` | 4096 | `chargen` or `chargen-901460-03.bin` |
+
+The KERNAL decides between the European machine (PAL, 50 Hz, `901486-07`) and the American one (NTSC, 60 Hz,
+`901486-06`). Most games run on both. If one sits too far to the side or plays at the wrong speed, put the other
+KERNAL in as `kernal.rom`.
+
+A cartridge in two files, such as `game.20` and `game.a0` or `game-6000.prg` and `game-a000.prg`, needs both in the same
+folder. Start either.
+
+## Controls
+
+The game starts by itself: no typing of LOAD and RUN.
+
+| Button | In a game | With the keyboard open |
+|---|---|---|
+| D-pad | joystick | moves over the keys |
+| A | fire | presses the key |
+| B | SPACE, can be changed | closes the keyboard |
+| START | F1, can be changed | nothing |
+| SELECT | opens the keyboard | closes it |
+| MENU, OPTION | Retro-Go's menus | the same |
+
+On the keyboard SH (SHIFT), CT (CTRL) and C= stay down for the next key. ST is RUN/STOP, RS is RESTORE, HM is HOME, DL is
+DEL, CR is RETURN; UP, DN, LF and RT are the cursor keys. SHIFT and a digit gives `! " # $ % & ' ( )`.
+
+In OPTION, kept for each game:
+
+- **START presses**, **B presses**: a function key, Space, Return, some digits and letters, Shift, Run/Stop, or up (to
+  jump).
+- **Fast tape** (on): while the tape turns, the VIC-20 runs as fast as the chip can, without sound and with one picture
+  in ten. **Rewind tape**, **Change tape**: for games in several parts. **Change disk** likewise.
+- **Memory**: the expansion. Auto goes by where a program loads: 1001h none, 0401h 3 KB, 1201h 24 KB. Tapes and
+  programs in machine code do not tell, so if a game stops or shows rubbish, try 3 KB, 8 KB or All. Counts from the next
+  reset.
+
+The picture fills the screen from the start, since a point of the VIC-20 is about one and a half times as wide as
+it is high. Scaling in OPTION changes that. Save states, screenshots and reset work as in the other tabs.
+
+## Limits
+
+Disks are read only, and a game with its own fast loader for the disk drive cannot load. Paddles, `.crt` files and
+Mega-Cart are not supported. More in [the component's README](../../fmsx/components/vic20/README.md).
+
+## Speed
+
+In QEMU, which counts instructions and not the waiting for memory, a frame of the test cartridge takes 3.4 ms, or about
+5 ms with its picture, of the 20 ms there are. On a kit it will be more; how much is what row 187 is for.
+
+![The test cartridge in QEMU](images/vic20-qemu.png)

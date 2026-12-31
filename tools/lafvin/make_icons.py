@@ -38,6 +38,8 @@ FONT57 = {  # 5 wide, 7 high
     "X": ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
     "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
     "Z": ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
     "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
     "6": ["01110", "10000", "10000", "11110", "10001", "10001", "01110"],
     "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
@@ -176,6 +178,22 @@ def logo_zx():
     for row in range(3):
         for x in range(7 + row % 2, 38, 3):
             d.rectangle([x, 30 + row * 3, x + 1, 31 + row * 3], fill=(150, 156, 166))
+    return im
+
+
+def logo_vic20():
+    im, d = card("VIC-20", (40, 110, 190), "8 BIT", "1981")
+    d.rectangle([12, 11, 33, 25], fill=(70, 70, 76))                     # a television with the start screen
+    d.rectangle([14, 13, 31, 23], fill=(77, 240, 255))
+    d.rectangle([16, 14, 29, 22], fill=(255, 255, 255))
+    d.line([(17, 16), (27, 16)], fill=(26, 52, 255))
+    d.line([(17, 18), (21, 18)], fill=(26, 52, 255))
+    d.polygon([(6, 28), (39, 28), (42, 38), (3, 38)], fill=(226, 218, 196), outline=(150, 140, 118))
+    for row in range(3):
+        for x in range(8, 32, 3):
+            d.rectangle([x, 30 + row * 2, x + 1, 30 + row * 2], fill=(74, 52, 40))
+        d.rectangle([35, 30 + row * 2, 37, 30 + row * 2], fill=(222, 150, 60))  # the orange function keys
+    d.line([(13, 36), (29, 36)], fill=(74, 52, 40))
     return im
 
 
@@ -413,6 +431,8 @@ if __name__ == "__main__":
     save(banner("MSX"), "banner_msx.png")
     save(logo_zx(), "logo_zx.png")
     save(banner("ZX SPECTRUM"), "banner_zx.png")
+    save(logo_vic20(), "logo_vic20.png")
+    save(banner("VIC-20"), "banner_vic20.png")
     save(logo_c64(), "logo_c64.png")
     save(banner("COMMODORE 64"), "banner_c64.png")
     save(background("arc"), "background_arc.png")

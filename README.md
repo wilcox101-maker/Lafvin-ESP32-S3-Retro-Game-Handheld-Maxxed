@@ -29,6 +29,7 @@ work on one kit, screen at 80 MHz, up to 2026-12-29. "No result yet" means built
 | Arcade tab, 53 games from your own sets | No | Yes ([games and guide](docs/lafvin/arcade.md)) | Pac-Man, Ms. Pac-Man, Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond and Minefield work. Most others have no result yet |
 | Commodore 64, with your own ROM files | No | Yes, C64 tab with an on-screen keyboard ([guide](docs/lafvin/c64.md)) | A Frogger cartridge plays at full speed with every picture drawn |
 | ZX Spectrum 48K and 128K: snapshots and tapes, with your own ROM files | No | Yes, Spectrum tab with an on-screen keyboard ([guide](docs/lafvin/zx.md)) | Not tried on the kit yet; runs on a PC and in the chip emulator |
+| Commodore VIC-20: programs, cartridges, disks and tapes, with your own ROM files | No | Yes, VIC-20 tab with an on-screen keyboard ([guide](docs/lafvin/vic20.md)) | Not tried on the kit yet; runs on a PC and in the chip emulator |
 | Pinball: Space Cadet from your own Windows files, with its music | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Works: full speed, sound and music |
 | Pinball: the Full Tilt! version of Space Cadet, from your own `CADET.DAT` | No | Yes, Pinball tab | Not tried; a ball plays and scores on a PC |
 | Pinball: Full Tilt! Dragon's Keep and Skulduggery, from your own files | No | Yes, Pinball tab ([guide](docs/lafvin/pinball.md)) | Both run at full speed with sound. Flippers and full games not reported yet |
@@ -121,7 +122,7 @@ These are PC and emulator pictures made with this firmware's own code, not photo
 ![Arcade games on the Scramble board](docs/lafvin/images/arcade-scramble-board.png)
 
 More: [looks and screen saver](docs/lafvin/looks.md), [System page](docs/lafvin/system.md), [arcade](docs/lafvin/arcade.md), [pinball](docs/lafvin/pinball.md),
-[Game Boy Advance](docs/lafvin/gba.md), [Tyrian](docs/lafvin/tyrian.md), [Commodore 64](docs/lafvin/c64.md), [ZX Spectrum](docs/lafvin/zx.md). Games shown belong to their owners; none are included here.
+[Game Boy Advance](docs/lafvin/gba.md), [Tyrian](docs/lafvin/tyrian.md), [Commodore 64](docs/lafvin/c64.md), [ZX Spectrum](docs/lafvin/zx.md), [VIC-20](docs/lafvin/vic20.md). Games shown belong to their owners; none are included here.
 
 Everything about the board, the pins, the sources behind each change, and how to build and flash is in
 [`components/retro-go/targets/lafvin-retro-game/docs/README.md`](components/retro-go/targets/lafvin-retro-game/docs/README.md).

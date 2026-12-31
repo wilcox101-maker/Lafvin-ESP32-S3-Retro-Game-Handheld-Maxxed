@@ -28,6 +28,10 @@ instruction's time at its end, so the place of the second and later accesses ins
 drawn line by line, as the beam starts each. Programs that change colours within a line will not look right. Port
 addresses in slow memory are not slowed further, and "snow" is not there.
 
+The processor passes z80test 1.2a's `z80doc`, 160 of 160: every register and every documented flag as on a real 48K.
+Of `z80full`, 152 pass. The other eight are bits 3 and 5 of the flags, which no manual names: after SCF and CCF on a Zilog
+chip (ours does as NEC's), and after a block instruction that writes over itself.
+
 ## ROMs
 None is included. The app reads `48.rom` and `128.rom` (or `128-0.rom` and `128-1.rom`) from `retro-go/bios/zx`. Three
 bytes at 056Ch of the copy in memory are changed, so that a standard tape block loads at once.

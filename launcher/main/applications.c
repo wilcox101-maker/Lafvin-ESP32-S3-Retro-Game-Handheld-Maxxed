@@ -755,6 +755,7 @@ void applications_init(void)
 #endif
     application("msx", "rom mx1 mx2 dsk", "fmsx", 0);
 #if defined(RG_TARGET_LAFVIN_RETRO_GAME) || defined(RG_TARGET_SDL2)
+    application("vic20", "prg d64 tap t64 a0 b0 20 40 60 70", "fmsx", 0); // so does this
     application("zx", "z80 sna tap tzx", "fmsx", 0); // shares the MSX's app
     // Tyrian runs in Doom's app: the folder holds the game's own files; tyrian.hdt is the one to pick
     application("tyrian", "hdt", "prboom-go", 0);

@@ -12,6 +12,7 @@
 #define BIOS_FOLDER       RG_BASE_PATH_BIOS "/msx"
 
 void zx_main(void);
+void vic20_main(void);
 
 static rg_app_t *app;
 static rg_surface_t *updates[2];
@@ -475,6 +476,8 @@ void app_main(void)
     app = rg_system_init(AUDIO_SAMPLE_RATE, &handlers, NULL);
     if (strcmp(app->configNs, "zx") == 0)
         zx_main(); // main_zx.c. Does not return
+    if (strcmp(app->configNs, "vic20") == 0)
+        vic20_main(); // main_vic20.c. Nor does this
 #ifdef MSXTEST
     selftest_take_memory();
 #endif
