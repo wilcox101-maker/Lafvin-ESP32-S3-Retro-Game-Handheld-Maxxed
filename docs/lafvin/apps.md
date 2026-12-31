@@ -10,8 +10,8 @@ What there is: [benchtested.dev/lafvin](https://benchtested.dev/lafvin/). To off
 
 The entries in the pictures are made up. The list holds no games and no BIOS files, and it never will.
 
-**State:** the copy, start and return run in the chip emulator. Nothing on this page has run on a kit yet, and the
-list says so for each app until it has.
+**State:** works on the kit: five apps were installed, updated, opened and left again over Wi-Fi (2026-12-30 and 31). Removing
+one has no result yet.
 
 ## Using it
 

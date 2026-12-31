@@ -18,13 +18,13 @@ So the stock firmware is plain Retro-Go, and this target starts from the same pi
 | Change | Why | Source | Tested |
 |---|---|---|---|
 | Own target, `lafvin-retro-game`, on upstream `4ced1206` (8 commits after 1.46) | The kit no longer borrows the generic dev-kit target; picks up upstream's early SPI chip-select fix | upstream log | builds |
-| **USB drive mode** (MENU > USB drive mode) | The TF card shows up on a PC through the port marked USB, so games are copied without removing the card | ESP-IDF `examples/peripherals/usb/device/tusb_msc`, `espressif/esp_tinyusb` 1.7.6 | builds, not tested |
-| **Sleep** (MENU > Sleep), MENU wakes | The kit has no power switch | ESP-IDF API guide, Sleep Modes, ext0 wake-up | builds, not tested |
+| **USB drive mode** (MENU > USB drive mode) | The TF card shows up on a PC through the port marked USB, so games are copied without removing the card | ESP-IDF `examples/peripherals/usb/device/tusb_msc`, `espressif/esp_tinyusb` 1.7.6 | works on the kit |
+| **Sleep** (MENU > Sleep), MENU wakes | The kit has no power switch | ESP-IDF API guide, Sleep Modes, ext0 wake-up | works on the kit |
 | Battery gauge, off by default | For a LiPo pack; needs two resistors | Retro-Go's ADC battery driver; ESP32-S3 datasheet pin table | builds with it off |
 | Instruction cache 32 KB, data cache 64 KB | Fewer cache misses on PSRAM and flash; costs 32 KB of internal RAM | ESP-IDF iperf example for the S3; ESP-IDF `Kconfig.cache` | builds, speed not measured |
 | ESP-IDF's own code built for speed (`-O2`) instead of size | 16 MB of flash, image is 8 MB with room to spare. The emulators were already `-O2`/`-O3`, so expect a small gain at best | build flags in each `CMakeLists.txt` | builds, speed not measured |
 | App partitions 2 MB each (updater 1 MB) instead of 0.6-1 MB | Room for USB, Bluetooth and later features; the layout should not change again, because card updates refuse a different layout | `tools/mkfw.py` | emulator: boot loader accepts the table |
-| Update check points at this repository, and updates install through a checked two-step write | Upstream's would list ducalex's releases, which are not builds for this kit | `launcher/main/updater.c`, `rg_update.c` | host test passes; installing from the card works on the kit, Wi-Fi not tried |
+| Update check points at this repository, and updates install through a checked two-step write | Upstream's would list ducalex's releases, which are not builds for this kit | `launcher/main/updater.c`, `rg_update.c` | host test passes; both work on the kit |
 
 Unchanged from stock unless a bench option is switched on: every pin, the screen start-up bytes, screen clock
 (40 MHz), TF card on SPI at 20 MHz.
@@ -48,10 +48,10 @@ Not used by the kit: GPIO8 (if DIN is on 3), 38, 45, 46, 48, and 43/44 (serial c
 
 ## USB drive mode
 
-1. Plug a cable into the dev board's port marked **USB** (the other one, COM or UART, is for flashing and logs).
+1. Plug a cable into the dev board's port marked **USB** (the other one, UART or COM, is for flashing and logs).
 2. Press MENU in the launcher, choose **USB drive mode**, confirm.
-3. The card appears on the PC. Copy files, then eject the drive on the PC. The console restarts by itself.
-   B leaves without ejecting, after a warning.
+3. The card appears on the PC. Copy files, then eject the drive on the PC. The console restarts by itself,
+   or asks for B: Windows' "Safely remove" looks to it like a pulled cable. B also leaves without ejecting, after a warning.
 
 How it stays safe: the firmware unmounts the card before the PC gets it, and always restarts afterwards, so the two
 never use the card at once. esp_tinyusb 1.7 would otherwise re-mount the card after an eject and *format* it if it
@@ -88,9 +88,9 @@ the real GitHub can hand it a file (certificate dates are not checked, because t
 Pre-releases are in the list too, marked as such; drafts are not (GitHub shows them only to the owner).
 The project name and the file name are never checked, only the target name.
 
-Limits: the images themselves are not signed.
-Only install images you built or trust. Installing from the card has worked on the kit; the Wi-Fi
-check has not been tried.
+Images from 1.0.20 beta on carry the owner's signature, and the kit checks it: a wrong one is refused, and one without a
+signature is installed from the card only, after a question ([how](../../../../../docs/lafvin/signing.md)). Installing from the card
+and over Wi-Fi both work on the kit.
 
 ## Bluetooth LE game controllers
 
@@ -135,18 +135,18 @@ expect and what each rests on.
   beyond the ST7789V datasheet (as is the stock 40 MHz). A trial lasts one start; you are asked whether
   to keep it, and switching off and on undoes it.
 - **Card mode SD 1-bit.** Uses the same four wires with the SD protocol instead of SPI. If the card
-  does not answer, the console goes back to SPI by itself and remembers that. Whether LAFVIN's card
-  module allows it is not known from any document.
+  does not answer, the console goes back to SPI by itself and remembers that. It needs one power cut to start, because a
+  card in SPI mode keeps to it until then. At 20 MHz it works on the kit; 40 MHz has not been tried.
 
 ## Build and flash
 
     python rg_tool.py --target lafvin-retro-game release
 
 Built here with ESP-IDF v5.3.2. Back up the stock firmware first, then write the image at address 0, through the
-port marked COM:
+port marked UART (some boards say COM):
 
     esptool --chip esp32s3 --port COM5 read-flash 0 0x1000000 lafvin-stock-backup.bin
-    esptool --chip esp32s3 --port COM5 write-flash 0x0 remaxxed-1.0.20-beta.img
+    esptool --chip esp32s3 --port COM5 write-flash 0x0 remaxxed-1.0.21-beta.img
 
 To go back: `write-flash 0x0 lafvin-stock-backup.bin`. Games and saves are on the TF card and are not touched.
 

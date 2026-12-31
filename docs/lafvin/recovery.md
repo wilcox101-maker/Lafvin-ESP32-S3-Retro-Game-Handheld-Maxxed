@@ -1,6 +1,7 @@
 # Recovery mode, firmware restore and settings backup
 
-**State:** tried on a PC and in the chip emulator. Nothing on this page has run on a kit yet.
+**State:** tried on a PC and in the chip emulator. On the kit the page opens, and the settings backup and restore on the
+System page work (2026-12-30). Restoring firmware from this page and the crash count have not run there.
 
 ## Opening it
 

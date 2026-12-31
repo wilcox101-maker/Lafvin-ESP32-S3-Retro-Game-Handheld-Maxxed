@@ -3,8 +3,8 @@
   "_note": "Bench status for project cards on benchtested.dev and benchtestlab.dev, which read this file from the default branch. Update it from recorded results only.",
   "project": "Retro-Go ReMaxxed",
   "updated": "2026-12-31",
-  "status": "Beta 1.0.20 runs on one LAFVIN kit. Working there: NES, SNES, Game Boy, Game Boy Advance, Master System, Mega Drive, Doom, Quake, Tyrian, pinball and eight arcade games, music, pictures, video and radio, the extra apps, sleep, Shut down, USB drive mode, and updates from the card and over Wi-Fi. No result yet: a real Bluetooth controller, USB gamepad mode and most arcade games.",
-  "next": "A small 1.0.21 with clearer Wi-Fi messages, which also tests the step to a newer version over Wi-Fi.",
+  "status": "Beta 1.0.21 runs on one LAFVIN kit. Working there: NES, SNES, Game Boy, Game Boy Advance, Master System, Mega Drive, Doom, Quake, Tyrian, pinball and eight arcade games, music, pictures, video and radio, the extra apps, sleep, Shut down, USB drive mode, and updates from the card and over Wi-Fi. No result yet: a real Bluetooth controller, USB gamepad mode and most arcade games.",
+  "next": "Version 1.0.22: ZX Spectrum and VIC-20 games.",
   "chip": "Beta on the kit",
   "source": "README.md, Stock firmware and this one"
 }

@@ -78,16 +78,16 @@ OPTION > High scores shows the list.
 MENU > Save keeps the game exactly as it stands: balls in flight, lights, timers, quests, score and the message on
 show. Load, or Save & Sleep, brings it back to the same frame. Only the tune starts from its beginning. A save takes
 40 to 55 KB on the card. Dragon's Keep, Skulduggery and both editions of Space Cadet use the same code
-(`saved_state.cpp`). Tried on a PC with all of them, not yet on a kit.
+(`saved_state.cpp`). Tried on a PC with all of them, and with Dragon's Keep on the kit (2026-12-30).
 
 A save belongs to its table, and to firmware whose table parts hold the same fields. A save that does not fit, or a
 damaged one, is refused with a message and the running game goes on.
 
 ## Not there yet
 
+- Full Tilt! Pinball's other two tables, Dragon's Keep and Skulduggery, run on the kit; what was and wasn't tested is under
+  "Full Tilt!'s other two tables" below.
 - One player only (the game's two to four player mode has no menu here).
-- Of Full Tilt! Pinball's other two tables, Dragon's Keep can be picked (new, never run on a kit) and Skulduggery
-  cannot yet: see "Full Tilt!'s other two tables" below.
 
 ## The Full Tilt! Pinball version of the table
 
@@ -140,7 +140,8 @@ Keep it apart from `CADET.DAT`'s folder: both tables have a `SOUND` folder of th
 64-bit PC over a 10,000-frame game: 4.7 MB at the peak, against 4.3 MB for `CADET.DAT`; the kit has 8 MB. High
 scores are kept per table. Buttons are the same; the third flipper moves with the right one.
 
-State on 2026-12-29, **PC test only** (`tools/tests/pinball`), never on a kit:
+On the kit it runs at full speed with sound, and its flippers work (2026-12-30). What the PC test showed
+(`tools/tests/pinball`, 2026-12-29):
 
 - Dragon's Keep plays with its own rules (`ft_dragon.cpp`): the skill shot, the sword and ball saver, the quests
   (gems, wizard, prison, gargoyle, well, dragon), the locks and the two-, three- and four-ball play, bonus count and
@@ -171,7 +172,7 @@ The cannon that launches the ball fires on one press of the plunger button; ther
 flippers move with the lower ones on their side. Memory, measured on a 64-bit PC over a 10,000-frame game with
 sounds: 5.0 MB at the peak (`CADET.DAT`: 4.3 MB); the kit has 8 MB.
 
-State on 2026-12-29, **PC test only**, never on a kit:
+On the kit it runs at full speed with sound, and its flippers work (2026-12-30). What the PC test showed (2026-12-29):
 
 - Skulduggery plays with its own rules (`ft_pirates.cpp`), written afresh from a static reading of the game
   program, as for Dragon's Keep: the skill shot, the ball saver, the letters that start a quest, the eight quests

@@ -3,10 +3,9 @@
 The **Arcade** tab plays a few classic arcade boards. It is part of the `retro-core` app, so it needs no partition of
 its own.
 
-> **Status: built and checked on a PC against MAME with made-up test files. On the kit, Pac-Man plays (the owner,
-> 2026-12-29).** The eight other games on the Pac-Man board (Pac-Man Plus to Van-Van Car below) and the eight on
-> the Scramble board have started and taken a coin on a PC from the owner's own sets, and have not run on the kit.
-> The same goes for Galaxian, Moon Cresta and Jump Bug.
+> **Status: built and checked on a PC against MAME with made-up test files. On the kit, Pac-Man, Ms. Pac-Man,
+> Time Pilot, Xevious, Phoenix, Rescue, Agent Super Bond and Minefield play (the owner, 2026-12-29 to 30).** Most others have no result
+> yet: they have started and taken a coin on a PC from the owner's own sets.
 > Bench rows 37 to 42, 51 to 54 and 60
 > on in [`bench-sheet.md`](bench-sheet.md) list what is still to try.
 

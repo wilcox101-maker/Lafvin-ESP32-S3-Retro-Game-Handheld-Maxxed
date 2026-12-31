@@ -53,8 +53,8 @@ sets it to always (Carousel) or never (Browser) open first.
 - A system hidden with Hide tabs is not listed, and a group with nothing to show is not either.
 
 The table is `tab_groups` in `launcher/main/gui.c`; a tab that isn't in it goes to Others. Batocera's EmulationStation
-does the same job with a [manufacturer bar on B](https://wiki.batocera.org/emulationstation_overview). Seen on a PC only,
-not yet on the kit.
+does the same job with a [manufacturer bar on B](https://wiki.batocera.org/emulationstation_overview). Works on the
+kit (2026-12-30).
 
 ![The systems page in Side wheel, Terminal and Neon grid](images/systems-page.png)
 
@@ -63,7 +63,7 @@ not yet on the kit.
 Every place that names a system uses its full name: the header in all four looks, the menu inside a game, Hide tabs and
 the "Scanning" message. A long name breaks at its spaces or takes a smaller font instead of being cut. Favorites and
 Recently played show the full name of the chosen game's system in the header, and only game titles in the list. All
-names come from one list, `rg_emu_get_system_name()` in `rg_system.c`. Seen on a PC only, not yet on the kit.
+names come from one list, `rg_emu_get_system_name()` in `rg_system.c`.
 
 ![Before and after in Classic, Side wheel, Terminal and Neon grid](images/full-names.png)
 
@@ -86,7 +86,7 @@ launcher opens at the top of the systems page. That is only for switching on and
 before, and waking from sleep has no boot screen. (Espressif's `reset_reason.c` reports RESET and power the same way.) A
 game that was running when the power went still starts again by itself; Launcher options > Startup app changes that.
 Other systems do it alike: Batocera shows its splash at boot only and can be told to leave it out.
-Seen on a PC only, not yet on the kit.
+Works on the kit (2026-12-30).
 
 ![The boot screen in Classic, Side wheel, Terminal and Neon grid](images/boot-screens.png)
 

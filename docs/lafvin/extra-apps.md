@@ -9,8 +9,8 @@ closes the menu.
 
 **State:** tested on a PC and in the chip emulator. On 2026-12-30 version 1.0 of all three started from the launcher on a
 kit and came back to it, and Desk clock 1.1 and Markdown 1.1 ran there too. The owner updated all five apps over Wi-Fi
-to the next versions (1.2, Save keeper 1.1) and called them working. Exiting in one step (1.3, Save keeper 1.2) has not run
-on a kit yet.
+to the next versions (1.2, Save keeper 1.1) and called them working. Exiting in one step (1.3, Save keeper 1.2) works
+on the kit too (2026-12-31).
 
 **Why these three.** Clocks and book readers are among the most fetched programs for comparable devices: in the
 [M5Burner list](http://m5burner-api.m5stack.com/api/firmware) (read 2026-12-30) Evil Clock had 17,070 downloads and EDC
