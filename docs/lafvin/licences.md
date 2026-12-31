@@ -5,7 +5,7 @@ files on 2026-12-29 (main `21dd438`) and from the image 1.46-lafvin.15. This is 
 advice.
 
 **In short: free of charge only.** Some parts may not be used commercially, so nobody may sell this firmware or a
-device with it installed. There is no published release yet; the open points below come first.
+device with it installed. The first published release is 1.0.20-beta. The points below are what is known about it.
 
 ## What is in each app
 
@@ -48,7 +48,7 @@ Bluetooth controller, which comes as a compiled library without source.
 The quake app holds some of the game's own message texts, which came with the port; whether the source release covers
 them is unclear.
 
-## Open points before a release
+## Points to know about a release
 
 1. **ColecoVision BIOS: solved, except for old builds.** Retro-Go compiles a modified copy of Coleco's 1982 BIOS into
    the program. Here it is no longer included: the file is read from the card (`retro-go/bios/coleco.rom`). Images
