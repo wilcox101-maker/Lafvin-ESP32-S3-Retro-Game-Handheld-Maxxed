@@ -1,8 +1,8 @@
 # Pictures
 
 The launcher's Pictures tab shows JPG and PNG files from the card, one at a time or as a slide show. On a kit, JPG files
-showed on 1.46-lafvin.19 (the owner, 2026-12-30). PNG files were black there; that is fixed since .19.1, not yet seen on a
-kit. The 2x zoom has only been tested on a PC.
+showed on 1.46-lafvin.19 (the owner, 2026-12-30). PNG files were black there; since .19.1 they show too, and the 2x zoom
+and the slide show work on the kit.
 
 Put the files in a folder named `pictures` on the card, with folders inside it if you like. START and SELECT move between
 the tabs until Pictures shows.

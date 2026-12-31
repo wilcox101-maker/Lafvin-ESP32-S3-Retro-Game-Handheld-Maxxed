@@ -53,4 +53,4 @@ Others with such a page: [Batocera](https://wiki.batocera.org/menu_tree) lists d
 [muOS](https://muos.dev/tour/modules/muxinfo) has storage space and device details.
 
 Seen on a PC in all four looks. In QEMU, which has no temperature sensor, the memory, card and app figures were read for
-real. Not yet run on the kit.
+real. It works on the kit (2026-12-30).

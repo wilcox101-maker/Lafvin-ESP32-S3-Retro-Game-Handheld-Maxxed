@@ -1,7 +1,7 @@
 # Video
 
-The launcher's Video tab plays films from the card, full screen with sound. It has not been tried on a kit yet: it was
-written and tested on a PC, and how many pictures a second the kit manages is not known.
+The launcher's Video tab plays films from the card, full screen with sound. On the kit the test film
+played at 20 pictures a second with none left out (2026-12-30).
 
 ![The video player in the four themes: Side wheel, Neon grid, Terminal and Classic](images/video.png)
 

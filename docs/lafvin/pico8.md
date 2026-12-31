@@ -5,10 +5,8 @@ Lexaloffle's fantasy console: small games of 128x128 pixels and 16 colours. The 
 [femto8](https://github.com/benbaker76/femto8), an open-source one, with a sound part written for this firmware. It
 is not PICO-8 itself, has no editor, and is not connected with Lexaloffle.
 
-> **Status: no cart has played on the kit yet.** In 1.46-lafvin.19 every cart stops at the hourglass: the kit had no
-> free piece of fast memory large enough for the game's stack. The build after it has the fix, tested only in the chip
-> emulator with the kit's amount of free memory. It passes femto8's 34 test carts on a PC. How fast heavy carts run,
-> and how close the sound comes, is open.
+> **Status: runs on the kit since 1.46-lafvin.19.1** (2026-12-30): Celeste and X-Wing vs. Tie Fighter play with sound. It passes
+> femto8's 34 test carts on a PC. How fast heavy carts run, and how close the sound comes, is open.
 
 ![The PICO-8 tab in the launcher, and femto8's own "bricks" cart with PICO-8's pause menu, from the PC and chip emulator tests](images/pico8.png)
 
