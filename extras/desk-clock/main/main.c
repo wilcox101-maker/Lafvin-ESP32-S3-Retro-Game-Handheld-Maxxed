@@ -520,7 +520,7 @@ static bool menu(bool clock) // true: exit the app
         char light[24];
         snprintf(light, sizeof(light), "Light: %d %%", ui_light);
         const char *const items[] = {"Set the time", set.twelve ? "Hours: 12" : "Hours: 24", set.dim ? "Dim from 22:00 to 7:00: on" : "Dim from 22:00 to 7:00: off",
-                                     face_names[set.face], light, "Exit"};
+                                     face_names[set.face], light, set.alarm_on || snooze_until ? "Exit (the alarm won't ring)" : timer_running ? "Exit (the timer stops)" : "Exit"};
         row = ui_menu_set("Desk clock", items, 6, row, 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4, &step);
         if (!step)
             break;
@@ -543,7 +543,7 @@ static bool menu(bool clock) // true: exit the app
     if (row == 0)
         set_clock();
     else if (row == 5)
-        exit = !(set.alarm_on || snooze_until || timer_running) || ui_ask("Exit the clock?", "Alarm and timer only ring while this app is open.", "Exit");
+        exit = true;
     if (changed)
         save_settings();
     return exit;

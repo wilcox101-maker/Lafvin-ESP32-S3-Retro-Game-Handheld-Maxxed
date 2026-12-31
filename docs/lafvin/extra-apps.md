@@ -1,15 +1,16 @@
 # Extra apps: Desk clock, Book reader, Save keeper
 
 Three apps for the [Apps page](apps.md). Each does something the firmware doesn't, runs without Wi-Fi, takes the look
-chosen in the launcher (Classic, Side wheel, Terminal, Neon grid). MENU > Exit leads back to the launcher, and so does
-RESET. A setting in a menu changes in place: A or LEFT/RIGHT, as often as you like, while the page behind it follows; B
+chosen in the launcher (Classic, Side wheel, Terminal, Neon grid). In the list of books, saves or notes MENU
+exits at once; on the other pages it is MENU > Exit. RESET leads back to the launcher too. A setting in a menu changes in place: A or LEFT/RIGHT, as often as you like, while the page behind it follows; B
 closes the menu.
 
 ![The three apps in the four looks](images/extra-apps-looks.png)
 
 **State:** tested on a PC and in the chip emulator. On 2026-12-30 version 1.0 of all three started from the launcher on a
-kit and came back to it, and Desk clock 1.1 and Markdown 1.1 ran there too. The versions after those (Desk clock, Book
-reader, Markdown and Kit test 1.2, Save keeper 1.1) have not run on a kit yet.
+kit and came back to it, and Desk clock 1.1 and Markdown 1.1 ran there too. The owner updated all five apps over Wi-Fi
+to the next versions (1.2, Save keeper 1.1) and called them working. Exiting in one step (1.3, Save keeper 1.2) has not run
+on a kit yet.
 
 **Why these three.** Clocks and book readers are among the most fetched programs for comparable devices: in the
 [M5Burner list](http://m5burner-api.m5stack.com/api/firmware) (read 2026-12-30) Evil Clock had 17,070 downloads and EDC
@@ -26,7 +27,7 @@ to 7:00. OPTION changes its face: digits, analog (the second hand
 sweeps) or 7 segments. LEFT/RIGHT change the light. The alarm has three sounds and five more minutes on A;
 the timer rings with the sound and loudness chosen there.
 
-- **The alarm and the timer ring only while the app is open.** The kit can't wake itself from the launcher or a game.
+- **The alarm and the timer ring only while the app is open.** The menu says so next to Exit. The kit can't wake itself from the launcher or a game.
 - The kit has no clock chip that runs while it is off. The time is the launcher's, set by Wi-Fi; without Wi-Fi, set it by
   hand (MENU > Set the time). It drifts, and it is wrong after the kit was off until it is set again.
 

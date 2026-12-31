@@ -243,11 +243,7 @@ void kit_main(void)
             keys = ui_keys(-1);
         }
         if (keys & KIT_MENU)
-        {
-            const char *const items[] = {"Exit"};
-            if (ui_menu("Save keeper", items, 1, 0) == 0)
-                break;
-        }
+            break;
         else if ((keys & KIT_A) && game_count)
         {
             if (row == 0)

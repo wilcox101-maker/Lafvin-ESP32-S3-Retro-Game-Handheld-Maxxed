@@ -667,7 +667,7 @@ void kit_main(void)
         snprintf(right, sizeof(right), shelf.cut ? "first %d" : "%d", shelf.count);
         uint32_t keys;
         if (rows)
-            keys = ui_list(top ? "Books" : strrchr(shelf.path, '/') + 1, right, top ? "A open   OPTION light/dark   MENU" : "A open   B back   OPTION light/dark", rows, &row, shelf_row, NULL);
+            keys = ui_list(top ? "Books" : strrchr(shelf.path, '/') + 1, right, top ? "A open   OPTION light/dark   MENU exit" : "B back   OPTION light/dark   MENU exit", rows, &row, shelf_row, NULL);
         else
         {
             ui_page(top ? "Books" : strrchr(shelf.path, '/') + 1, NULL, top ? "MENU exit" : "B back   MENU exit");
@@ -680,11 +680,7 @@ void kit_main(void)
         if (keys & KIT_OPTION)
             light_or_dark();
         else if (keys & KIT_MENU)
-        {
-            const char *const items[] = {"Exit"};
-            if (ui_menu("Book reader", items, 1, 0) == 0)
-                break;
-        }
+            break;
         else if ((keys & KIT_B) && !top)
         {
             char left[300];

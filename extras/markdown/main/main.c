@@ -458,15 +458,12 @@ void kit_main(void)
         const bool main_folder = strcmp(shelf.path, NOTES) == 0;
         snprintf(right, sizeof(right), shelf.cut ? "first %d" : "%d", shelf.count);
         const uint32_t keys = ui_list(main_folder ? "Notes" : strrchr(shelf.path, '/') + 1, right,
-                                      main_folder ? "A open   SELECT delete   MENU exit" : "A open   B back   SELECT delete   MENU", shelf.count + 1, &row, shelf_row, NULL);
+                                      main_folder ? "A open   SELECT delete   MENU exit" : "B back   SELECT delete   MENU exit", shelf.count + 1, &row, shelf_row, NULL);
         entry_t *entry = row > 0 ? &shelf.entries[row - 1] : NULL;
         if (entry)
             snprintf(path, sizeof(path), "%s/%s", shelf.path, entry->name);
         if (keys & KIT_MENU)
-        {
-            static const char *const items[] = {"Exit"};
-            leave = ui_menu("Markdown", items, 1, 0) == 0;
-        }
+            leave = true;
         else if ((keys & KIT_B) && !main_folder)
         {
             char left[PATH_SIZE];

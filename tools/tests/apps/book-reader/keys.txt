@@ -171,4 +171,3 @@ press DOWN
 press UP
 press UP
 press MENU
-press A
